@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
-import { MEMBER_PROGRAMS_HOME } from "@/lib/portal/member-home";
+import { MEMBER_HEALTH_OVERVIEW } from "@/lib/portal/member-home";
 import { resolveStaffPortalHome } from "@/lib/portal/staff-home";
 import { toast } from "sonner";
 import {
@@ -102,7 +102,7 @@ export default function LoginPage() {
       const targetPath =
         user.role === "DOCTOR" || ["admin", "ADMIN", "CARE_PARTNER"].includes(user.role)
           ? resolveStaffPortalHome(user.role)
-          : MEMBER_PROGRAMS_HOME;
+          : MEMBER_HEALTH_OVERVIEW;
       window.location.assign(targetPath);
     }
   }, [user, isAuthLoading, isLoading]);
@@ -155,7 +155,7 @@ export default function LoginPage() {
     const targetPath =
       role === "DOCTOR" || ["admin", "ADMIN", "CARE_PARTNER"].includes(role || "")
         ? resolveStaffPortalHome(role || "")
-        : MEMBER_PROGRAMS_HOME;
+        : MEMBER_HEALTH_OVERVIEW;
     window.location.assign(targetPath);
   };
 

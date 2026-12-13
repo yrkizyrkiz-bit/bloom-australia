@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,12 +30,40 @@ import { FaceIdSettingsCard } from "@/components/account/FaceIdSettingsCard";
 import { ProgramMembershipCard } from "@/components/account/ProgramMembershipCard";
 import { MemberBillingPanel } from "@/components/account/MemberBillingPanel";
 import { PushEnable } from "@/components/notifications/PushEnable";
+import { formatMemberSince } from "@/lib/portal/member-since";
+import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+import {
+  HEALTH_BACKGROUND_TABS,
+  parseHealthBackgroundTab,
+  type HealthBackgroundTab,
+} from "@/lib/portal/health-background";
+import { HealthBackgroundPanel } from "@/components/portal/settings/HealthBackgroundPanel";
 import type { MembershipSummary } from "@/lib/membership-display";
 import type { MemberBillingOverview } from "@/lib/billing/member-billing-summary";
 
+const SETTINGS_TAB_LABEL: Record<HealthBackgroundTab, string> = {
+  general: "General",
+  health: "Health background",
+  wearables: "Wearables",
+  billing: "Billing",
+  notifications: "Notifications",
+  preferences: "Preferences",
+};
+
 export default function SettingsPage() {
+  return (
+    <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading settings…</p>}>
+      <SettingsPageContent />
+    </Suspense>
+  );
+}
+
+function SettingsPageContent() {
   const { user } = useAuth();
   const { update: updateSession } = useSession();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tab = parseHealthBackgroundTab(searchParams.get("tab"));
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
@@ -42,6 +72,9 @@ export default function SettingsPage() {
     phone: string | null;
     gender: string;
   } | null>(null);
+  // The account's real creation date, from the profile. The session user
+  // carries no join date, so it must not be used here.
+  const [memberSince, setMemberSince] = useState<string | null>(null);
   const [membership, setMembership] = useState<MembershipSummary | null>(null);
   const [billing, setBilling] = useState<MemberBillingOverview | null>(null);
   const [membershipLoading, setMembershipLoading] = useState(true);
@@ -75,6 +108,7 @@ export default function SettingsPage() {
             phone: data.user?.phone || null,
             gender: data.user?.gender || "OTHER",
           });
+          setMemberSince(formatMemberSince(data.user?.createdAt));
           if (data.user?.notificationFrequency === "QUIET" || data.user?.notificationFrequency === "CLOSER" || data.user?.notificationFrequency === "STANDARD") {
             setNotificationFrequency(data.user.notificationFrequency);
           }
@@ -276,6 +310,51 @@ export default function SettingsPage() {
         </p>
       </div>
 
+      <nav aria-label="Settings" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+        <ul className="flex min-w-max gap-2">
+          {HEALTH_BACKGROUND_TABS.map((item) => {
+            const active = item === tab;
+            return (
+              <li key={item}>
+                <button
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() =>
+                    router.replace(
+                      item === "general" ? MEMBER_ROUTES.settings : `${MEMBER_ROUTES.settings}?tab=${item}`,
+                      { scroll: false }
+                    )
+                  }
+                  className={`h-10 rounded-full px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {SETTINGS_TAB_LABEL[item]}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      {tab === "health" && <HealthBackgroundPanel />}
+
+      {tab === "wearables" && (
+        <div className="space-y-3 rounded-2xl border border-border bg-card p-6">
+          <h2 className="text-base font-semibold text-foreground">Wearables</h2>
+          <p className="text-sm text-muted-foreground">
+            Connect a watch, ring or tracker, or disconnect one you no longer want read.
+          </p>
+          <Button asChild className="h-11 rounded-full">
+            <Link href={MEMBER_ROUTES.wearables}>Open wearables</Link>
+          </Button>
+        </div>
+      )}
+
+      {tab === "general" && (
+      <>
       <Card className="min-w-0 overflow-hidden">
         <CardHeader className="space-y-4 p-4 sm:p-6">
           <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -482,11 +561,11 @@ export default function SettingsPage() {
             <div className="min-w-0 space-y-2">
               <Label>Member Since</Label>
               <p className="break-words rounded-md bg-muted px-3 py-2 text-sm">
-                {user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-AU', {
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric'
-                }) : 'N/A'}
+                {isLoadingProfile ? (
+                  <span className="text-muted-foreground">Loading…</span>
+                ) : (
+                  memberSince ?? <span className="text-muted-foreground italic">Not available</span>
+                )}
               </p>
             </div>
           </div>
@@ -496,14 +575,19 @@ export default function SettingsPage() {
       <FaceIdSettingsCard />
 
       <ProgramMembershipCard membership={membership} loading={membershipLoading} />
+      </>
+      )}
 
+      {tab === "billing" && (
       <MemberBillingPanel
         billing={billing}
         loading={membershipLoading}
         compact
         showUpgradeRequest
       />
+      )}
 
+      {tab === "notifications" && (
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
@@ -567,7 +651,9 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+      )}
 
+      {tab === "preferences" && (
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
@@ -619,6 +705,7 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

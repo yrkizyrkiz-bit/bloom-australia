@@ -58,7 +58,7 @@ export function ProgramBiomarkerStrip({
               ))}
             </ul>
           </div>
-          <Link href="/dashboard/biomarkers">
+          <Link href="/dashboard/health/biomarkers">
             <Button size="sm" variant="outline" className="shrink-0 border-[#4a6243] text-[#2c3628]">
               View labs
               <ChevronRight className="w-4 h-4 ml-1" />

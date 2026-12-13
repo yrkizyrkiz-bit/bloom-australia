@@ -18,7 +18,7 @@ const TASK_LINKS: Record<string, string> = {
   CHECK_IN: "/dashboard/weight-management/check-in",
   DOSE: "/dashboard/weight-management/treatment",
   SIDE_EFFECT_CHECK: "/dashboard/weight-management/treatment",
-  BIOMARKER_REVIEW: "/dashboard/biomarkers",
+  BIOMARKER_REVIEW: "/dashboard/health/biomarkers",
 };
 
 const TASK_LABELS: Record<string, string> = {

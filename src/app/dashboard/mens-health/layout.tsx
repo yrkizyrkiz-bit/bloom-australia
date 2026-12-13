@@ -233,7 +233,7 @@ export default function MensHealthLayout({
           </LayoutGroup>
         </nav>
 
-        <aside className="z-40 hidden overflow-y-auto border-r border-slate-800 bg-slate-900 md:fixed md:left-0 md:top-[64px] md:flex md:h-[calc(100vh-64px)] md:w-56 md:flex-col">
+        <aside className="z-40 hidden overflow-y-auto border-r border-slate-800 bg-slate-900 md:fixed md:left-12 md:top-[64px] md:flex md:h-[calc(100vh-64px)] md:w-56 md:flex-col">
           <LayoutGroup id={`${layoutGroupId}-desktop`}>
             <div className="space-y-1 p-4">
               <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-500">

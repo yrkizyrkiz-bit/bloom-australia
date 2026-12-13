@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { getBiomarkerById, categoryInfo } from "@/data/biomarkers";
+import { biomarkerRoute } from "@/lib/portal/navigation";
 import { formatLatestResultDate } from "@/lib/goal-latest-values";
 import {
   calculateGoalProgress,
@@ -116,7 +118,12 @@ export function HealthGoalCard({
             </div>
             <div className="min-w-0">
               <CardTitle className="text-base leading-tight truncate">
-                {displayShortName}
+                <Link
+                  href={biomarkerRoute(goal.biomarkerId)}
+                  className="hover:text-primary hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                >
+                  {displayShortName}
+                </Link>
               </CardTitle>
               <CardDescription className="truncate text-xs">{displayName}</CardDescription>
             </div>

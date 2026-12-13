@@ -1,0 +1,133 @@
+import { existsSync, readFileSync } from "fs";
+import { join } from "path";
+import { describe, expect, it } from "vitest";
+import {
+  PRICE_TO_BE_CONFIRMED,
+  SERVICE_CATALOGUE,
+  assistantLabel,
+  filterServices,
+  resourceOverflow,
+  serviceById,
+  serviceIdFromPath,
+  stepZoom,
+} from "../lib/portal/service-catalogue";
+
+const ROOT = process.cwd();
+
+function read(path: string): string {
+  return readFileSync(join(ROOT, path), "utf8");
+}
+
+describe("service catalogue", () => {
+  it("lists the four services without reference prices or borrowed assets", () => {
+    expect(SERVICE_CATALOGUE.map((service) => service.id)).toEqual([
+      "doctor-consult",
+      "dexa-scan",
+      "vo2-max",
+      "nutrition-consult",
+    ]);
+    const source = read("src/lib/portal/service-catalogue.ts");
+    expect(source).not.toMatch(/everlab/i);
+    expect(source).not.toMatch(/\$\d/);
+    expect(source).not.toContain("10 to 30");
+    expect(source).not.toContain("four scans");
+    expect(source).not.toContain("Accredited Practising");
+    for (const service of SERVICE_CATALOGUE) {
+      expect(service.resources).toEqual([]);
+      expect(JSON.stringify(service)).not.toMatch(/\$\d/);
+      expect(service.cardDescription).not.toMatch(/everlab/i);
+      if (!service.image) continue;
+      expect(service.image.src.startsWith("/images/")).toBe(true);
+      expect(service.image.src.toLowerCase()).not.toContain("everlab");
+      expect(existsSync(join(ROOT, "public", service.image.src.replace(/^\//, "")))).toBe(true);
+    }
+    expect(SERVICE_CATALOGUE.filter((service) => service.image).map((service) => service.id)).toEqual([
+      "nutrition-consult",
+    ]);
+    expect(PRICE_TO_BE_CONFIRMED).toBe("Price to be confirmed");
+  });
+
+  it("shows the assistant row where the spec includes it", () => {
+    expect(serviceById("doctor-consult")?.showAssistantRow).toBe(true);
+    expect(serviceById("dexa-scan")?.showAssistantRow).toBe(false);
+    expect(serviceById("vo2-max")?.showAssistantRow).toBe(true);
+    expect(serviceById("nutrition-consult")?.showAssistantRow).toBe(true);
+    expect(assistantLabel("Doctor Consult")).toBe("Tell me about the Doctor Consult");
+  });
+
+  it("filters by category and search", () => {
+    expect(filterServices(SERVICE_CATALOGUE, "all", "").map((service) => service.id)).toHaveLength(4);
+    expect(filterServices(SERVICE_CATALOGUE, "scans", "").map((service) => service.id)).toEqual(["dexa-scan"]);
+    expect(filterServices(SERVICE_CATALOGUE, "consults", "").map((service) => service.id)).toEqual([
+      "doctor-consult",
+      "nutrition-consult",
+    ]);
+    expect(filterServices(SERVICE_CATALOGUE, "other", "vo2").map((service) => service.id)).toEqual(["vo2-max"]);
+    expect(filterServices(SERVICE_CATALOGUE, "blood", "")).toEqual([]);
+    expect(filterServices(SERVICE_CATALOGUE, "all", "bone").map((service) => service.id)).toEqual(["dexa-scan"]);
+    expect(filterServices(SERVICE_CATALOGUE, "all", "no-such-service")).toEqual([]);
+  });
+
+  it("reads a service id from the list URL and ignores anything else", () => {
+    expect(serviceIdFromPath("/dashboard/services")).toBeNull();
+    expect(serviceIdFromPath("/dashboard/services/doctor-consult")).toBe("doctor-consult");
+    expect(serviceIdFromPath("/dashboard/services/doctor-consult?x=1")).toBe("doctor-consult");
+    expect(serviceIdFromPath("/dashboard/services/missing")).toBe("missing");
+    expect(serviceById("missing")).toBeNull();
+    expect(serviceIdFromPath("/dashboard/health")).toBeNull();
+    expect(serviceIdFromPath("/dashboard/services/doctor-consult/extra")).toBeNull();
+  });
+
+  it("keeps resource and zoom behaviour ready without shipping diagrams", () => {
+    expect(resourceOverflow(0)).toBe(0);
+    expect(resourceOverflow(2)).toBe(0);
+    expect(resourceOverflow(4)).toBe(2);
+    expect(stepZoom(1, "out")).toBe(1);
+    expect(stepZoom(1, "in")).toBe(1.25);
+    expect(stepZoom(2, "in")).toBe(2);
+    expect(stepZoom(2, "out")).toBe(1.5);
+    const panel = read("src/components/portal/services/ServicePanel.tsx");
+    expect(panel).toContain("Images not for diagnostic use");
+    expect(panel).toContain("md:w-[544px]");
+    expect(panel).toContain("h-64");
+    expect(panel).toContain("h-14");
+    expect(read("src/components/portal/services/ServiceCatalogue.tsx")).toContain("CatalogueIcon");
+    const catalogue = read("src/components/portal/services/ServiceCatalogue.tsx");
+    const programs = read("src/components/portal/services/MembershipRows.tsx");
+    const row = read("src/components/portal/services/CatalogueRow.tsx");
+    expect(catalogue).toContain("MembershipRows");
+    expect(programs).toContain("getProgramCardsForGender");
+    expect(programs).toContain("hasLiverBiomarkerInsights");
+    expect(programs.indexOf("liverRow")).toBeLessThan(programs.indexOf("supplementsRow"));
+    expect(row).toContain("h-[192px]");
+    expect(row).toContain("rounded-2xl border");
+    expect(programs).toContain("ProgramPanel");
+    expect(programs).toContain('purchasable ? "Purchase"');
+    const purchase = read("src/lib/portal/program-purchase.ts");
+    expect(purchase).toContain("invoice_settings?.default_payment_method");
+    expect(purchase).toContain("off_session: true");
+    const programPanel = read("src/components/portal/services/ProgramPanel.tsx");
+    expect(programPanel).toContain("md:w-[544px]");
+    expect(programPanel).toContain("/api/portal/checkout/saved-card");
+    const quizPage = read("src/app/dashboard/programs/[program]/page.tsx");
+    expect(quizPage).toContain('searchParams.get("quiz") === "1"');
+  });
+
+  it("uses photographs already published on the site for each program", () => {
+    const catalog = read("src/lib/programs/catalog.ts");
+    expect(catalog).not.toMatch(/everlab/i);
+    expect(catalog).not.toContain("WM_quiz");
+    expect(catalog).not.toContain("Main_man");
+    expect(catalog).not.toContain("welcome-female");
+    const sources = [
+      "images/membership/WM_4.webp",
+      "images/membership/men-check-hair.webp",
+      "images/membership/wm_3_male.webp",
+      "images/womens-health-doctor.webp",
+    ];
+    for (const src of sources) {
+      expect(catalog).toContain(`/${src}`);
+      expect(existsSync(join(ROOT, "public", src))).toBe(true);
+    }
+  });
+});

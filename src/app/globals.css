@@ -130,6 +130,53 @@
     @apply bg-red-500;
   }
 
+  /*
+   * Member portal status tokens: one colour per status, used by every badge,
+   * dot, range bar and count. The .status-* classes above are left as they
+   * are because clinician and admin screens still use them.
+   */
+  .mstatus-optimal {
+    @apply border-emerald-200 bg-emerald-50 text-emerald-800;
+  }
+  .mstatus-suboptimal {
+    @apply border-amber-200 bg-amber-50 text-amber-900;
+  }
+  .mstatus-out-of-range {
+    @apply border-red-200 bg-red-50 text-red-800;
+  }
+  .mstatus-unclassified {
+    @apply border-slate-200 bg-slate-50 text-slate-600;
+  }
+  .mstatus-not-tested {
+    @apply border-slate-200 bg-white text-slate-500;
+  }
+
+  .mstatus-fill-optimal {
+    @apply bg-emerald-500;
+  }
+  .mstatus-fill-suboptimal {
+    @apply bg-amber-400;
+  }
+  .mstatus-fill-out-of-range {
+    @apply bg-red-500;
+  }
+  .mstatus-fill-unclassified {
+    @apply bg-slate-400;
+  }
+
+  .mstatus-text-optimal {
+    @apply text-emerald-700;
+  }
+  .mstatus-text-suboptimal {
+    @apply text-amber-700;
+  }
+  .mstatus-text-out-of-range {
+    @apply text-red-700;
+  }
+  .mstatus-text-unclassified {
+    @apply text-slate-500;
+  }
+
   .health-score-ring {
     stroke-linecap: round;
     transform: rotate(-90deg);

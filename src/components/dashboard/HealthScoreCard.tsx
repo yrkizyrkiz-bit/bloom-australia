@@ -1,43 +1,19 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo } from "react";
-import { Hourglass, Lock } from "lucide-react";
+import { Hourglass } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import type { EntitlementState } from "@/lib/membership/biomarker-readiness";
+import {
+  countHealthScoreBiomarkers as countBiomarkers,
+  resolveHealthScoreDisplayState,
+} from "@/lib/membership/health-score-display";
 import type { HealthScore } from "@/types";
 
 interface HealthScoreCardProps {
   healthScore: HealthScore;
-  /** When set, replaces the numeric score with a portal insight state. */
+  /** Coverage state from the portal; the card is never locked or inactive. */
   insightState?: EntitlementState | null;
-}
-
-function countBiomarkers(healthScore: HealthScore): number {
-  return healthScore.categories.reduce(
-    (acc, c) => acc + c.optimal + c.normal + c.outOfRange,
-    0
-  );
-}
-
-/**
- * Prefer explicit insight state, but never treat a zero-score empty panel as
- * "Needs Attention" — that means labs have not been uploaded yet.
- */
-function resolveHealthScoreDisplayState(
-  healthScore: HealthScore,
-  insightState?: EntitlementState | null
-): EntitlementState | null {
-  const noResultsYet = countBiomarkers(healthScore) === 0;
-  if (insightState === "locked_upgrade" || insightState === "inactive") {
-    // Still prefer pending when there is simply no lab data to score.
-    if (noResultsYet) return "pending_results";
-    return insightState;
-  }
-  if (noResultsYet) return "pending_results";
-  if (insightState && insightState !== "ready") return insightState;
-  return null;
 }
 
 export function HealthScoreCard({ healthScore, insightState }: HealthScoreCardProps) {
@@ -69,19 +45,6 @@ export function HealthScoreCard({ healthScore, insightState }: HealthScoreCardPr
               <p className="mt-2 max-w-xs text-sm text-muted-foreground">
                 Your Health Score will appear once your blood test results have been uploaded.
               </p>
-            </>
-          ) : displayState === "locked_upgrade" ? (
-            <>
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-50">
-                <Lock className="h-8 w-8 text-violet-600" />
-              </div>
-              <p className="text-lg font-medium text-foreground">Health Score</p>
-              <p className="mt-2 max-w-xs text-sm text-muted-foreground">
-                Add Organ Care or a Complete Health plan to unlock your whole-body Health Score.
-              </p>
-              <Button asChild variant="outline" size="sm" className="mt-6">
-                <Link href="/dashboard/biomarkers/quiz">View options</Link>
-              </Button>
             </>
           ) : (
             <>

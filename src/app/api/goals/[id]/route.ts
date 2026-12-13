@@ -92,7 +92,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           title: "Goal Achieved!",
           message: `Congratulations! You've achieved your goal for ${goal.biomarker.name}.`,
           category: "GOAL",
-          actionUrl: "/dashboard/goals",
+          actionUrl: "/dashboard/plans",
         },
       });
     }

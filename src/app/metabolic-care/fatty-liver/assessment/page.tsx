@@ -1017,7 +1017,7 @@ export default function FattyLiverAssessmentPage() {
 
       <ExistingAccountPrompt
         open={showExistingAccountPrompt}
-        loginHref={buildLoginRedirectUrl("/dashboard/organ-care")}
+        loginHref={buildLoginRedirectUrl("/dashboard/health/organs")}
         onUseDifferentEmail={handleUseDifferentEmail}
         accentClass="bg-[#c17a32]"
         accentHoverClass="hover:bg-[#a86628]"

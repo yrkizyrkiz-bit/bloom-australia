@@ -492,7 +492,7 @@ export function MensSexualHealthDashboard() {
             </div>
           </Link>
 
-          <Link href="/dashboard/biomarkers?view=program&program=MENS_HEALTH">
+          <Link href="/dashboard/health/biomarkers?view=program&program=MENS_HEALTH">
             <div className="group relative flex h-full min-h-[100px] flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-[#cdd8c6] to-[#a8bb9e] p-4 transition-transform duration-300 md:hover:scale-[1.02]">
               <div className="relative z-10 mb-2 flex items-center justify-between gap-2">
                 <p className="font-serif text-sm text-[#2c3628]">Biomarkers</p>

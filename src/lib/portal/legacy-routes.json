@@ -1,0 +1,18 @@
+{
+  "_comment": "Old member-portal routes and their new homes. Read by next.config.js (server redirects, query string preserved) and by src/lib/portal/navigation.ts. Sources match exactly: sub-paths not listed here (purchase quizzes, program checkout) stay where they are.",
+  "redirects": [
+    { "from": "/dashboard/biomarkers", "to": "/dashboard/health/biomarkers" },
+    { "from": "/dashboard/biomarkers/learn", "to": "/dashboard/health/biomarkers/learn" },
+    { "from": "/dashboard/organ-care", "to": "/dashboard/health/organs" },
+    { "from": "/dashboard/heart-test", "to": "/dashboard/health/organs/heart" },
+    { "from": "/dashboard/liver-test", "to": "/dashboard/health/organs/liver" },
+    { "from": "/dashboard/kidney-test", "to": "/dashboard/health/organs/kidney" },
+    { "from": "/dashboard/thyroid-test", "to": "/dashboard/health/organs/thyroid" },
+    { "from": "/dashboard/hormone-test", "to": "/dashboard/health/organs/hormones" },
+    { "from": "/dashboard/metabolic-panel", "to": "/dashboard/health/organs/metabolic" },
+    { "from": "/dashboard/trends", "to": "/dashboard/health/trends" },
+    { "from": "/dashboard/goals", "to": "/dashboard/plans" },
+    { "from": "/dashboard/programs", "to": "/dashboard/services" },
+    { "from": "/dashboard/explore", "to": "/dashboard/services" }
+  ]
+}

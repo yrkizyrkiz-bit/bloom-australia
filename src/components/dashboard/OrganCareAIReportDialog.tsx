@@ -609,7 +609,7 @@ export function OrganCareAIReportDialog({
                   Download PDF
                 </Button>
                 <Button variant="ghost" asChild className="gap-2">
-                  <a href="/dashboard/biomarkers?view=history">
+                  <a href="/dashboard/health/biomarkers?view=history">
                     <FileText className="h-4 w-4" />
                     View history
                   </a>

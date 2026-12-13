@@ -1,0 +1,483 @@
+import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+
+/**
+ * One-off services shown from the Services navigation.
+ * Copy follows the Sanative services spec. Square brackets in that spec are
+ * omitted here, as are the reference prices and any figure still waiting on clinical
+ * sign-off (scan frequency, results turnaround, lead time, practitioner
+ * credentials). Photographs must already belong to Sanative. Resource diagrams
+ * stay empty until they are redrawn or licensed and clinically checked.
+ */
+
+export const PRICE_TO_BE_CONFIRMED = "Price to be confirmed";
+
+export const SERVICE_FILTERS = [
+  { id: "all", label: "All" },
+  { id: "scans", label: "Scans" },
+  { id: "blood", label: "Blood Tests" },
+  { id: "consults", label: "Consults & Treatments" },
+  { id: "other", label: "Other" },
+  { id: "genetics", label: "Genetics" },
+] as const;
+
+export type ServiceFilter = (typeof SERVICE_FILTERS)[number]["id"];
+export type ServiceCategory = Exclude<ServiceFilter, "all">;
+
+export type ServiceBullet = {
+  lead?: string;
+  text: string;
+  href?: string;
+  hrefLabel?: string;
+};
+
+export type ServiceSection = {
+  label: string;
+  bullets: ServiceBullet[];
+};
+
+export type ServiceImage = {
+  src: string;
+  alt: string;
+};
+
+/** Still images only. Video is a later recommendation and is not used in the hero. */
+export type ServiceResource = {
+  title: string;
+  src: string;
+  alt: string;
+  /** Scan examples and charts need this line in the viewer. */
+  notForDiagnosticUse?: boolean;
+};
+
+export type ServiceOffering = {
+  id: string;
+  name: string;
+  category: ServiceCategory;
+  categoryLabel: string;
+  cardDescription: string;
+  image: ServiceImage | null;
+  headline: string;
+  intro: string;
+  sections: ServiceSection[];
+  note: string | null;
+  resources: ServiceResource[];
+  showAssistantRow: boolean;
+};
+
+const CATEGORY_LABEL: Record<ServiceCategory, string> = {
+  scans: "Scans",
+  blood: "Blood Tests",
+  consults: "Consults & Treatments",
+  other: "Other",
+  genetics: "Genetics",
+};
+
+export function servicePath(id: string): string {
+  return `${MEMBER_ROUTES.services}/${id}`;
+}
+
+/**
+ * Licensed still life already in the repo. The other three services have no
+ * matching Sanative photograph, so they render a plain field rather than a
+ * borrowed picture.
+ */
+const NUTRITION_IMAGE: ServiceImage = {
+  src: "/images/remote/unsplash/photo-1511690656952-34342bb7c2f2.webp",
+  alt: "Nutrition Consult",
+};
+
+export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
+  {
+    id: "doctor-consult",
+    name: "Doctor Consult",
+    category: "consults",
+    categoryLabel: CATEGORY_LABEL.consults,
+    cardDescription:
+      "A private session with a Sanative doctor to go through your goals, concerns and plan.",
+    image: null,
+    headline: "One-on-one medical guidance from a Sanative doctor, built around your own data.",
+    intro:
+      "Talk through what is on your mind with a doctor who has your history and results in front of them, and leave knowing what to do next.",
+    showAssistantRow: true,
+    note: null,
+    resources: [],
+    sections: [
+      {
+        label: "What it is",
+        bullets: [
+          { text: "A 30-minute appointment with a Sanative doctor" },
+          { text: "A review of your history, goals, symptoms and concerns" },
+          {
+            text: "A conversation about which tests or next steps suit your situation and recent results",
+          },
+          { text: "Advice specific to your priorities" },
+        ],
+      },
+      {
+        label: "Why it's valuable",
+        bullets: [
+          {
+            text: "You understand what is going on, what deserves a closer look and which changes will matter most",
+          },
+          { text: "Useful for a second opinion, a sense of direction, or a longer-term plan" },
+        ],
+      },
+      {
+        label: "Why with Sanative?",
+        bullets: [
+          { text: "Attention to underlying causes as well as symptoms" },
+          { text: "Specific recommendations for you" },
+          { text: "A path into further testing or a structured program where it fits" },
+        ],
+      },
+      {
+        label: "What's included",
+        bullets: [
+          { text: "The 30-minute consult" },
+          { text: "Review of history, goals and recent results" },
+          { text: "Personal recommendations and next steps" },
+          { text: "Guidance on testing or programs where appropriate" },
+          { text: "A written action plan" },
+        ],
+      },
+      {
+        label: "How it works",
+        bullets: [
+          { text: "The doctor reviews your history, symptoms and priorities" },
+          { text: "They identify areas to improve, investigate or support" },
+          { text: "You leave with recommendations: testing, lifestyle changes or a program" },
+        ],
+      },
+      {
+        label: "Who it's for",
+        bullets: [
+          { text: "People who want a clearer picture of their health" },
+          { text: "People with a particular symptom or concern" },
+          { text: "People who want help reading their test results" },
+          { text: "People who want a personal plan" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "dexa-scan",
+    name: "DEXA Body Composition & Bone Density Scan",
+    category: "scans",
+    categoryLabel: CATEGORY_LABEL.scans,
+    cardDescription:
+      "Go past weight and BMI: measure bone density, muscle and visceral fat to understand fracture risk, metabolic health and strength.",
+    image: null,
+    headline: "Measure your bones and body composition so you can protect strength as you age.",
+    intro:
+      "Go past weight and BMI: measure bone density, muscle and visceral fat to understand fracture risk, metabolic health and strength.",
+    showAssistantRow: false,
+    note: null,
+    resources: [],
+    sections: [
+      {
+        label: "What it is",
+        bullets: [
+          {
+            text: "A low-dose X-ray scan measuring bone density, body fat percentage, lean mass and visceral fat",
+          },
+          { text: "Whole-body and regional figures for fat, muscle and bone" },
+          { text: "A baseline for spotting low bone density early and tracking change" },
+        ],
+      },
+      {
+        label: "Why it's valuable",
+        bullets: [
+          {
+            text: "Bone and muscle loss can build quietly. A scan can show change before a fracture.",
+          },
+          {
+            text: "Scales and BMI cannot separate fat, muscle and bone. This shows what your weight consists of and whether training and diet are working.",
+          },
+        ],
+      },
+      {
+        label: "Why with Sanative?",
+        bullets: [
+          { text: "A scan covering bone density and visceral fat as well as composition" },
+          { text: "Results are read with the rest of your Sanative record, not as a standalone file" },
+          { text: "A doctor turns the results into a plan for your aim" },
+        ],
+      },
+      {
+        label: "What's included",
+        bullets: [
+          { text: "Full-body scan" },
+          { text: "Regional breakdown" },
+          { text: "Doctor review of fracture risk, metabolic risk and trends" },
+          { text: "Written walkthrough of your results" },
+          { text: "Recommendations, including when to re-scan" },
+        ],
+      },
+      {
+        label: "How it works",
+        bullets: [
+          {
+            lead: "Testing",
+            text: "You lie on a table while the scanner arm passes over. No needles, and little preparation.",
+          },
+          {
+            lead: "Interpretation",
+            text: "A doctor reviews the results in the context of your care.",
+          },
+          {
+            lead: "Turnaround time",
+            text: "Your care team will tell you when the written walkthrough will be ready.",
+          },
+          {
+            lead: "Action",
+            text: "You receive a written breakdown with bone health strategies and when to consider another scan.",
+          },
+        ],
+      },
+      {
+        label: "Who it's for",
+        bullets: [
+          { text: "People tracking fat loss, muscle gain or recomposition" },
+          {
+            text: "People with metabolic risk factors such as central weight gain, pre-diabetes or high blood pressure",
+          },
+          {
+            text: "Older adults, women around or after menopause, and anyone at risk of low bone density or muscle loss",
+          },
+        ],
+      },
+      {
+        label: "Results",
+        bullets: [
+          {
+            text: "You receive a written walkthrough with recommendations.",
+            href: servicePath("doctor-consult"),
+            hrefLabel: "Discuss it in a Doctor Consult",
+          },
+          {
+            text: "Results are shared in writing. Your care team will contact you if a finding needs a conversation sooner.",
+          },
+        ],
+      },
+      {
+        label: "Eligibility",
+        bullets: [
+          {
+            text: "The scan uses a small dose of radiation. Your care team will tell you how often it can be repeated. Tell the team if you are pregnant or think you might be.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "vo2-max",
+    name: "VO2 Max & Physical Assessment",
+    category: "other",
+    categoryLabel: CATEGORY_LABEL.other,
+    cardDescription:
+      "A full fitness assessment with a lab-grade VO2 max test, covering cardiovascular fitness, strength, balance and movement.",
+    image: null,
+    headline: "A 90-minute assessment, including VO2 max testing, of how well your body performs.",
+    intro:
+      "A full fitness assessment with a lab-grade VO2 max test, covering cardiovascular fitness, strength, balance and movement.",
+    showAssistantRow: true,
+    note: null,
+    resources: [],
+    sections: [
+      {
+        label: "What it is",
+        bullets: [
+          { text: "A 90-minute assessment of aerobic fitness, strength and balance" },
+          {
+            text: "A VO2 max test giving maximal oxygen uptake and personal heart rate zones, compared with your age and sex",
+          },
+          { text: "A session at the end to review results and agree next steps" },
+        ],
+      },
+      {
+        label: "Why it's valuable",
+        bullets: [
+          {
+            text: "It measures aerobic capacity, strength and balance together, so you can see strengths, weak points and where effort pays off",
+          },
+          { text: "You learn how to train efficiently and what to prioritise for the years ahead" },
+        ],
+      },
+      {
+        label: "Why with Sanative?",
+        bullets: [
+          { text: "Clinicians turn the numbers into a practical plan tied to your goals" },
+          { text: "The assessment is read alongside your medical history" },
+          { text: "Repeat testing to track progress" },
+        ],
+      },
+      {
+        label: "What's included",
+        bullets: [
+          { text: "90-minute functional assessment" },
+          { text: "VO2 max test with training zones" },
+          { text: "Movement analysis for asymmetry and injury risk" },
+          { text: "Written assessment report" },
+          { text: "Appointment with an exercise practitioner at the end" },
+          { text: "Training plan matched to current performance" },
+        ],
+      },
+      {
+        label: "How it works",
+        bullets: [
+          {
+            lead: "Testing",
+            text: "Single-leg balance, grip strength, isometric mid-thigh pull, isometric squat, push-up assessment and a graded VO2 max test",
+          },
+          {
+            lead: "Interpretation",
+            text: "VO2 max, zones, strength, asymmetry and balance are analysed for priorities and risks",
+          },
+          {
+            lead: "Action",
+            text: "You leave with how often to train, how hard, and what to work on first",
+          },
+        ],
+      },
+      {
+        label: "Who it's for",
+        bullets: [
+          { text: "People who want an objective measure beyond a wearable or gym numbers" },
+          {
+            text: "People who have plateaued, are entering a new life stage, or want to stay independent as they age",
+          },
+          { text: "People who want a structured way to reduce fall, injury and cardiovascular risk" },
+        ],
+      },
+      {
+        label: "Results",
+        bullets: [
+          { text: "Reviewed with an exercise practitioner before you leave" },
+          { text: "A written report follows" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "nutrition-consult",
+    name: "Nutrition Consult",
+    category: "consults",
+    categoryLabel: CATEGORY_LABEL.consults,
+    cardDescription:
+      "A nutrition plan built around your goals and health markers, adjusted to fit how you live.",
+    image: NUTRITION_IMAGE,
+    headline: "Talk to a Sanative dietitian about what you eat, what you want and what gets in the way.",
+    intro: "A nutrition plan built around your goals and health markers, adjusted to fit how you live.",
+    showAssistantRow: true,
+    note: null,
+    resources: [],
+    sections: [
+      {
+        label: "What it is",
+        bullets: [
+          { text: "A 45-minute session with a Sanative dietitian" },
+          { text: "An assessment of your diet and lifestyle against your health markers" },
+          { text: "Advice and strategies for your needs and goals" },
+          { text: "Support with the habits that make change hard" },
+        ],
+      },
+      {
+        label: "Why it's valuable",
+        bullets: [
+          {
+            text: "It goes further than general healthy-eating advice, using your data, preferences and constraints",
+          },
+          { text: "You leave with realistic steps for energy, body composition, symptoms or performance" },
+        ],
+      },
+      {
+        label: "Why with Sanative?",
+        bullets: [
+          { text: "Diagnostic testing and nutrition support in one place" },
+          { text: "Recommendations grounded in current evidence" },
+        ],
+      },
+      {
+        label: "What's included",
+        bullets: [
+          { text: "45-minute one-on-one session" },
+          { text: "Review of biomarkers, history and current diet" },
+          { text: "Personal nutrition strategy" },
+          { text: "Behavioural coaching" },
+          { text: "Action plan with next steps" },
+        ],
+      },
+      {
+        label: "How it works",
+        bullets: [
+          { text: "Your data is reviewed first: biomarkers, food diaries and current health issues" },
+          {
+            text: "Results are interpreted against your goals, diet and lifestyle to find the changes with most effect",
+          },
+          { text: "You receive a plan covering what to eat and where to focus" },
+        ],
+      },
+      {
+        label: "Who it's for",
+        bullets: [
+          { text: "People who want to improve their health through evidence-based nutrition" },
+          { text: "People with a goal such as weight management, muscle gain or sports performance" },
+          { text: "People managing a chronic condition or wanting better long-term health" },
+        ],
+      },
+    ],
+  },
+];
+
+export function serviceById(id: string | null | undefined): ServiceOffering | null {
+  if (!id) return null;
+  return SERVICE_CATALOGUE.find((service) => service.id === id) ?? null;
+}
+
+export function serviceIdFromPath(path: string | null | undefined): string | null {
+  if (!path) return null;
+  const base = MEMBER_ROUTES.services;
+  if (path !== base && !path.startsWith(`${base}/`)) return null;
+  const rest = path.slice(base.length + 1).split(/[?#]/)[0] ?? "";
+  if (!rest || rest.includes("/")) return null;
+  try {
+    return decodeURIComponent(rest);
+  } catch {
+    return null;
+  }
+}
+
+export function assistantLabel(serviceName: string): string {
+  return `Tell me about the ${serviceName}`;
+}
+
+export function filterServices(
+  services: readonly ServiceOffering[],
+  category: ServiceFilter,
+  query: string
+): ServiceOffering[] {
+  const needle = query.trim().toLowerCase();
+  return services.filter((service) => {
+    if (category !== "all" && service.category !== category) return false;
+    if (!needle) return true;
+    const haystack = [service.name, service.cardDescription, service.headline, service.categoryLabel]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(needle);
+  });
+}
+
+export const RESOURCE_ROW_COUNT = 2;
+
+export function resourceOverflow(count: number): number {
+  return Math.max(0, count - RESOURCE_ROW_COUNT);
+}
+
+export const ZOOM_STEPS = [1, 1.25, 1.5, 2] as const;
+
+export function stepZoom(current: number, direction: "in" | "out"): number {
+  const index = ZOOM_STEPS.indexOf(current as (typeof ZOOM_STEPS)[number]);
+  const at = index === -1 ? 0 : index;
+  const next = direction === "in" ? Math.min(ZOOM_STEPS.length - 1, at + 1) : Math.max(0, at - 1);
+  return ZOOM_STEPS[next];
+}

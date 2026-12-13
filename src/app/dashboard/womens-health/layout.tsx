@@ -38,8 +38,8 @@ const womensMobileNavItems = womensHealthNavItems.filter(
 );
 
 const quickActions = [
-  { href: "/dashboard/biomarkers?view=program&program=WOMENS_HEALTH", label: "Women's Biomarkers" },
-  { href: "/dashboard/hormone-test", label: "Hormone Panel" },
+  { href: "/dashboard/health/biomarkers?view=program&program=WOMENS_HEALTH", label: "Women's Biomarkers" },
+  { href: "/dashboard/health/organs/hormones", label: "Hormone Panel" },
   { href: "/dashboard/womens-health/menopause", label: "Menopause" },
 ];
 
@@ -128,7 +128,7 @@ export default function WomensHealthLayout({
           </LayoutGroup>
         </nav>
 
-        <aside className="hidden md:fixed md:top-[64px] md:left-0 md:w-56 md:h-[calc(100vh-64px)] md:flex md:flex-col md:border-r md:border-rose-100 md:bg-white md:z-40 md:overflow-y-auto">
+        <aside className="hidden md:fixed md:top-[64px] md:left-12 md:w-56 md:h-[calc(100vh-64px)] md:flex md:flex-col md:border-r md:border-rose-100 md:bg-white md:z-40 md:overflow-y-auto">
           <LayoutGroup id="desktop-nav-womens">
             <div className="p-4 space-y-1">
               <p className="text-xs font-semibold text-rose-500 uppercase tracking-wider mb-3 px-3">

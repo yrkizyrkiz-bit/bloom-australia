@@ -1,4 +1,5 @@
 import type { BiomarkerStatus } from "@prisma/client";
+import { staffStatusForMarker } from "@/lib/biomarkers/status/annotate";
 
 export interface BiomarkerRangeJson {
   low: number;
@@ -13,7 +14,30 @@ export type BiomarkerDefForStatus = {
   femaleRanges: unknown;
 };
 
-/** Classify a lab value against Sanative reference ranges (Australian SI units). */
+/**
+ * Status for a result, as stored and as staff tools show it.
+ *
+ * One source of truth: the same ranges and the same function the member
+ * portal uses (`evaluateMarker`). The marker's database definition is only
+ * consulted for a marker the catalogue does not cover.
+ */
+export function resolveBiomarkerStatus(
+  biomarkerId: string,
+  value: number,
+  biomarkerDef: BiomarkerDefForStatus | null | undefined,
+  gender: string | null | undefined
+): BiomarkerStatus {
+  const unified = staffStatusForMarker(biomarkerId, value, gender);
+  if (unified) return unified;
+  return calculateBiomarkerStatus(value, biomarkerDef, String(gender ?? "").toUpperCase());
+}
+
+/**
+ * Classify a lab value against a marker's database definition.
+ *
+ * Fallback only. Call `resolveBiomarkerStatus`, which uses the shared range
+ * table first.
+ */
 export function calculateBiomarkerStatus(
   value: number,
   biomarkerDef: BiomarkerDefForStatus | null | undefined,
@@ -50,20 +74,30 @@ export function calculateBiomarkerStatus(
   return "OUT_OF_RANGE";
 }
 
-/** Human-readable label, matches member dashboard BiomarkerCard. */
+/**
+ * Status word for staff tools. The same words the member sees, so staff and
+ * member describe a result the same way. A CRITICAL result is "Out of
+ * range"; show `BIOMARKER_PROMPT_REVIEW_LABEL` beside it.
+ */
 export function getBiomarkerStatusLabel(status: string): string {
   switch (status.toUpperCase()) {
     case "OPTIMAL":
       return "Optimal";
     case "NORMAL":
-      return "Normal";
+      return "Suboptimal";
     case "OUT_OF_RANGE":
-      return "Attention";
     case "CRITICAL":
-      return "Critical";
+      return "Out of range";
     default:
       return status;
   }
+}
+
+/** Shown beside a CRITICAL result. Same wording as the member portal. */
+export const BIOMARKER_PROMPT_REVIEW_LABEL = "Needs prompt review";
+
+export function biomarkerNeedsPromptReview(status: string): boolean {
+  return status.toUpperCase() === "CRITICAL";
 }
 
 /** Badge classes from globals.css, same as member biomarker section. */

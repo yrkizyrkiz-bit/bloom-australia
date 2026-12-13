@@ -6,7 +6,7 @@ import { notifyMember } from "@/lib/notifications/member-notify";
 import { persistDerivedBiomarkersForUser } from "@/lib/persist-derived-biomarkers";
 import { isCatalogBiomarker } from "@/lib/catalog-biomarkers";
 import {
-  calculateBiomarkerStatus,
+  resolveBiomarkerStatus,
   type BiomarkerDefForStatus,
 } from "@/lib/biomarker-status";
 import {
@@ -16,12 +16,31 @@ import {
 import { normalizeHba1cValueToPercent } from "@/lib/blood-test/normalize-hba1c";
 import type { BiomarkerStatus, Prisma } from "@prisma/client";
 import { filterToLatestPanelDate, filterToLatestPanelForMarkers } from "@/lib/biomarkers/panel-scoped";
+import { annotateResultRows } from "@/lib/biomarkers/status/annotate";
+import { normaliseMarkerValue } from "@/lib/biomarkers/status/units";
 
 interface BiomarkerResultInput {
   biomarkerId: string;
   value: number;
   testedAt?: string;
   notes?: string | null;
+}
+
+/**
+ * Sex used to pick a range table when stamping results with their status.
+ * A lookup failure falls back to the portal default rather than failing the read.
+ */
+async function loadSexForStatus(userId: string): Promise<string | null> {
+  try {
+    const member = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { gender: true },
+    });
+    return member?.gender ?? null;
+  } catch (error) {
+    console.error("[Biomarker Results] Could not load member sex for status:", error);
+    return null;
+  }
 }
 
 // GET /api/biomarkers/results - Get user's biomarker results
@@ -125,7 +144,7 @@ export async function GET(request: NextRequest) {
       results = results.filter((r) => isCatalogBiomarker(r.biomarkerId));
 
       return NextResponse.json({
-        results,
+        results: annotateResultRows(results, await loadSexForStatus(userId)),
         ...(panelMeta
           ? {
               panelDate: panelMeta.panelDate,
@@ -160,7 +179,9 @@ export async function GET(request: NextRequest) {
 
     results = results.filter((r) => isCatalogBiomarker(r.biomarkerId));
 
-    return NextResponse.json({ results });
+    return NextResponse.json({
+      results: annotateResultRows(results, await loadSexForStatus(userId)),
+    });
   } catch (error) {
     console.error("Error fetching biomarker results:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -244,6 +265,17 @@ export async function POST(request: NextRequest) {
       return [{ ...r, value: normalized.value }];
     });
 
+    // Store every result in its marker's canonical unit (e.g. haematocrit 45% → 0.45 L/L),
+    // so it is compared against ranges in the same unit.
+    knownResults = knownResults.map((r) => {
+      const normalised = normaliseMarkerValue(r.biomarkerId, r.value);
+      if (!normalised.converted) return r;
+      console.log(
+        `[Biomarker Results] Converted ${r.biomarkerId} ${r.value} ${normalised.fromUnit} → ${normalised.value} ${normalised.canonicalUnit}`
+      );
+      return { ...r, value: normalised.value };
+    });
+
     if (unknownResults.length > 0) {
       console.warn(
         "[Biomarker Results] Skipping non-catalog biomarker IDs:",
@@ -322,7 +354,10 @@ export async function POST(request: NextRequest) {
     const createdResults = await prisma.$transaction(
       newResults.map((result) => {
         const biomarkerDef = biomarkerDefMap.get(result.biomarkerId);
-        const calculatedStatus: BiomarkerStatus = calculateBiomarkerStatus(
+        // Stored status comes from the shared range table, the same one
+        // the member portal and the admin member record read.
+        const calculatedStatus: BiomarkerStatus = resolveBiomarkerStatus(
+          result.biomarkerId,
           result.value,
           biomarkerDef as BiomarkerDefForStatus | undefined,
           user.gender

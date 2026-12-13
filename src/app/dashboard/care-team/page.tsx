@@ -1,9 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import {
-  ArrowLeft,
   Loader2,
   Send,
   Shield,
@@ -17,7 +15,6 @@ import { toast } from "sonner";
 import { LiveChat, ChatButton } from "@/components/chat/LiveChat";
 import { GeorgeMascot } from "@/components/george/GeorgeMascot";
 import { GEORGE_NAME } from "@/lib/george";
-import { MEMBER_HEALTH_OVERVIEW } from "@/lib/portal/member-home";
 import {
   CareSupportThreadList,
   careSupportThreadsEqual,
@@ -81,11 +78,6 @@ export default function DashboardCareTeamPage() {
   return (
     <div className="space-y-6 pb-20 md:pb-6">
       <div className="flex items-center gap-4">
-        <Link href={MEMBER_HEALTH_OVERVIEW}>
-          <Button variant="ghost" size="icon" aria-label="Back to dashboard">
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-        </Link>
         <div>
           <h1 className="text-2xl font-bold">My Care Team</h1>
           <p className="text-muted-foreground">Get help with your Sanative membership</p>

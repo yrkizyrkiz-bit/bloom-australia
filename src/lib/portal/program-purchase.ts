@@ -1,3 +1,4 @@
+import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
 import { grantEntitlement } from "@/lib/membership/entitlement-service";
 import {
@@ -8,6 +9,7 @@ import {
 } from "@/lib/membership/keys";
 import { isProgramBillingTerm, type ProgramBillingTerm } from "@/lib/programs/offers";
 import { resolveProgramCheckoutQuote } from "@/lib/billing/portal-pricing";
+import { prisma } from "@/lib/prisma";
 import { getOrCreateStripeCustomer } from "@/lib/portal/stripe-customer";
 import {
   hasProcessedPortalPayment,
@@ -29,6 +31,8 @@ export type PortalProgramCheckoutIntentInput = {
   planTier?: "CORE" | "PRECISION" | null;
   answers?: Record<string, unknown>;
   intent?: string;
+  /** Customer that already holds the membership card. */
+  customerId?: string;
 };
 
 export async function createPortalProgramPaymentIntent(input: PortalProgramCheckoutIntentInput) {
@@ -69,7 +73,16 @@ export async function createPortalProgramPaymentIntent(input: PortalProgramCheck
     }
   }
 
-  const { customerId, user } = await getOrCreateStripeCustomer(input.userId);
+  const { customerId, user } = input.customerId
+    ? {
+        customerId: input.customerId,
+        user: await prisma.user.findUnique({
+          where: { id: input.userId },
+          select: { id: true, email: true, firstName: true, lastName: true },
+        }),
+      }
+    : await getOrCreateStripeCustomer(input.userId);
+  if (!user) throw new Error("User not found");
   const label = PROGRAM_LABELS[programKey];
   const isAnnual = input.billingTerm === "12m";
 
@@ -184,6 +197,176 @@ export async function activatePortalProgramPurchase(params: {
   });
 
   return { alreadyProcessed: false as const, programKey };
+}
+
+export type SavedCardSummary = {
+  brand: string;
+  last4: string;
+};
+
+/** Card saved on the Stripe customer from the membership subscription. */
+export async function lookupSavedMembershipCard(userId: string): Promise<SavedCardSummary | null> {
+  const located = await locateSavedCard(userId);
+  if (!located) return null;
+  return { brand: located.brand, last4: located.last4 };
+}
+
+/**
+ * Charge the card already saved on the membership. Returns the payment intent
+ * when Stripe needs the member to authenticate that same card.
+ */
+export async function payProgramWithSavedCard(input: PortalProgramCheckoutIntentInput) {
+  const located = await locateSavedCard(input.userId);
+  const programKey = normalizeProgramKey(input.programKey);
+  if (!located && programKey && (await includedCareAvailableFor(input.userId, programKey))) {
+    const included = await createPortalProgramPaymentIntent(input);
+    if ("includedCare" in included && included.includedCare) {
+      return { ...included, charged: false as const, card: null, needsAuthentication: false as const };
+    }
+  }
+  if (!located) {
+    throw new Error("No card is saved from your membership yet.");
+  }
+
+  const created = await createPortalProgramPaymentIntent({
+    ...input,
+    customerId: located.customerId,
+  });
+  if ("includedCare" in created && created.includedCare) {
+    return { ...created, charged: false as const, card: null, needsAuthentication: false as const };
+  }
+
+  const stripe = getStripe();
+  if (!stripe) throw new Error("Stripe is not configured");
+  const paymentIntentId = created.paymentIntentId;
+  if (!paymentIntentId) throw new Error("Could not create payment");
+  const methodId = located.paymentMethodId;
+  const card: SavedCardSummary = { brand: located.brand, last4: located.last4 };
+  if (!located.alreadyDefault) {
+    await stripe.customers
+      .update(located.customerId, { invoice_settings: { default_payment_method: methodId } })
+      .catch(() => undefined);
+  }
+
+  try {
+    const confirmed = await stripe.paymentIntents.confirm(paymentIntentId, {
+      payment_method: methodId,
+      off_session: true,
+    });
+    return {
+      ...created,
+      charged: confirmed.status === "succeeded",
+      needsAuthentication: confirmed.status === "requires_action",
+      status: confirmed.status,
+      card,
+    };
+  } catch (error) {
+    const intent = stripeIntentFromError(error);
+    if (intent?.status === "requires_action" && intent.client_secret) {
+      return {
+        ...created,
+        clientSecret: intent.client_secret,
+        paymentIntentId: intent.id,
+        charged: false as const,
+        needsAuthentication: true as const,
+        status: intent.status,
+        card,
+      };
+    }
+    const message = error instanceof Error ? error.message : "The saved card could not be charged";
+    throw new Error(message);
+  }
+}
+
+async function locateSavedCard(userId: string): Promise<{
+  customerId: string;
+  paymentMethodId: string;
+  brand: string;
+  last4: string;
+  alreadyDefault: boolean;
+} | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+
+  const [user, membership, programs] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
+    prisma.membershipSubscription.findUnique({
+      where: { userId },
+      select: { stripeCustomerId: true, stripeSubscriptionId: true },
+    }),
+    prisma.memberSubscription.findMany({
+      where: { userId },
+      select: { stripeCustomerId: true, stripeSubscriptionId: true },
+    }),
+  ]);
+
+  const customerIds: string[] = [];
+  const push = (id?: string | null) => {
+    if (id && !customerIds.includes(id)) customerIds.push(id);
+  };
+  push(membership?.stripeCustomerId);
+  for (const row of programs) push(row.stripeCustomerId);
+
+  const subscriptionIds = [
+    membership?.stripeSubscriptionId,
+    ...programs.map((row) => row.stripeSubscriptionId),
+  ].filter((id): id is string => Boolean(id));
+  for (const subscriptionId of subscriptionIds) {
+    try {
+      const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+      const customerId = typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id;
+      push(customerId);
+      const method = subscription.default_payment_method;
+      const methodId = typeof method === "string" ? method : method?.id;
+      if (customerId && methodId) {
+        const summary = await cardSummary(stripe, methodId);
+        if (summary) return { customerId, paymentMethodId: methodId, ...summary, alreadyDefault: false };
+      }
+    } catch {
+      // A stored subscription from another Stripe mode is ignored.
+    }
+  }
+
+  if (user?.email) {
+    const listed = await stripe.customers.list({ email: user.email, limit: 10 });
+    for (const customer of listed.data) push(customer.id);
+  }
+
+  for (const customerId of customerIds) {
+    const found = await paymentMethodOnCustomer(stripe, customerId);
+    if (!found) continue;
+    const summary = await cardSummary(stripe, found.id);
+    if (summary) {
+      return { customerId, paymentMethodId: found.id, ...summary, alreadyDefault: found.alreadyDefault };
+    }
+  }
+  return null;
+}
+
+async function paymentMethodOnCustomer(
+  stripe: Stripe,
+  customerId: string
+): Promise<{ id: string; alreadyDefault: boolean } | null> {
+  const customer = await stripe.customers.retrieve(customerId);
+  if (customer.deleted) return null;
+  const preferred = customer.invoice_settings?.default_payment_method;
+  const preferredId = typeof preferred === "string" ? preferred : preferred?.id;
+  if (preferredId) return { id: preferredId, alreadyDefault: true };
+  const listed = await stripe.paymentMethods.list({ customer: customerId, type: "card", limit: 1 });
+  const id = listed.data[0]?.id;
+  return id ? { id, alreadyDefault: false } : null;
+}
+
+async function cardSummary(stripe: Stripe, paymentMethodId: string): Promise<{ brand: string; last4: string } | null> {
+  const method = await stripe.paymentMethods.retrieve(paymentMethodId);
+  if (!method.card?.last4) return null;
+  return { brand: method.card.brand || "card", last4: method.card.last4 };
+}
+
+function stripeIntentFromError(error: unknown): Stripe.PaymentIntent | null {
+  if (!error || typeof error !== "object" || !("payment_intent" in error)) return null;
+  const intent = (error as { payment_intent?: Stripe.PaymentIntent }).payment_intent;
+  return intent?.id ? intent : null;
 }
 
 export async function confirmPortalProgramPayment(params: {

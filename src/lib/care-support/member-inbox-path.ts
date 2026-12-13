@@ -15,7 +15,7 @@ function withInboxQuery(base: string, options?: CareInboxOptions): string {
 /**
  * Map membership signals → Care Team inbox path.
  * Weight is checked before gender so female weight members are not sent to
- * women's care (which redirects them to /dashboard/programs).
+ * women's care (which redirects them to /dashboard/services).
  * Safe for client components — no Prisma.
  */
 export function memberCareSupportInboxUrl(

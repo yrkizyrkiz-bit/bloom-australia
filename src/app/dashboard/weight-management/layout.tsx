@@ -155,7 +155,7 @@ function WeightManagementLayoutInner({
           </LayoutGroup>
         </nav>
 
-        <aside className="hidden md:fixed md:top-[64px] md:left-0 md:w-56 md:h-[calc(100vh-64px)] md:flex md:flex-col md:border-r md:border-gray-200 md:bg-white md:z-40 md:overflow-y-auto">
+        <aside className="hidden md:fixed md:top-[64px] md:left-12 md:w-56 md:h-[calc(100vh-64px)] md:flex md:flex-col md:border-r md:border-gray-200 md:bg-white md:z-40 md:overflow-y-auto">
           <LayoutGroup id="desktop-nav">
             <div className="p-4 space-y-1">
               <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3 px-3">

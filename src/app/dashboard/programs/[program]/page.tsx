@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -36,7 +36,7 @@ import { PortalPaymentForm } from "@/components/portal/PortalPaymentForm";
 import { PrePaymentConsentCheckbox } from "@/components/legal/PrePaymentConsentCheckbox";
 import { ensurePrePaymentConsentRecorded } from "@/lib/legal/ensure-pre-payment-consent";
 
-const PROGRAMS_HUB = "/dashboard/programs";
+const PROGRAMS_HUB = "/dashboard/services";
 
 function withPostCheckoutOnboarding(route: string): string {
   const [path, query = ""] = route.split("?");
@@ -73,6 +73,8 @@ function getQuizSteps(
 
 export default function InPortalProgramPage() {
   const params = useParams<{ program: string }>();
+  const searchParams = useSearchParams();
+  const quizAfterPurchase = searchParams.get("quiz") === "1";
   const router = useRouter();
   const { user } = useAuth();
   const { data: portal, isLoading: portalLoading, refetch: refetchPortal } = usePortalContext();
@@ -93,15 +95,19 @@ export default function InPortalProgramPage() {
       router.replace(PROGRAMS_HUB);
       return;
     }
-    if (portalLoading || !programKey || !shouldRedirectToDashboard) return;
+    if (portalLoading || !programKey || !shouldRedirectToDashboard || quizAfterPurchase) return;
     const card = PROGRAM_CARDS.find((c) => c.key === programKey);
     if (card?.dashboardRoute) {
       router.replace(card.dashboardRoute);
     }
-  }, [portalLoading, programKey, shouldRedirectToDashboard, router]);
+  }, [portalLoading, programKey, shouldRedirectToDashboard, quizAfterPurchase, router]);
 
   // Public clinical funnel already collected this quiz — restore access and open the program.
   useEffect(() => {
+    if (quizAfterPurchase && shouldRedirectToDashboard) {
+      if (!funnelQuizChecked) setFunnelQuizChecked(true);
+      return;
+    }
     if (portalLoading || !programKey || shouldRedirectToDashboard || funnelQuizChecked) return;
     let cancelled = false;
     void (async () => {
@@ -134,6 +140,7 @@ export default function InPortalProgramPage() {
     programKey,
     shouldRedirectToDashboard,
     funnelQuizChecked,
+    quizAfterPurchase,
     refetchPortal,
     router,
   ]);
@@ -153,6 +160,7 @@ export default function InPortalProgramPage() {
   const [includedDays, setIncludedDays] = useState(30);
   const [chargeLeadDays, setChargeLeadDays] = useState(7);
   const [consentChecked, setConsentChecked] = useState(false);
+  const [allowPaymentAfterQuiz, setAllowPaymentAfterQuiz] = useState(false);
 
   // Prefer DB gender from portal context — session JWT can lag after funnel signup.
   const knownQuizSex = useMemo(
@@ -164,6 +172,41 @@ export default function InPortalProgramPage() {
     if (!knownQuizSex) return;
     setAnswers((prev) => (prev.gender ? prev : { ...prev, gender: knownQuizSex }));
   }, [knownQuizSex]);
+
+  useEffect(() => {
+    if (!quizAfterPurchase || !programKey || paymentComplete || allowPaymentAfterQuiz) return;
+    const steps = getQuizSteps(programKey, answers, knownQuizSex);
+    if (step < steps.length) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/portal/program-quiz", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ programKey, answers }),
+        });
+        if (cancelled) return;
+        if (res.ok) {
+          setPaymentComplete(true);
+          return;
+        }
+      } catch {
+        // The purchase was not recorded, so the payment step remains available.
+      }
+      if (!cancelled) setAllowPaymentAfterQuiz(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    quizAfterPurchase,
+    programKey,
+    step,
+    answers,
+    knownQuizSex,
+    paymentComplete,
+    allowPaymentAfterQuiz,
+  ]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -198,7 +241,7 @@ export default function InPortalProgramPage() {
   if (
     isHiddenVitalityProgram(programKey) ||
     portalLoading ||
-    shouldRedirectToDashboard ||
+    (shouldRedirectToDashboard && !quizAfterPurchase) ||
     !funnelQuizChecked ||
     funnelQuizReady
   ) {
@@ -420,6 +463,10 @@ export default function InPortalProgramPage() {
               <ArrowLeft className="h-4 w-4" /> Previous question
             </button>
           )}
+        </div>
+      ) : quizAfterPurchase && !allowPaymentAfterQuiz ? (
+        <div className="flex justify-center py-16">
+          <Loader2 className="h-8 w-8 animate-spin text-[#5c7a52]" />
         </div>
       ) : (
         <div className="space-y-5">

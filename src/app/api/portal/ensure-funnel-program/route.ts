@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
     }
 
     const dashboardRoute =
-      PROGRAM_CARDS.find((c) => c.key === programKey)?.dashboardRoute ?? "/dashboard/programs";
+      PROGRAM_CARDS.find((c) => c.key === programKey)?.dashboardRoute ?? "/dashboard/services";
 
     return NextResponse.json({ entitled: true, dashboardRoute });
   } catch (error) {

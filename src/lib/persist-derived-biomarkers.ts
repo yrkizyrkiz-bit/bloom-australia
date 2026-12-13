@@ -7,7 +7,7 @@ import {
   type DerivedBiomarkerOutput,
 } from "@/lib/derived-biomarkers";
 import type { BiomarkerStatus } from "@prisma/client";
-import { calculateBiomarkerStatus } from "@/lib/biomarker-status";
+import { resolveBiomarkerStatus } from "@/lib/biomarker-status";
 import { ensureCatalogBiomarkerDefinitions } from "@/lib/ensure-catalog-biomarker-definitions";
 
 function dateKeyFromTestedAt(testedAt: Date): string {
@@ -130,7 +130,7 @@ export async function persistDerivedBiomarkersForUser(
         testedAt: episode.testedAt,
         labReportId: episode.labReportId,
         notes: item.notes,
-        status: calculateBiomarkerStatus(item.value, biomarkerDef, user.gender),
+        status: resolveBiomarkerStatus(item.biomarkerId, item.value, biomarkerDef, user.gender),
       });
       episode.existingIds.add(item.biomarkerId);
     }

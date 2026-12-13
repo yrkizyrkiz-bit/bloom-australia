@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { inter, playfair } from "@/lib/fonts";
 import { MetaPixel } from "@/components/analytics/MetaPixel";
 import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
+import { InviteCapture } from "@/components/portal/referral/InviteCapture";
 import {
   DEFAULT_OG_IMAGE,
   DEFAULT_OG_IMAGE_HEIGHT,
@@ -124,6 +125,7 @@ export default function RootLayout({
           <MetaPixel />
           <GoogleAnalytics />
         </Suspense>
+        <InviteCapture />
         {children}
       </body>
     </html>

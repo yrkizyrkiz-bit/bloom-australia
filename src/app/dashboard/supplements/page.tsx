@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LiveChat } from "@/components/chat/LiveChat";
 import { GeorgeMascot } from "@/components/george/GeorgeMascot";
@@ -23,13 +22,6 @@ export default function SupplementsPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <Link
-        href="/dashboard"
-        className="mb-6 inline-flex items-center gap-1 text-sm text-[#5c7a52] hover:text-[#34412f]"
-      >
-        <ArrowLeft className="h-4 w-4" /> Back
-      </Link>
-
       <div
         className={`relative mb-10 overflow-hidden rounded-3xl bg-gradient-to-br ${theme.gradient} p-8 sm:p-10`}
       >

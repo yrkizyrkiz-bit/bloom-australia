@@ -1,4 +1,26 @@
 import { getBiomarkerById, getStatusForValue } from "@/data/biomarkers";
+import { scoringStatusForMarker } from "@/lib/biomarkers/status/annotate";
+import type { BiomarkerDefinition } from "@/types";
+
+/**
+ * A marker's status for the score maths.
+ *
+ * One source of truth: the shared range table and status function used by
+ * the member portal and the admin member record. The marker's own ranges
+ * are only used for a marker that table does not cover. The status written
+ * on the result row is ignored on purpose, so the member and staff always
+ * get the same score from the same value.
+ */
+function scoringStatus(
+  biomarker: BiomarkerDefinition,
+  value: number,
+  gender: "male" | "female"
+): "optimal" | "normal" | "out_of_range" | "critical" {
+  return (
+    scoringStatusForMarker(biomarker.id, value, gender) ??
+    getStatusForValue(biomarker, value, gender)
+  );
+}
 
 // Health Test Categories Configuration
 export const healthTestsConfig = [
@@ -7,7 +29,7 @@ export const healthTestsConfig = [
     name: "Liver Function",
     color: "#84cc16",
     bgColor: "bg-lime-500/10",
-    href: "/dashboard/liver-test",
+    href: "/dashboard/health/organs/liver",
     biomarkerIds: ["alt", "ast", "ggt", "alp", "bilirubin_total", "albumin", "platelets"],
     useScientificScoring: true
   },
@@ -16,7 +38,7 @@ export const healthTestsConfig = [
     name: "Kidney Function",
     color: "#06b6d4",
     bgColor: "bg-cyan-500/10",
-    href: "/dashboard/kidney-test",
+    href: "/dashboard/health/organs/kidney",
     biomarkerIds: ["creatinine", "egfr", "bun", "uacr", "potassium", "sodium", "calcium", "phosphorus", "bicarbonate", "pth"],
     useScientificScoring: true // KDIGO methodology
   },
@@ -25,7 +47,7 @@ export const healthTestsConfig = [
     name: "Heart Health",
     color: "#ef4444",
     bgColor: "bg-red-500/10",
-    href: "/dashboard/heart-test",
+    href: "/dashboard/health/organs/heart",
     biomarkerIds: ["total_cholesterol", "ldl_cholesterol", "hdl_cholesterol", "triglycerides", "crp", "homocysteine", "glucose", "hba1c"],
     useScientificScoring: true // Cardiovascular risk scoring
   },
@@ -34,7 +56,7 @@ export const healthTestsConfig = [
     name: "Thyroid Function",
     color: "#3b82f6",
     bgColor: "bg-blue-500/10",
-    href: "/dashboard/thyroid-test",
+    href: "/dashboard/health/organs/thyroid",
     biomarkerIds: ["tsh", "free_t4", "free_t3"],
     useScientificScoring: true // TSH/T4 clinical guidelines
   },
@@ -43,7 +65,7 @@ export const healthTestsConfig = [
     name: "Hormone Health",
     color: "#a855f7",
     bgColor: "bg-purple-500/10",
-    href: "/dashboard/hormone-test",
+    href: "/dashboard/health/organs/hormones",
     biomarkerIds: ["testosterone_total", "estradiol", "progesterone", "cortisol", "dhea_s", "fsh", "lh", "shbg", "free_testosterone"],
     useScientificScoring: true // Endocrine Society guidelines, sex-specific panels
   },
@@ -52,7 +74,7 @@ export const healthTestsConfig = [
     name: "Metabolic Panel",
     color: "#f97316",
     bgColor: "bg-orange-500/10",
-    href: "/dashboard/metabolic-panel",
+    href: "/dashboard/health/organs/metabolic",
     biomarkerIds: ["glucose", "hba1c", "insulin", "creatinine", "egfr", "bun", "sodium", "potassium", "calcium", "bicarbonate"],
     useScientificScoring: true // HOMA-IR and metabolic syndrome criteria
   }
@@ -240,7 +262,7 @@ export function buildStatusCategoryScores(
       const biomarker = getBiomarkerById(biomarkerId);
       if (!result || !biomarker) continue;
 
-      const status = getStatusForValue(biomarker, result.value, gender);
+      const status = scoringStatus(biomarker, result.value, gender);
       if (status === "optimal") {
         categoryScore += 100;
         optimal++;
@@ -319,8 +341,8 @@ function countBiomarkerStatuses(
     const biomarker = getBiomarkerById(biomarkerId);
 
     if (result && biomarker) {
-      // Always classify from live catalog ranges so UI matches current clinical bands.
-      const status = getStatusForValue(biomarker, result.value, gender);
+      // Always classify from the shared range table so counts match every other view.
+      const status = scoringStatus(biomarker, result.value, gender);
 
       if (status === "optimal") {
         optimal++;
@@ -1589,7 +1611,7 @@ export function calculateStatusBasedScore(
     const biomarker = getBiomarkerById(biomarkerId);
 
     if (result && biomarker) {
-      const status = result.status?.toLowerCase() || getStatusForValue(biomarker, result.value, gender);
+      const status = scoringStatus(biomarker, result.value, gender);
       if (status === "optimal") {
         totalScore += 100;
         optimal++;

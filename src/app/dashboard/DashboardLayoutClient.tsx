@@ -6,9 +6,10 @@ import { getSession } from "next-auth/react";
 import { useAuth } from "@/contexts/AuthContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
 import { PortalContextProvider } from "@/contexts/PortalContextProvider";
+import { BiomarkerSummaryProvider } from "@/contexts/BiomarkerSummaryProvider";
 import { FaceIdEnrollPrompt } from "@/components/account/FaceIdEnrollPrompt";
-import { DashboardNav } from "@/components/dashboard/DashboardNav";
-import { MobileNav } from "@/components/dashboard/MobileNav";
+import { MemberShell } from "@/components/portal/shell/MemberShell";
+import { ReferralClaim } from "@/components/portal/referral/ReferralClaim";
 import { PushNotificationDeepLink } from "@/components/notifications/PushNotificationDeepLink";
 import { Heart } from "lucide-react";
 
@@ -45,8 +46,12 @@ function clearReloadFlag() {
 
 export default function DashboardLayoutClient({
   children,
+  initialSidebarCollapsed = false,
+  wearablesEnabled = false,
 }: {
   children: React.ReactNode;
+  initialSidebarCollapsed?: boolean;
+  wearablesEnabled?: boolean;
 }) {
   const { user, isLoading } = useAuth();
   const router = useRouter();
@@ -113,15 +118,17 @@ export default function DashboardLayoutClient({
   return (
     <PortalContextProvider>
       <NotificationProvider>
-        <div className="min-h-screen bg-gradient-to-br from-[#fdfbf7] via-white to-[#f0f7f4]">
-          <DashboardNav />
-          <main className="mx-auto min-w-0 max-w-7xl overflow-x-hidden px-4 py-6 pb-24 sm:px-6 md:pb-8 lg:px-8">
+        <BiomarkerSummaryProvider>
+          <MemberShell
+            initialSidebarCollapsed={initialSidebarCollapsed}
+            wearablesEnabled={wearablesEnabled}
+          >
             {children}
-          </main>
-          <MobileNav />
+          </MemberShell>
+          <ReferralClaim />
           <FaceIdEnrollPrompt />
           <PushNotificationDeepLink />
-        </div>
+        </BiomarkerSummaryProvider>
       </NotificationProvider>
     </PortalContextProvider>
   );

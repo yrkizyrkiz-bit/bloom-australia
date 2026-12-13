@@ -86,7 +86,7 @@ function toneClasses(tone: CardTone) {
       };
 }
 
-function programTileCta(
+export function programTileCta(
   card: DashboardProgramCard,
   membership: DerivedMembershipEntitlements | undefined
 ): TileCta {

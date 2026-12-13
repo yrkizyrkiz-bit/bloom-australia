@@ -29,6 +29,8 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.95.1",
     "@auth/prisma-adapter": "^2.11.2",
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@google/generative-ai": "^0.24.1",
     "@netlify/functions": "^6.0.0",
     "@prisma/client": "5.22.0",

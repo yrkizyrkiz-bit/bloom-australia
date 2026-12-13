@@ -267,7 +267,8 @@ export default function BiologicalAgePage() {
                     <Minus className="w-5 h-5" />
                   )}
                   <span className="text-lg font-medium">
-                    {bioAgeData.ageDifference > 0 ? "+" : ""}{Math.round(bioAgeData.ageDifference)} years
+                    {/* The word carries the direction, so no minus sign: "4 years younger". */}
+                    {Math.abs(Math.round(bioAgeData.ageDifference))} years
                     {bioAgeData.ageDifference < 0 ? " younger" : bioAgeData.ageDifference > 0 ? " older" : ""}
                   </span>
                 </div>

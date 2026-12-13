@@ -7,6 +7,8 @@ import {
   attachLatestResultsToGoals,
   indexLatestResultsByBiomarker,
 } from "@/lib/goal-latest-values";
+import { effectiveGoalStartValue, resolveGoalBaseline } from "@/lib/goals/start-value";
+import { normaliseMarkerValue } from "@/lib/biomarkers/status";
 import type { GoalStatus, Prisma } from "@prisma/client";
 
 // GET /api/goals - Get user's health goals
@@ -67,7 +69,22 @@ export async function GET(request: NextRequest) {
         : [];
 
     const latestByBiomarker = indexLatestResultsByBiomarker(latestResults);
-    const enrichedGoals = attachLatestResultsToGoals(goals, latestByBiomarker);
+    const resultsByBiomarker = new Map<string, typeof latestResults>();
+    for (const result of latestResults) {
+      const list = resultsByBiomarker.get(result.biomarkerId);
+      if (list) list.push(result);
+      else resultsByBiomarker.set(result.biomarkerId, [result]);
+    }
+    // Older goals were saved with a start value of 0. Show the result they
+    // actually started from. Read only: the stored goal is not changed.
+    const enrichedGoals = attachLatestResultsToGoals(goals, latestByBiomarker).map((goal) => ({
+      ...goal,
+      startValue: effectiveGoalStartValue(
+        goal.startValue,
+        resultsByBiomarker.get(goal.biomarkerId) ?? [],
+        goal.startDate
+      ),
+    }));
 
     // Keep stored currentValue in sync for active goals when newer labs exist
     await Promise.all(
@@ -144,10 +161,15 @@ export async function POST(request: NextRequest) {
       select: { value: true },
     });
 
-    const resolvedCurrent =
-      currentValue ?? startValue ?? latestResult?.value ?? 0;
-    const resolvedStart =
-      startValue ?? currentValue ?? latestResult?.value ?? resolvedCurrent;
+    // A goal starts from the member's own latest result. A 0 from the client
+    // means "not known", so it never overrides a real result.
+    const { startValue: resolvedStart, currentValue: resolvedCurrent } = resolveGoalBaseline({
+      startValue,
+      currentValue,
+      latestResultValue: latestResult
+        ? normaliseMarkerValue(biomarkerId, latestResult.value).value
+        : null,
+    });
 
     const existingGoal = await prisma.healthGoal.findFirst({
       where: {
@@ -221,7 +243,7 @@ export async function POST(request: NextRequest) {
         title: "New Health Goal Set",
         message: `You've set a new goal for ${biomarker.name}: target ${targetValue} ${biomarker.unit}`,
         category: "GOAL",
-        actionUrl: "/dashboard/goals",
+        actionUrl: "/dashboard/plans",
       },
     });
 

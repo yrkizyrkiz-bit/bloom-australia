@@ -10,8 +10,15 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getBiomarkerById } from "@/data/biomarkers";
 import {
+  evaluateMarker,
+  NOT_TESTED_LABEL,
+  STATUS_LABEL,
+  URGENCY_LABEL,
+  type MemberStatus,
+} from "@/lib/biomarkers/status";
+import { StatusBadge } from "@/components/portal/status/StatusBadge";
+import {
   bloodPanelConfig,
-  getBiomarkerStatus,
   getEffectiveRange,
   hasGenderSpecificRanges,
   getDisplayRanges,
@@ -32,32 +39,30 @@ import {
 } from "lucide-react";
 import { OrganPageBackButton } from "@/components/dashboard/OrganPageBackButton";
 
-// Normalize status to consistent labels
-type NormalizedStatus = "Optimal" | "Normal" | "Attention" | "Critical" | "Not Tested";
-
-function normalizeStatus(status: string): { label: NormalizedStatus; color: string; bgColor: string } {
-  if (status === "Optimal") {
-    return { label: "Optimal", color: "text-green-600", bgColor: "bg-green-100" };
-  }
-  if (status === "Normal") {
-    return { label: "Normal", color: "text-yellow-600", bgColor: "bg-yellow-100" };
-  }
-  if (status === "Critical Low" || status === "Critical High") {
-    return { label: "Critical", color: "text-red-700", bgColor: "bg-red-100" };
-  }
-  if (status === "Not Tested") {
-    return { label: "Not Tested", color: "text-gray-500", bgColor: "bg-gray-100" };
-  }
-  // "Low", "High", or any other out of range status -> "Attention"
-  return { label: "Attention", color: "text-orange-600", bgColor: "bg-orange-100" };
+/**
+ * Status for one row, from the single status function the rest of the
+ * portal uses. `status` is null when the marker has no result (coverage,
+ * not a status).
+ */
+interface RowStatus {
+  status: MemberStatus | null;
+  label: string;
+  /** The value in the marker's standard unit. */
+  value: number | null;
+  urgent: boolean;
 }
 
-function StatusIcon({ status }: { status: NormalizedStatus }) {
-  if (status === "Optimal") return <CheckCircle className="w-4 h-4 text-green-600" />;
-  if (status === "Normal") return <AlertTriangle className="w-4 h-4 text-yellow-600" />;
-  if (status === "Critical") return <AlertCircle className="w-4 h-4 text-red-600" />;
-  if (status === "Not Tested") return <Info className="w-4 h-4 text-gray-400" />;
-  return <AlertTriangle className="w-4 h-4 text-orange-600" />; // Attention
+function rowStatusFor(biomarkerId: string, value: number | undefined, gender: Gender): RowStatus {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return { status: null, label: NOT_TESTED_LABEL, value: null, urgent: false };
+  }
+  const evaluation = evaluateMarker(biomarkerId, value, gender);
+  return {
+    status: evaluation.status,
+    label: STATUS_LABEL[evaluation.status],
+    value: evaluation.value,
+    urgent: evaluation.urgency === "prompt_review",
+  };
 }
 
 export default function BloodPanelPage() {
@@ -94,19 +99,22 @@ export default function BloodPanelPage() {
     let normal = 0;
     let attention = 0;
     let noData = 0;
+    const counted = new Set<string>();
 
     for (const category of Object.values(bloodPanelConfig)) {
       for (const biomarker of category.biomarkers) {
+        // A marker listed in two categories is counted once.
+        if (counted.has(biomarker.id)) continue;
+        counted.add(biomarker.id);
         const data = biomarkerValues[biomarker.id];
         if (!data) {
           noData++;
           continue;
         }
-        const status = getBiomarkerStatus(data.value, biomarker, gender);
-        const normalized = normalizeStatus(status.status);
-        if (normalized.label === "Optimal") optimal++;
-        else if (normalized.label === "Normal") normal++;
-        else attention++; // Includes both Attention and Critical
+        const { status } = rowStatusFor(biomarker.id, data.value, gender);
+        if (status === "optimal") optimal++;
+        else if (status === "suboptimal") normal++;
+        else if (status === "out_of_range") attention++;
       }
     }
 
@@ -201,7 +209,7 @@ export default function BloodPanelPage() {
               </div>
               <div>
                 <p className="text-2xl font-bold text-yellow-600">{stats.normal}</p>
-                <p className="text-xs text-muted-foreground">Normal</p>
+                <p className="text-xs text-muted-foreground">{STATUS_LABEL.suboptimal}</p>
               </div>
             </div>
           </CardContent>
@@ -214,7 +222,7 @@ export default function BloodPanelPage() {
               </div>
               <div>
                 <p className="text-2xl font-bold text-orange-600">{stats.attention}</p>
-                <p className="text-xs text-muted-foreground">Attention</p>
+                <p className="text-xs text-muted-foreground">{STATUS_LABEL.out_of_range}</p>
               </div>
             </div>
           </CardContent>
@@ -227,7 +235,7 @@ export default function BloodPanelPage() {
               </div>
               <div>
                 <p className="text-2xl font-bold text-gray-500">{stats.noData}</p>
-                <p className="text-xs text-muted-foreground">Not Tested</p>
+                <p className="text-xs text-muted-foreground">{NOT_TESTED_LABEL}</p>
               </div>
             </div>
           </CardContent>
@@ -263,20 +271,18 @@ export default function BloodPanelPage() {
           const Icon = config.icon;
           const panelBiomarkers = config.biomarkers.map(b => {
             const data = biomarkerValues[b.id];
-            const rawStatus = getBiomarkerStatus(data?.value, b, gender);
-            const normalizedStatus = normalizeStatus(rawStatus.status);
             return {
               ...b,
               data,
               ranges: getDisplayRanges(b, gender),
               hasGenderRange: hasGenderSpecificRanges(b),
-              status: normalizedStatus
+              rowStatus: rowStatusFor(b.id, data?.value, gender),
             };
           });
 
-          const panelOptimal = panelBiomarkers.filter(b => b.data && b.status.label === "Optimal").length;
-          const panelNormal = panelBiomarkers.filter(b => b.data && b.status.label === "Normal").length;
-          const panelAttention = panelBiomarkers.filter(b => b.data && (b.status.label === "Attention" || b.status.label === "Critical")).length;
+          const panelOptimal = panelBiomarkers.filter(b => b.rowStatus.status === "optimal").length;
+          const panelNormal = panelBiomarkers.filter(b => b.rowStatus.status === "suboptimal").length;
+          const panelAttention = panelBiomarkers.filter(b => b.rowStatus.status === "out_of_range").length;
 
           return (
             <Card key={key}>
@@ -296,11 +302,11 @@ export default function BloodPanelPage() {
                       {panelOptimal} Optimal
                     </Badge>
                     <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">
-                      {panelNormal} Normal
+                      {panelNormal} {STATUS_LABEL.suboptimal}
                     </Badge>
                     {panelAttention > 0 && (
                       <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">
-                        {panelAttention} Attention
+                        {panelAttention} {STATUS_LABEL.out_of_range}
                       </Badge>
                     )}
                   </div>
@@ -315,7 +321,7 @@ export default function BloodPanelPage() {
                         <TableHead className="text-center">Your Value</TableHead>
                         <TableHead className="text-center">Status</TableHead>
                         <TableHead className="text-center text-green-600">Optimal Range</TableHead>
-                        <TableHead className="text-center text-yellow-600">Normal Range</TableHead>
+                        <TableHead className="text-center text-yellow-600">Reference Range</TableHead>
                         <TableHead className="text-center">Unit</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -324,10 +330,13 @@ export default function BloodPanelPage() {
                         <TableRow key={biomarker.id} className={biomarker.data ? "" : "opacity-50"}>
                           <TableCell>
                             <div className="flex items-center gap-2">
-                              <span className="font-medium">{biomarker.shortName}</span>
-                              <span className="text-muted-foreground text-sm hidden sm:inline">
-                                {biomarker.name}
-                              </span>
+                              {/* Plain name first, lab code second. */}
+                              <span className="font-medium">{biomarker.name}</span>
+                              {biomarker.shortName && biomarker.shortName !== biomarker.name && (
+                                <span className="text-muted-foreground text-sm hidden sm:inline">
+                                  {biomarker.shortName}
+                                </span>
+                              )}
                               {biomarker.hasGenderRange && (
                                 <span title={`${gender === 'male' ? 'Male' : 'Female'} specific range`}>
                                   <User className="w-3 h-3 text-purple-500" />
@@ -337,17 +346,21 @@ export default function BloodPanelPage() {
                           </TableCell>
                           <TableCell className="text-center">
                             {biomarker.data ? (
-                              <span className="font-bold text-lg">{biomarker.data.value}</span>
+                              <span className="font-bold text-lg">
+                                {biomarker.rowStatus.value ?? biomarker.data.value}
+                              </span>
                             ) : (
                               <span className="text-muted-foreground">—</span>
                             )}
                           </TableCell>
                           <TableCell className="text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <StatusIcon status={biomarker.status.label} />
-                              <Badge className={`${biomarker.status.bgColor} ${biomarker.status.color} border-0`}>
-                                {biomarker.status.label}
-                              </Badge>
+                            <div className="flex flex-col items-center justify-center gap-1">
+                              <StatusBadge status={biomarker.rowStatus.status} />
+                              {biomarker.rowStatus.urgent && (
+                                <span className="text-[11px] font-medium text-foreground">
+                                  {URGENCY_LABEL}
+                                </span>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell className="text-center">
@@ -394,22 +407,24 @@ export default function BloodPanelPage() {
             <div className="flex items-start gap-3 p-3 rounded-lg bg-yellow-50">
               <AlertTriangle className="w-5 h-5 text-yellow-600 mt-0.5" />
               <div>
-                <p className="font-medium text-yellow-700">Normal</p>
-                <p className="text-xs text-yellow-600">Within standard reference range but not optimal</p>
+                <p className="font-medium text-yellow-700">{STATUS_LABEL.suboptimal}</p>
+                <p className="text-xs text-yellow-600">Within the reference range but not optimal</p>
               </div>
             </div>
             <div className="flex items-start gap-3 p-3 rounded-lg bg-orange-50">
               <AlertTriangle className="w-5 h-5 text-orange-600 mt-0.5" />
               <div>
-                <p className="font-medium text-orange-700">Attention</p>
-                <p className="text-xs text-orange-600">Outside normal range, may need attention</p>
+                <p className="font-medium text-orange-700">{STATUS_LABEL.out_of_range}</p>
+                <p className="text-xs text-orange-600">Outside the reference range</p>
               </div>
             </div>
-            <div className="flex items-start gap-3 p-3 rounded-lg bg-red-50">
-              <AlertCircle className="w-5 h-5 text-red-600 mt-0.5" />
+            <div className="flex items-start gap-3 p-3 rounded-lg bg-slate-50">
+              <AlertCircle className="w-5 h-5 text-slate-600 mt-0.5" />
               <div>
-                <p className="font-medium text-red-700">Critical</p>
-                <p className="text-xs text-red-600">Significantly abnormal, consult your doctor</p>
+                <p className="font-medium text-slate-700">{URGENCY_LABEL}</p>
+                <p className="text-xs text-slate-600">
+                  Shown beside a result that is well outside the range. Talk to your doctor soon.
+                </p>
               </div>
             </div>
           </div>

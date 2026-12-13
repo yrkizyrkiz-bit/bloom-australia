@@ -413,7 +413,7 @@ export function UnifiedHealthDashboard({
               </div>
             </div>
             <Button variant="outline" size="sm" className="w-full" asChild>
-              <Link href="/dashboard/goals">
+              <Link href="/dashboard/plans">
                 View Goals <ArrowRight className="w-3 h-3 ml-1" />
               </Link>
             </Button>

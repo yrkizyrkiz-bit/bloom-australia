@@ -249,7 +249,7 @@ export default function MenopausePage() {
               vitamin D, glucose, insulin, HOMA-IR and TyG Index.
             </p>
             <Button asChild variant="outline" className="w-full">
-              <Link href="/dashboard/biomarkers?view=program&program=WOMENS_HEALTH&subcategory=menopause">
+              <Link href="/dashboard/health/biomarkers?view=program&program=WOMENS_HEALTH&subcategory=menopause">
                 View menopause biomarkers
               </Link>
             </Button>

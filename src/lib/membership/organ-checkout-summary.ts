@@ -23,6 +23,15 @@ const JOIN_STEP = "Join today – takes 2 minutes.";
 const PATHOLOGY_STEP = "Get your pathology request form after first consult.";
 const COLLECTION_STEP = "Visit a collection centre near you.";
 
+/** Checkout explainer + $79 Liver Biomarker Insights welcome email. */
+export const LIVER_BIOMARKER_INSIGHTS_FOLLOW_UP_STEPS = [
+  JOIN_STEP,
+  PATHOLOGY_STEP,
+  COLLECTION_STEP,
+  "Your results explained in the Sanative app, including your liver scarring risk score (FIB-4).",
+  "A follow-up consultation with a Sanative doctor to explain your results, together with a care plan.",
+] as const;
+
 const BIOMARKER_SCREEN: OrderSummaryMarqueeItem = {
   src: "/images/membership/mens-marquee/biomarker-vial.webp",
   alt: "Sanative biomarker blood test vial with metabolic markers",
@@ -40,13 +49,7 @@ const ORGAN_CHECKOUT_SUMMARIES: Record<OrganCheckoutSource, OrganCheckoutSummary
     source: "fatty_liver",
     cardTitle: "Check your liver in 5 simple steps",
     headline: "Your liver blood test + doctor review",
-    steps: [
-      JOIN_STEP,
-      PATHOLOGY_STEP,
-      COLLECTION_STEP,
-      "Your results explained in the Sanative app, including your liver scarring risk score (FIB-4).",
-      "A follow-up consultation with a Sanative doctor to explain your results, together with a care plan.",
-    ],
+    steps: LIVER_BIOMARKER_INSIGHTS_FOLLOW_UP_STEPS,
     formBadge: "Liver health check",
     formHeadline: "Step 1: Join today",
     marquee: [

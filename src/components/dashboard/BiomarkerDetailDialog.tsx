@@ -18,21 +18,27 @@ import {
   Stethoscope,
   Info,
 } from "lucide-react";
+import type { BloodPanelBiomarker } from "@/data/bloodPanelConfig";
+import { RangeBar } from "@/components/portal/status/RangeBar";
+import { StatusBadge } from "@/components/portal/status/StatusBadge";
+import { HistoryChart } from "@/components/portal/status/HistoryChart";
+import { buildEvaluatedHistory } from "@/lib/biomarkers/history";
 import {
-  getBiomarkerStatus as getPanelStatus,
-  getEffectiveRange,
-  type BloodPanelBiomarker,
-  type Gender,
-} from "@/data/bloodPanelConfig";
+  evaluateMarker,
+  getMarkerRangeModel,
+  memberResultHeadline,
+  NOT_TESTED_LABEL,
+  STATUS_LABEL,
+  statusTextClass,
+  URGENCY_LABEL,
+  type MemberStatus,
+} from "@/lib/biomarkers/status";
 import { isDerivedBiomarker } from "@/lib/biomarker-medicare-eligibility";
 import { interpretDerivedScore } from "@/lib/derived-biomarker-interpretations";
 import { MedicareEligibilityBadge } from "@/components/dashboard/MedicareEligibilityBadge";
 import {
   biomarkerCommonName,
   biomarkerResultExplanation,
-  biomarkerResultHeadline,
-  biomarkerStatusBadgeLabel,
-  getResultDirection,
   relatedBiomarkerLabel,
 } from "@/lib/biomarker-patient-copy";
 
@@ -59,50 +65,24 @@ export function BiomarkerDetailDialog({
 
   const isDerived = isDerivedBiomarker(biomarker.id);
   const isUntested = !result;
-  const usePanelRanges = !!panelBiomarker;
 
-  const displayRange =
-    usePanelRanges && panelBiomarker
-      ? {
-          low: getEffectiveRange(panelBiomarker, gender as Gender).normalLow,
-          optimal_low: getEffectiveRange(panelBiomarker, gender as Gender).optimalLow,
-          optimal_high: getEffectiveRange(panelBiomarker, gender as Gender).optimalHigh,
-          high: getEffectiveRange(panelBiomarker, gender as Gender).normalHigh,
-          unit: panelBiomarker.unit,
-        }
-      : biomarker.ranges[gender];
+  // Ranges and status come from the single status engine, whoever opened
+  // this view, so it always agrees with the card that led here.
+  const rangeModel = getMarkerRangeModel(biomarker.id, gender);
+  const evaluation = result ? evaluateMarker(biomarker.id, result.value, gender) : null;
+  const memberStatus: MemberStatus | null = evaluation?.status ?? null;
+  const displayValue = evaluation?.value ?? result?.value ?? null;
 
-  const rangeSpan = displayRange.high - displayRange.low;
-
-  const getStatusColor = (status: BiomarkerStatus) => {
-    switch (status) {
-      case "optimal":
-        return "text-emerald-700 bg-emerald-500/10 border-emerald-500/30";
-      case "normal":
-        return "text-amber-700 bg-amber-500/10 border-amber-500/30";
-      case "out_of_range":
-        return "text-orange-700 bg-orange-500/10 border-orange-500/30";
-      case "critical":
-        return "text-red-700 bg-red-500/10 border-red-500/30";
-      default:
-        return "text-muted-foreground bg-muted border-border";
-    }
-  };
-
-  const getValueColor = (status: BiomarkerStatus) => {
-    switch (status) {
-      case "optimal":
-        return "text-emerald-600";
-      case "normal":
-        return "text-amber-600";
-      case "out_of_range":
-        return "text-orange-600";
-      case "critical":
-        return "text-red-600";
-      default:
-        return "text-foreground";
-    }
-  };
+  const displayRange = rangeModel?.band
+    ? {
+        low: rangeModel.band.normalLow,
+        optimal_low: rangeModel.band.optimalLow,
+        optimal_high: rangeModel.band.optimalHigh,
+        high: rangeModel.band.normalHigh,
+        unit: rangeModel.unit,
+      }
+    : biomarker.ranges[gender];
+  const rangeSegments = rangeModel?.segments ?? [];
 
   const getStatusIcon = (status: BiomarkerStatus) => {
     switch (status) {
@@ -118,69 +98,24 @@ export function BiomarkerDetailDialog({
     }
   };
 
-  const panelStatusResult =
-    result && panelBiomarker
-      ? getPanelStatus(result.value, panelBiomarker, gender as Gender)
-      : null;
-
-  const getStatusFromPanel = (): { status: BiomarkerStatus; label: string } => {
-    if (!result) return { status: "normal", label: "Not tested" };
-
-    if (!panelStatusResult) {
-      const range = biomarker.ranges[gender];
-      if (result.value >= range.optimal_low && result.value <= range.optimal_high) {
-        return { status: "optimal", label: "Optimal" };
-      }
-      if (result.value >= range.low && result.value <= range.high) {
-        return { status: "normal", label: "In range" };
-      }
-      if (result.value < range.low * 0.5 || result.value > range.high * 1.5) {
-        return { status: "critical", label: "Needs urgent review" };
-      }
-      return { status: "out_of_range", label: "Out of range" };
-    }
-
-    const statusStr = panelStatusResult.status;
-    if (statusStr === "Optimal") return { status: "optimal", label: "Optimal" };
-    if (statusStr === "Normal") return { status: "normal", label: "In range" };
-    if (statusStr === "Critical Low" || statusStr === "Critical High") {
-      return { status: "critical", label: "Needs urgent review" };
-    }
-    return { status: "out_of_range", label: "Out of range" };
-  };
-
-  const { status: calculatedStatus } = getStatusFromPanel();
-  const direction = getResultDirection(
-    result?.value,
-    isUntested ? "untested" : calculatedStatus,
-    displayRange.optimal_low,
-    displayRange.optimal_high
-  );
-  const badgeLabel = biomarkerStatusBadgeLabel(
-    isUntested ? "untested" : calculatedStatus,
-    direction
-  );
-  const headline = biomarkerResultHeadline(biomarker, direction);
-  const explanation = biomarkerResultExplanation(biomarker, direction);
+  // The older colour and icon helpers above still speak the stored enum.
+  const calculatedStatus: BiomarkerStatus =
+    memberStatus === "optimal"
+      ? "optimal"
+      : memberStatus === "out_of_range"
+        ? "out_of_range"
+        : "normal";
+  const badgeLabel = memberStatus ? STATUS_LABEL[memberStatus] : NOT_TESTED_LABEL;
+  const headline = memberStatus
+    ? memberResultHeadline(biomarker.name, memberStatus, evaluation?.direction ?? null)
+    : `About your ${biomarker.name}`;
+  const explanation = biomarkerResultExplanation(biomarker, "unknown");
   const commonName = biomarkerCommonName(biomarker);
   const StatusIcon = isUntested ? (isDerived ? Calculator : Clock) : getStatusIcon(calculatedStatus);
   const scoreBand =
-    result && Number.isFinite(result.value)
-      ? interpretDerivedScore(biomarker.id, result.value)
+    displayValue !== null && Number.isFinite(displayValue)
+      ? interpretDerivedScore(biomarker.id, displayValue)
       : null;
-
-  const calculatePosition = (value: number) => {
-    if (rangeSpan === 0) return 50;
-    const position = ((value - displayRange.low) / rangeSpan) * 100;
-    return Math.max(0, Math.min(100, position));
-  };
-
-  const optimalStartPct =
-    rangeSpan > 0 ? ((displayRange.optimal_low - displayRange.low) / rangeSpan) * 100 : 0;
-  const optimalWidthPct =
-    rangeSpan > 0
-      ? ((displayRange.optimal_high - displayRange.optimal_low) / rangeSpan) * 100
-      : 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -194,15 +129,7 @@ export function BiomarkerDetailDialog({
               </h2>
               <p className="text-sm text-muted-foreground mt-1">{commonName}</p>
             </div>
-            <Badge
-              variant="outline"
-              className={`shrink-0 text-xs px-2.5 py-1 ${
-                isUntested ? "text-muted-foreground bg-muted" : getStatusColor(calculatedStatus)
-              }`}
-            >
-              <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-current" />
-              {badgeLabel}
-            </Badge>
+            <StatusBadge status={memberStatus} size="md" />
           </div>
         </DialogHeader>
 
@@ -225,13 +152,7 @@ export function BiomarkerDetailDialog({
               <div className="min-w-0 space-y-1.5">
                 <p
                   className={`font-semibold leading-snug ${
-                    isUntested
-                      ? "text-foreground"
-                      : direction === "high" || direction === "low" || calculatedStatus === "critical"
-                        ? "text-red-600"
-                        : direction === "optimal"
-                          ? "text-emerald-700"
-                          : "text-amber-700"
+                    memberStatus ? statusTextClass(memberStatus) : "text-foreground"
                   }`}
                 >
                   {isUntested
@@ -257,30 +178,16 @@ export function BiomarkerDetailDialog({
                   </p>
                 )}
                 <p className="text-sm font-medium text-foreground mb-3">Reference ranges</p>
-                {rangeSpan > 0 && (
+                {rangeSegments.length > 0 && (
                   <div className="space-y-2">
-                    <div className="h-4 bg-muted rounded-full overflow-hidden relative">
-                      <div
-                        className="absolute h-full bg-orange-500/20"
-                        style={{ left: 0, width: `${optimalStartPct}%` }}
-                      />
-                      <div
-                        className="absolute h-full bg-emerald-500/35"
-                        style={{ left: `${optimalStartPct}%`, width: `${optimalWidthPct}%` }}
-                      />
-                      <div
-                        className="absolute h-full bg-orange-500/20"
-                        style={{ left: `${optimalStartPct + optimalWidthPct}%`, right: 0 }}
-                      />
-                    </div>
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>Low: {displayRange.low}</span>
-                      <span className="text-emerald-600 font-medium">
-                        Optimal: {displayRange.optimal_low} – {displayRange.optimal_high}
+                    <RangeBar segments={rangeSegments} unit={displayRange.unit} size="lg" />
+                    <p className="text-xs text-muted-foreground">
+                      <span className="font-medium text-emerald-700">
+                        Optimal {displayRange.optimal_low} – {displayRange.optimal_high}
                       </span>
-                      <span>High: {displayRange.high}</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">Unit: {displayRange.unit || "—"}</p>
+                      <span className="mx-1.5">·</span>
+                      Unit: {displayRange.unit || "—"}
+                    </p>
                   </div>
                 )}
               </div>
@@ -292,65 +199,50 @@ export function BiomarkerDetailDialog({
                       <p className="text-sm text-muted-foreground mb-1">Current result</p>
                       <div className="flex items-baseline gap-2">
                         <span
-                          className={`text-4xl font-serif font-bold tracking-tight ${getValueColor(calculatedStatus)}`}
+                          className={`text-4xl font-bold tabular-nums tracking-tight ${
+                            memberStatus ? statusTextClass(memberStatus) : "text-foreground"
+                          }`}
                         >
-                          {result.value.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          {(displayValue ?? result.value).toLocaleString(undefined, {
+                            maximumFractionDigits: 2,
+                          })}
                         </span>
                         <span className="text-base text-muted-foreground">{displayRange.unit}</span>
                       </div>
                     </div>
                     <div
-                      className={`flex items-center gap-1.5 text-sm font-medium ${getValueColor(calculatedStatus)}`}
+                      className={`flex items-center gap-1.5 text-sm font-medium ${
+                        memberStatus ? statusTextClass(memberStatus) : "text-foreground"
+                      }`}
                     >
                       <StatusIcon className="h-4 w-4" />
                       {badgeLabel}
                     </div>
                   </div>
 
-                  {rangeSpan > 0 && (
+                  {evaluation?.urgency === "prompt_review" && (
+                    <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+                      {URGENCY_LABEL}. If you have not already heard from your care team, please
+                      message them.
+                    </p>
+                  )}
+
+                  {rangeSegments.length > 0 && (
                     <div className="space-y-3">
-                      <div className="relative h-5 rounded-full overflow-hidden bg-muted">
-                        <div
-                          className="absolute inset-y-0 left-0 bg-red-500/25"
-                          style={{ width: `${optimalStartPct}%` }}
-                        />
-                        <div
-                          className="absolute inset-y-0 bg-emerald-500/40"
-                          style={{ left: `${optimalStartPct}%`, width: `${optimalWidthPct}%` }}
-                        />
-                        <div
-                          className="absolute inset-y-0 right-0 bg-red-500/25"
-                          style={{ left: `${optimalStartPct + optimalWidthPct}%` }}
-                        />
-                        <div
-                          className={`absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md ${
-                            calculatedStatus === "optimal"
-                              ? "bg-emerald-600"
-                              : calculatedStatus === "normal"
-                                ? "bg-amber-500"
-                                : "bg-red-600"
-                          }`}
-                          style={{ left: `${calculatePosition(result.value)}%` }}
-                          title="Current result"
-                        />
-                      </div>
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>
-                          <span className="text-red-600/80">Out of range</span>
-                          <span className="mx-1">·</span>
-                          {displayRange.low}
-                        </span>
-                        <span className="text-emerald-700 font-medium">
-                          Optimal {displayRange.optimal_low} – {displayRange.optimal_high}
-                        </span>
-                        <span>
-                          {displayRange.high}
-                          <span className="mx-1">·</span>
-                          <span className="text-red-600/80">Out of range</span>
-                        </span>
-                      </div>
+                      <RangeBar
+                        segments={rangeSegments}
+                        value={displayValue}
+                        status={memberStatus}
+                        unit={displayRange.unit}
+                        size="lg"
+                      />
                       <p className="text-xs text-muted-foreground">
-                        Marker shows where your current result sits on the scale.
+                        <span className="font-medium text-emerald-700">
+                          Optimal {displayRange.optimal_low} – {displayRange.optimal_high}{" "}
+                          {displayRange.unit}
+                        </span>
+                        <span className="mx-1.5">·</span>
+                        The marker shows where your result sits on the scale.
                       </p>
                     </div>
                   )}
@@ -377,42 +269,31 @@ export function BiomarkerDetailDialog({
                   </div>
                 </div>
 
-                {history.length > 1 && (
-                  <>
-                    <Separator />
-                    <div>
-                      <h4 className="font-medium flex items-center gap-2 mb-4">
-                        <TrendingUp className="w-4 h-4 text-primary" />
-                        How this has changed
-                      </h4>
-                      <div className="bg-muted/30 rounded-lg p-4">
-                        <div className="flex items-end justify-between h-24 gap-2">
-                          {history.map((h) => {
-                            const height = (h.value / displayRange.high) * 100;
-                            const isOptimal =
-                              h.value >= displayRange.optimal_low &&
-                              h.value <= displayRange.optimal_high;
-                            return (
-                              <div key={h.id} className="flex-1 flex flex-col items-center gap-1">
-                                <div
-                                  className={`w-full max-w-8 rounded-t ${
-                                    isOptimal ? "bg-emerald-500" : "bg-orange-500"
-                                  }`}
-                                  style={{ height: `${Math.max(height, 10)}%` }}
-                                />
-                                <span className="text-xs text-muted-foreground">
-                                  {new Date(h.testedAt).toLocaleDateString("en-AU", {
-                                    month: "short",
-                                  })}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
+                {(() => {
+                  const rawPoints = [
+                    ...history.map((h) => ({ id: h.id, value: h.value, testedAt: h.testedAt })),
+                    { id: result.id, value: result.value, testedAt: result.testedAt },
+                  ];
+                  const evaluatedHistory = buildEvaluatedHistory(biomarker.id, rawPoints, gender);
+                  if (evaluatedHistory.length === 0) return null;
+                  return (
+                    <>
+                      <Separator />
+                      <div>
+                        <h4 className="font-medium flex items-center gap-2 mb-3">
+                          <TrendingUp className="w-4 h-4 text-primary" />
+                          {evaluatedHistory.length > 1 ? "How this has changed" : "Your baseline"}
+                        </h4>
+                        <HistoryChart
+                          markerName={biomarker.name}
+                          unit={displayRange.unit}
+                          points={evaluatedHistory}
+                          segments={rangeSegments}
+                        />
                       </div>
-                    </div>
-                  </>
-                )}
+                    </>
+                  );
+                })()}
               </>
             )}
 

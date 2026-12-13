@@ -7,6 +7,7 @@ import {
   COMPLETE_HEALTH_SCOPES,
   MEMBERSHIP_INCLUDED_SCOPES,
   PANEL_INCLUDED_SCOPES,
+  isScopeIncludedForEveryMember,
   PROGRAM_KEYS,
   PROGRAM_LABELS,
   SCOPE_KEYS,
@@ -251,8 +252,10 @@ export function deriveAccessMembership(
   const scopeFlags = (key: ScopeKey) => {
     const row = byKey("SCOPE", key);
     const status = row?.status ?? null;
-    const hasEntitlement = Boolean(row && row.status !== "INACTIVE");
-    const state = accessState(status, Boolean(row));
+    // Scopes every member has (Health Score) are never locked or inactive.
+    const includedForAll = isScopeIncludedForEveryMember(key);
+    const hasEntitlement = includedForAll || Boolean(row && row.status !== "INACTIVE");
+    const state: EntitlementState = includedForAll ? "ready" : accessState(status, Boolean(row));
     return {
       status,
       hasEntitlement,
@@ -284,7 +287,7 @@ export function deriveAccessMembership(
   const healthScore = {
     ...stubReadiness(
       score.state,
-      score.hasEntitlement ? "Health Score access from subscription." : "Health Score not purchased."
+      score.hasEntitlement ? "Health Score is included for every member." : "Health Score not purchased."
     ),
     categories: organCare,
     readyCategoryCount: 0,

@@ -50,7 +50,7 @@ const PROGRAM_SUPPORT_ROUTES: Record<string, string> = {
   womens_health_sexual: "/dashboard/womens-health",
   womens_health_vitality: "/dashboard/womens-health",
   biological_clock: "/dashboard/biological-age",
-  organ_care: "/dashboard/organ-care",
+  organ_care: "/dashboard/health/organs",
   sanative_membership: "/dashboard/billing",
 };
 

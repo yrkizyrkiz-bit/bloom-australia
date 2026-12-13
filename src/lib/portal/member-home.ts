@@ -6,8 +6,11 @@ import type { ProgramKey } from "@/lib/membership/keys";
 import type { DerivedMembershipEntitlements } from "@/lib/membership/entitlements";
 import { isOrganCareEntitled } from "@/lib/membership/organ-care-access";
 
-/** Program grid, default member home for portal upsells and pre-lab members. */
-export const MEMBER_PROGRAMS_HOME = "/dashboard/programs";
+/**
+ * Services page (the program grid), default member home for portal upsells
+ * and pre-lab members. The old address, /dashboard/programs, redirects here.
+ */
+export const MEMBER_PROGRAMS_HOME = "/dashboard/services";
 
 /** Classic biomarker overview, members with approved lab results. */
 export const MEMBER_HEALTH_OVERVIEW = "/dashboard";

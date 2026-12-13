@@ -75,7 +75,7 @@ function ResetPasswordContent() {
         description: "Signing you in...",
       });
 
-      const redirectTo: string = data.redirectTo || "/dashboard/programs";
+      const redirectTo: string = data.redirectTo || "/dashboard";
       const result = await signIn("credentials", {
         email: data.email,
         password,

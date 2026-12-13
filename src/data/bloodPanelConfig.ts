@@ -152,7 +152,8 @@ export const bloodPanelConfig: Record<BloodPanelCategoryKey, BloodPanelCategory>
         name: "Fasting Glucose",
         shortName: "Gluc",
         unit: "mmol/L",
-        optimalLow: 3, optimalHigh: 5.5, normalLow: 3, normalHigh: 7, criticalLow: 1.6, criticalHigh: 8.6
+        // Range adopted from the reference product (see status/range-sources.ts).
+        optimalLow: 4, optimalHigh: 5.6, normalLow: 4, normalHigh: 7, criticalLow: 1.6, criticalHigh: 8.6
       },
       { id: "insulin", name: "Fasting Insulin", shortName: "Ins", unit: "mIU/L", optimalLow: 2.0, optimalHigh: 8.0, normalLow: 2.0, normalHigh: 12.0, criticalHigh: 25.0 },
       { id: "homa_ir", name: "HOMA-IR", shortName: "HOMA", unit: "", optimalLow: 0, optimalHigh: 1.0, normalLow: 0, normalHigh: 2.5, criticalHigh: 4.0 },
@@ -186,7 +187,8 @@ export const bloodPanelConfig: Record<BloodPanelCategoryKey, BloodPanelCategory>
         name: "TSH",
         shortName: "TSH",
         unit: "mIU/L",
-        optimalLow: 0.27, optimalHigh: 4.2, normalLow: 0.27, normalHigh: 10, criticalLow: 0, criticalHigh: 13.892
+        // Range adopted from the reference product (see status/range-sources.ts).
+        optimalLow: 0.5, optimalHigh: 2.5, normalLow: 0.4, normalHigh: 4, criticalLow: 0, criticalHigh: 13.892
       },
       {
         id: "free_t4",

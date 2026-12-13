@@ -188,3 +188,15 @@ export const MEMBERSHIP_INCLUDED_SCOPES: ScopeKey[] = [
   "BIOLOGICAL_CLOCK",
   "ORGAN_CARE",
 ];
+
+/**
+ * Scopes every member has, whatever they bought. Health Score is free
+ * (owner decision, 11 Dec 2026): it is never locked or sold as an upgrade,
+ * and only result coverage decides whether a score can be shown. Overview
+ * and the AI health report therefore follow the same rule.
+ */
+export const SCOPES_INCLUDED_FOR_EVERY_MEMBER: ScopeKey[] = ["HEALTH_SCORE"];
+
+export function isScopeIncludedForEveryMember(key: ScopeKey): boolean {
+  return SCOPES_INCLUDED_FOR_EVERY_MEMBER.includes(key);
+}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import type { ApiBiomarkerResultRow } from "@/lib/map-api-biomarker-results";
+import type { BiomarkerSummary } from "@/lib/biomarkers/status";
 
 // Generic fetch hook
 export function useApi<T>(url: string | null, options?: RequestInit) {
@@ -54,6 +55,8 @@ export function useDashboardStats(userId?: string) {
     healthScore: any;
     biologicalAge: any;
     biomarkerStats: any;
+    /** Server-computed counts and statuses; the source of truth for every number. */
+    biomarkerSummary?: BiomarkerSummary;
     categoryBreakdown: any;
     goalStats: any;
     goals: any[];

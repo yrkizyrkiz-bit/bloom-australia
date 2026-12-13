@@ -1,0 +1,718 @@
+/**
+ * The member timeline: what is coming up and what has happened.
+ *
+ * Pure logic. The API route loads the rows, this file decides what each one
+ * means to the member (to book, booked, awaiting results, completed,
+ * cancelled) and where it sits (Now or Past). Nothing here writes anything.
+ */
+
+import { dayKeyLabel, monthYearLabel, parseDayKey } from "./date-labels";
+import { MEMBER_ROUTES } from "./navigation";
+
+export const DEFAULT_TIMELINE_TIMEZONE = "Australia/Sydney";
+
+export const TIMELINE_KINDS = [
+  "consultation",
+  "blood_test",
+  "appointment",
+  "results",
+  "reminder",
+  "goal",
+] as const;
+export type TimelineKind = (typeof TIMELINE_KINDS)[number];
+
+export const TIMELINE_STATES = [
+  "to_book",
+  "booked",
+  "awaiting_results",
+  "completed",
+  "cancelled",
+  "missed",
+  "past",
+] as const;
+export type TimelineState = (typeof TIMELINE_STATES)[number];
+
+export const TIMELINE_STATE_LABEL: Record<TimelineState, string> = {
+  to_book: "To book",
+  booked: "Booked",
+  awaiting_results: "Awaiting results",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  missed: "Missed",
+  past: "Past",
+};
+
+export type TimelineSection = "action" | "upcoming" | "past";
+
+export interface TimelineEvent {
+  /** Stable across loads: the kind and the row it came from. */
+  id: string;
+  kind: TimelineKind;
+  state: TimelineState;
+  /** Wording for the status chip. Usually the state's label. */
+  stateLabel: string;
+  section: TimelineSection;
+  title: string;
+  subtitle: string | null;
+  /** ISO instant used for ordering. */
+  at: string;
+  /** The event has a date but no meaningful time of day. */
+  allDay: boolean;
+  /** YYYY-MM-DD as the member sees it. */
+  dateKey: string;
+  dateLabel: string;
+  timeLabel: string | null;
+  /** Short zone name for that time on that day, such as AEDT or AEST. */
+  timeZoneLabel: string | null;
+  durationMinutes: number | null;
+  /** Extra lines for the detail view, already in plain words. */
+  details: string[];
+  /** The date has passed and the item is still open. */
+  overdue: boolean;
+  href: string | null;
+  hrefLabel: string | null;
+  /** The link goes into Health, which needs results access. */
+  hrefNeedsHealth: boolean;
+}
+
+export interface TimelineMonth {
+  /** YYYY-MM */
+  key: string;
+  label: string;
+  events: TimelineEvent[];
+}
+
+export interface MemberTimeline {
+  timezone: string;
+  /** The place the times are shown for, such as Sydney. */
+  timezonePlace: string;
+  action: TimelineEvent[];
+  upcoming: TimelineEvent[];
+  past: TimelineMonth[];
+  counts: { action: number; upcoming: number; past: number };
+}
+
+/* ------------------------------------------------------------------ */
+/* Inputs                                                              */
+/* ------------------------------------------------------------------ */
+
+type DateInput = Date | string;
+
+export interface TimelineBookingInput {
+  id: string;
+  scheduledAt: DateInput;
+  duration?: number | null;
+  status: string;
+  doctorName?: string | null;
+  appointmentType?: string | null;
+  bookingType?: string | null;
+}
+
+export interface TimelineAppointmentInput {
+  id: string;
+  type: string;
+  title?: string | null;
+  scheduledAt: DateInput;
+  duration?: number | null;
+  status: string;
+  location?: string | null;
+}
+
+export interface TimelineReminderInput {
+  id: string;
+  type: string;
+  title: string;
+  description?: string | null;
+  dueDate: DateInput;
+  isCompleted: boolean;
+  completedAt?: DateInput | null;
+  isActive: boolean;
+}
+
+export interface TimelineGoalInput {
+  id: string;
+  biomarkerName: string;
+  targetValue: number;
+  unit?: string | null;
+  targetDate: DateInput;
+  status: string;
+  completedAt?: DateInput | null;
+}
+
+export interface TimelinePanelInput {
+  /** YYYY-MM-DD, the day the sample was taken. */
+  dateKey: string;
+  markerCount: number;
+}
+
+export interface TimelineInput {
+  now: Date;
+  timezone?: string | null;
+  bookings?: readonly TimelineBookingInput[];
+  appointments?: readonly TimelineAppointmentInput[];
+  reminders?: readonly TimelineReminderInput[];
+  goals?: readonly TimelineGoalInput[];
+  panels?: readonly TimelinePanelInput[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Dates                                                               */
+/* ------------------------------------------------------------------ */
+
+const DATE_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function resolveTimelineTimezone(timezone: string | null | undefined): string {
+  const candidate = timezone?.trim();
+  if (!candidate) return DEFAULT_TIMELINE_TIMEZONE;
+  try {
+    new Intl.DateTimeFormat("en-AU", { timeZone: candidate });
+    return candidate;
+  } catch {
+    return DEFAULT_TIMELINE_TIMEZONE;
+  }
+}
+
+function toDate(value: DateInput | null | undefined): Date | null {
+  if (value == null) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** YYYY-MM-DD for an instant, as read on a clock in `timezone`. */
+export function dateKeyInZone(date: Date, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const pick = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${pick("year")}-${pick("month")}-${pick("day")}`;
+}
+
+export function isDateKey(value: string | null | undefined): value is string {
+  return parseDayKey(value) !== null;
+}
+
+function dateFromKey(key: string): Date {
+  const match = DATE_KEY.exec(key);
+  if (!match) return new Date(NaN);
+  // Midday UTC keeps the calendar day stable in every Australian time zone.
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+}
+
+/** "Tue 14 Nov 2026" */
+export function formatDateKey(key: string): string {
+  return dayKeyLabel(key, { weekday: true });
+}
+
+/** "November 2026" */
+export function formatMonthKey(monthKey: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+  if (!match) return "";
+  return monthYearLabel(Number(match[1]), Number(match[2]));
+}
+
+/** "2:30 pm" */
+export function formatTimeInZone(date: Date, timezone: string): string {
+  return new Intl.DateTimeFormat("en-AU", {
+    timeZone: timezone,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  })
+    .format(date)
+    .replace(/\u202f|\u00a0/g, " ")
+    .toLowerCase();
+}
+
+/** Short zone name on a given day, such as AEDT or AEST. */
+export function timezoneShortLabel(date: Date, timezone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-AU", {
+      timeZone: timezone,
+      timeZoneName: "short",
+    }).formatToParts(date);
+    return parts.find((part) => part.type === "timeZoneName")?.value ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** "Australia/Sydney" as "Sydney", "Australia/Broken_Hill" as "Broken Hill". */
+export function timezonePlaceName(timezone: string): string {
+  const place = timezone.split("/").pop() ?? "";
+  return place.replace(/_/g, " ").trim();
+}
+
+/* ------------------------------------------------------------------ */
+/* Building events                                                     */
+/* ------------------------------------------------------------------ */
+
+const CONSULT_MODE: Record<string, string> = {
+  PHONE_CONSULT: "Phone consultation",
+  VIDEO_CONSULT: "Video consultation",
+  IN_PERSON: "In-person consultation",
+};
+
+const BOOKING_OPEN = new Set(["BOOKING_CONFIRMED", "BOOKING_RESCHEDULED"]);
+const APPOINTMENT_OPEN = new Set(["SCHEDULED", "CONFIRMED"]);
+
+function cleanText(value: string | null | undefined, max = 160): string | null {
+  const text = value?.replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+function minutes(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 24 * 60
+    ? Math.round(value)
+    : null;
+}
+
+function durationLine(duration: number | null): string | null {
+  if (!duration) return null;
+  if (duration < 60) return `About ${duration} minutes`;
+  const hours = Math.floor(duration / 60);
+  const rest = duration % 60;
+  const hourWord = hours === 1 ? "1 hour" : `${hours} hours`;
+  return rest ? `About ${hourWord} ${rest} minutes` : `About ${hourWord}`;
+}
+
+interface Draft {
+  id: string;
+  kind: TimelineKind;
+  state: TimelineState;
+  stateLabel?: string;
+  section: TimelineSection;
+  title: string;
+  subtitle?: string | null;
+  at: Date;
+  allDay: boolean;
+  /** Fixed calendar day for all-day items that are stored as a UTC day. */
+  dateKey?: string;
+  durationMinutes?: number | null;
+  details?: Array<string | null>;
+  overdue?: boolean;
+  href?: string | null;
+  hrefLabel?: string | null;
+  hrefNeedsHealth?: boolean;
+}
+
+function finish(draft: Draft, timezone: string): TimelineEvent {
+  const dateKey = draft.dateKey ?? dateKeyInZone(draft.at, timezone);
+  return {
+    id: draft.id,
+    kind: draft.kind,
+    state: draft.state,
+    stateLabel: draft.stateLabel ?? TIMELINE_STATE_LABEL[draft.state],
+    section: draft.section,
+    title: draft.title,
+    subtitle: draft.subtitle ?? null,
+    at: draft.at.toISOString(),
+    allDay: draft.allDay,
+    dateKey,
+    dateLabel: formatDateKey(dateKey),
+    timeLabel: draft.allDay ? null : formatTimeInZone(draft.at, timezone),
+    // Worked out per event: daylight saving changes the name through the year.
+    timeZoneLabel: draft.allDay ? null : timezoneShortLabel(draft.at, timezone) || null,
+    durationMinutes: draft.durationMinutes ?? null,
+    details: (draft.details ?? []).filter((line): line is string => Boolean(line)),
+    overdue: draft.overdue ?? false,
+    href: draft.href ?? null,
+    hrefLabel: draft.href ? (draft.hrefLabel ?? null) : null,
+    hrefNeedsHealth: Boolean(draft.href && draft.hrefNeedsHealth),
+  };
+}
+
+const CHANGE_HELP = "Need to change this? Message your care team and we will sort it out.";
+
+function bookingDraft(booking: TimelineBookingInput, now: Date): Draft | null {
+  const at = toDate(booking.scheduledAt);
+  if (!at) return null;
+  // A held slot is a checkout step, not an appointment.
+  if (booking.status === "SLOT_HELD") return null;
+
+  const duration = minutes(booking.duration);
+  const end = at.getTime() + (duration ?? 0) * 60_000;
+  const future = end >= now.getTime();
+  const mode = CONSULT_MODE[booking.appointmentType ?? ""] ?? "Consultation";
+  const doctor = cleanText(booking.doctorName, 80);
+  const base = {
+    id: `consultation:${booking.id}`,
+    kind: "consultation" as const,
+    title: "Doctor consultation",
+    subtitle: doctor ? `${mode} with ${doctor}` : mode,
+    at,
+    allDay: false,
+    durationMinutes: duration,
+  };
+
+  if (booking.status === "BOOKING_CANCELLED") {
+    return { ...base, state: "cancelled", section: "past" };
+  }
+  if (booking.status === "BOOKING_NO_SHOW") {
+    return { ...base, state: "missed", section: "past" };
+  }
+  if (booking.status === "BOOKING_COMPLETED") {
+    return { ...base, state: "completed", section: "past", details: [durationLine(duration)] };
+  }
+  if (!BOOKING_OPEN.has(booking.status)) return null;
+
+  if (future) {
+    return {
+      ...base,
+      state: "booked",
+      section: "upcoming",
+      details: [
+        durationLine(duration),
+        booking.appointmentType === "PHONE_CONSULT"
+          ? "Your doctor will call the phone number on your account."
+          : null,
+        CHANGE_HELP,
+      ],
+      href: MEMBER_ROUTES.careTeam,
+      hrefLabel: "Message care team",
+    };
+  }
+  // The time has passed but nobody has recorded how it went.
+  return { ...base, state: "past", section: "past" };
+}
+
+/**
+ * How long a finished blood test keeps saying "Awaiting results". Past this,
+ * a test with no results is history rather than something still in flight.
+ */
+export const AWAITING_RESULTS_WINDOW_DAYS = 45;
+
+const APPOINTMENT_TITLE: Record<string, string> = {
+  BLOOD_TEST: "Blood test",
+  CONSULTATION: "Consultation",
+  FOLLOW_UP: "Follow-up",
+  GENERAL: "Appointment",
+};
+
+function appointmentDraft(
+  appointment: TimelineAppointmentInput,
+  now: Date,
+  timezone: string,
+  latestPanelKey: string | null
+): Draft | null {
+  const at = toDate(appointment.scheduledAt);
+  if (!at) return null;
+
+  const bloodTest = appointment.type === "BLOOD_TEST";
+  const duration = minutes(appointment.duration);
+  const end = at.getTime() + (duration ?? 0) * 60_000;
+  const future = end >= now.getTime();
+  const typeTitle = APPOINTMENT_TITLE[appointment.type] ?? "Appointment";
+  const customTitle = cleanText(appointment.title, 80);
+  const location = cleanText(appointment.location, 120);
+  const base = {
+    id: `${bloodTest ? "blood_test" : "appointment"}:${appointment.id}`,
+    kind: bloodTest ? ("blood_test" as const) : ("appointment" as const),
+    title: typeTitle,
+    subtitle: customTitle && customTitle.toLowerCase() !== typeTitle.toLowerCase() ? customTitle : null,
+    at,
+    allDay: false,
+    durationMinutes: duration,
+  };
+
+  if (appointment.status === "CANCELLED") return { ...base, state: "cancelled", section: "past" };
+  if (appointment.status === "NO_SHOW") return { ...base, state: "missed", section: "past" };
+
+  const open = APPOINTMENT_OPEN.has(appointment.status);
+  if (!open && appointment.status !== "COMPLETED") return null;
+
+  if (open && future) {
+    return {
+      ...base,
+      state: "booked",
+      section: "upcoming",
+      details: [location ? `Where: ${location}` : null, durationLine(duration), CHANGE_HELP],
+      href: MEMBER_ROUTES.careTeam,
+      hrefLabel: "Message care team",
+    };
+  }
+
+  if (bloodTest && appointment.status === "COMPLETED") {
+    // Results count once a panel is dated on or after the day of the test.
+    const testDay = dateKeyInZone(at, timezone);
+    const resultsIn = latestPanelKey != null && latestPanelKey >= testDay;
+    const recent = now.getTime() - at.getTime() <= AWAITING_RESULTS_WINDOW_DAYS * 86_400_000;
+    if (!resultsIn && recent) {
+      return {
+        ...base,
+        state: "awaiting_results",
+        section: "action",
+        details: [
+          "Your sample is with the lab. Results appear in Health once your care team has checked them.",
+        ],
+      };
+    }
+    return { ...base, state: "completed", section: "past" };
+  }
+
+  if (appointment.status === "COMPLETED") return { ...base, state: "completed", section: "past" };
+  return { ...base, state: "past", section: "past" };
+}
+
+function reminderDraft(reminder: TimelineReminderInput, now: Date, timezone: string): Draft | null {
+  const due = toDate(reminder.dueDate);
+  if (!due) return null;
+  const title = cleanText(reminder.title, 100) ?? "Reminder";
+  const description = cleanText(reminder.description, 240);
+  const base = { id: `reminder:${reminder.id}`, kind: "reminder" as const, title, allDay: true };
+
+  if (reminder.isCompleted) {
+    const done = toDate(reminder.completedAt) ?? due;
+    return {
+      ...base,
+      at: done,
+      state: "completed",
+      stateLabel: "Done",
+      section: "past",
+      details: [description],
+    };
+  }
+  if (!reminder.isActive) return null;
+
+  const bookable = reminder.type === "TEST" || reminder.type === "APPOINTMENT";
+  const overdue = dateKeyInZone(due, timezone) < dateKeyInZone(now, timezone);
+  return {
+    ...base,
+    at: due,
+    state: "to_book",
+    stateLabel: bookable ? TIMELINE_STATE_LABEL.to_book : "To do",
+    section: "action",
+    overdue,
+    details: [description],
+    href: bookable
+      ? reminder.type === "TEST"
+        ? MEMBER_ROUTES.services
+        : MEMBER_ROUTES.careTeam
+      : null,
+    hrefLabel: bookable ? (reminder.type === "TEST" ? "See testing options" : "Message care team") : null,
+  };
+}
+
+function formatNumber(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  return String(Math.round(value * 100) / 100);
+}
+
+function goalDraft(goal: TimelineGoalInput, now: Date, timezone: string): Draft | null {
+  const target = toDate(goal.targetDate);
+  if (!target) return null;
+  const name = cleanText(goal.biomarkerName, 80) ?? "Health goal";
+  const unit = cleanText(goal.unit, 20);
+  const targetLine = `Target: ${formatNumber(goal.targetValue)}${unit ? ` ${unit}` : ""}`;
+  const base = {
+    id: `goal:${goal.id}`,
+    kind: "goal" as const,
+    title: `Goal: ${name}`,
+    subtitle: targetLine,
+    allDay: true,
+    href: MEMBER_ROUTES.plans,
+    hrefLabel: "Open Plans",
+  };
+
+  if (goal.status === "ACHIEVED") {
+    return {
+      ...base,
+      at: toDate(goal.completedAt) ?? target,
+      state: "completed",
+      stateLabel: "Achieved",
+      section: "past",
+    };
+  }
+  if (goal.status !== "IN_PROGRESS") return null;
+
+  const passed = dateKeyInZone(target, timezone) < dateKeyInZone(now, timezone);
+  if (passed) {
+    return {
+      ...base,
+      at: target,
+      state: "past",
+      stateLabel: "Target date passed",
+      section: "past",
+    };
+  }
+  return { ...base, at: target, state: "booked", stateLabel: "Target date", section: "upcoming" };
+}
+
+function panelDraft(panel: TimelinePanelInput): Draft | null {
+  if (!isDateKey(panel.dateKey)) return null;
+  const count = Math.max(0, Math.floor(panel.markerCount));
+  if (count === 0) return null;
+  return {
+    id: `results:${panel.dateKey}`,
+    kind: "results",
+    state: "completed",
+    stateLabel: "Results in",
+    section: "past",
+    title: "Blood test results",
+    subtitle: count === 1 ? "1 biomarker" : `${count} biomarkers`,
+    at: dateFromKey(panel.dateKey),
+    allDay: true,
+    dateKey: panel.dateKey,
+    href: `${MEMBER_ROUTES.records}/${panel.dateKey}`,
+    hrefLabel: "Open record",
+    hrefNeedsHealth: true,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Assembling the timeline                                             */
+/* ------------------------------------------------------------------ */
+
+const byAtAscending = (a: TimelineEvent, b: TimelineEvent) =>
+  a.at < b.at ? -1 : a.at > b.at ? 1 : a.id.localeCompare(b.id);
+
+export function groupPastByMonth(events: readonly TimelineEvent[]): TimelineMonth[] {
+  const months = new Map<string, TimelineEvent[]>();
+  for (const event of [...events].sort((a, b) => byAtAscending(b, a))) {
+    const key = event.dateKey.slice(0, 7);
+    const bucket = months.get(key);
+    if (bucket) bucket.push(event);
+    else months.set(key, [event]);
+  }
+  return [...months.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([key, monthEvents]) => ({ key, label: formatMonthKey(key), events: monthEvents }));
+}
+
+export function buildMemberTimeline(input: TimelineInput): MemberTimeline {
+  const now = input.now;
+  const timezone = resolveTimelineTimezone(input.timezone);
+
+  const panelKeys = (input.panels ?? [])
+    .map((panel) => panel.dateKey)
+    .filter(isDateKey)
+    .sort();
+  const latestPanelKey = panelKeys.length ? panelKeys[panelKeys.length - 1] : null;
+
+  const drafts: Array<Draft | null> = [
+    ...(input.bookings ?? []).map((booking) => bookingDraft(booking, now)),
+    ...(input.appointments ?? []).map((appointment) =>
+      appointmentDraft(appointment, now, timezone, latestPanelKey)
+    ),
+    ...(input.reminders ?? []).map((reminder) => reminderDraft(reminder, now, timezone)),
+    ...(input.goals ?? []).map((goal) => goalDraft(goal, now, timezone)),
+    ...(input.panels ?? []).map(panelDraft),
+  ];
+
+  const seen = new Set<string>();
+  const events: TimelineEvent[] = [];
+  for (const draft of drafts) {
+    if (!draft || seen.has(draft.id)) continue;
+    seen.add(draft.id);
+    events.push(finish(draft, timezone));
+  }
+
+  const action = events.filter((event) => event.section === "action").sort(byAtAscending);
+  const upcoming = events.filter((event) => event.section === "upcoming").sort(byAtAscending);
+  const pastEvents = events.filter((event) => event.section === "past");
+
+  return {
+    timezone,
+    timezonePlace: timezonePlaceName(timezone),
+    action,
+    upcoming,
+    past: groupPastByMonth(pastEvents),
+    counts: { action: action.length, upcoming: upcoming.length, past: pastEvents.length },
+  };
+}
+
+/** Every event in a timeline, for looking one up by id. */
+export function flattenTimeline(timeline: MemberTimeline): TimelineEvent[] {
+  return [...timeline.action, ...timeline.upcoming, ...timeline.past.flatMap((month) => month.events)];
+}
+
+/* ------------------------------------------------------------------ */
+/* Deep links                                                          */
+/* ------------------------------------------------------------------ */
+
+export const EVENT_PARAM = "event";
+
+const EVENT_ID = new RegExp(`^(${TIMELINE_KINDS.join("|")}):[A-Za-z0-9_-]{1,64}$`);
+
+/** An event id safe to look up, or null when the address carries anything else. */
+export function parseEventParam(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const id = raw.trim();
+  return EVENT_ID.test(id) ? id : null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Add to calendar                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Only a booked appointment with a real time is worth putting in a calendar. */
+export function canAddToCalendar(event: TimelineEvent): boolean {
+  return (
+    event.state === "booked" &&
+    !event.allDay &&
+    (event.kind === "consultation" || event.kind === "blood_test" || event.kind === "appointment")
+  );
+}
+
+function icsEscape(text: string): string {
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/\r?\n/g, "\\n")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+function icsStamp(date: Date): string {
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+/** Lines longer than 75 bytes are folded, as calendar apps expect. */
+function icsFold(line: string): string {
+  if (line.length <= 73) return line;
+  const chunks: string[] = [];
+  let rest = line;
+  while (rest.length > 73) {
+    chunks.push(rest.slice(0, 73));
+    rest = rest.slice(73);
+  }
+  chunks.push(rest);
+  return chunks.join("\r\n ");
+}
+
+/**
+ * A calendar file for one booked appointment, or null when the event should
+ * not be exported. Times are written in UTC so every calendar places them
+ * correctly. Nothing about the member's health goes in the file.
+ */
+export function buildCalendarFile(event: TimelineEvent, now: Date = new Date()): string | null {
+  if (!canAddToCalendar(event)) return null;
+  const start = toDate(event.at);
+  if (!start) return null;
+  const end = new Date(start.getTime() + (event.durationMinutes ?? 30) * 60_000);
+  const uid = `${event.id.replace(/[^A-Za-z0-9_-]/g, "-")}@sanative.com.au`;
+
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Sanative//Member timeline//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    `DTSTAMP:${icsStamp(now)}`,
+    `DTSTART:${icsStamp(start)}`,
+    `DTEND:${icsStamp(end)}`,
+    `SUMMARY:${icsEscape(`Sanative: ${event.title}`)}`,
+    ...(event.subtitle ? [`DESCRIPTION:${icsEscape(event.subtitle)}`] : []),
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ];
+  return `${lines.map(icsFold).join("\r\n")}\r\n`;
+}
+
+export function calendarFileName(event: TimelineEvent): string {
+  return `sanative-${event.kind.replace(/_/g, "-")}-${event.dateKey}.ics`;
+}

@@ -9,11 +9,11 @@ import { UntestedBiomarkerCard } from "@/components/dashboard/UntestedBiomarkerC
 import {
   bloodPanelConfig,
   bloodPanelCategoryInfo,
-  getBiomarkerStatus,
   type BloodPanelCategoryKey,
   type BloodPanelBiomarker,
   type Gender,
 } from "@/data/bloodPanelConfig";
+import { evaluateMarker } from "@/lib/biomarkers/status";
 import type { BiomarkerDefinition, BiomarkerResult } from "@/types";
 import {
   getEssentialMarkerIds,
@@ -104,9 +104,10 @@ export function BiomarkerProgramEssentialView({
     for (const row of programRows) {
       if (!row.result) continue;
       tested++;
-      const status = getBiomarkerStatus(row.result.value, row.biomarker, gender);
-      if (status.status === "Optimal") optimal++;
-      else if (!["Normal", "Not Tested"].includes(status.status)) attention++;
+      // Same status function as the cards below, so the line and the cards agree.
+      const status = evaluateMarker(row.biomarker.id, row.result.value, gender).status;
+      if (status === "optimal") optimal++;
+      else if (status === "out_of_range") attention++;
     }
 
     return {
@@ -176,7 +177,7 @@ export function BiomarkerProgramEssentialView({
           {program === "WOMENS_HEALTH" && (
             <div className="mt-4 flex flex-wrap gap-2">
               <a
-                href="/dashboard/biomarkers?view=program&program=WOMENS_HEALTH"
+                href="/dashboard/health/biomarkers?view=program&program=WOMENS_HEALTH"
                 className={!womensHealthSubcategory ? "pointer-events-none" : undefined}
               >
                 <Badge variant={!womensHealthSubcategory ? "default" : "outline"}>
@@ -186,7 +187,7 @@ export function BiomarkerProgramEssentialView({
               {WOMENS_HEALTH_SUBCATEGORIES.map((item) => (
                 <a
                   key={item.slug}
-                  href={`/dashboard/biomarkers?view=program&program=WOMENS_HEALTH&subcategory=${item.slug}`}
+                  href={`/dashboard/health/biomarkers?view=program&program=WOMENS_HEALTH&subcategory=${item.slug}`}
                   className={womensHealthSubcategory?.slug === item.slug ? "pointer-events-none" : undefined}
                 >
                   <Badge
@@ -208,7 +209,7 @@ export function BiomarkerProgramEssentialView({
           ? ` (${Math.round((counts.tested / counts.total) * 100)}%)`
           : ""}
         {counts.optimal > 0 && ` · ${counts.optimal} optimal`}
-        {counts.attention > 0 && ` · ${counts.attention} need attention`}
+        {counts.attention > 0 && ` · ${counts.attention} out of range`}
       </p>
 
       {/* Grouped markers */}

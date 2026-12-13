@@ -7,6 +7,8 @@ import {
   getLatestPanelDateKey,
   testedAtUtcDayKey,
 } from "@/lib/biomarkers/panel-scoped";
+import { annotateResultRows } from "@/lib/biomarkers/status/annotate";
+import { getMarkerRangeModel } from "@/lib/biomarkers/status/marker-status";
 
 interface HistoricalDataPoint {
   date: string;
@@ -22,6 +24,8 @@ interface BiomarkerTrend {
   category: string;
   history: HistoricalDataPoint[];
   trend: "improving" | "stable" | "worsening";
+  /** False when there is no earlier result to compare with (baseline only). */
+  hasComparison: boolean;
   changePercent: number;
   latestValue: number;
   previousValue: number | null;
@@ -88,11 +92,16 @@ export async function GET(request: Request) {
       }
     });
 
-    // Filter by category if specified (after fetch since Prisma doesn't support nested filtering well)
-    const filteredResults = (category
-      ? results.filter(r => r.biomarker?.category?.toLowerCase() === category.toLowerCase())
-      : results
-    ).filter((r) => isCatalogBiomarker(r.biomarkerId));
+    // Filter by category if specified (after fetch since Prisma doesn't support nested filtering well).
+    // Each result is then stamped by the single status function, so history, trends and
+    // per-date counts agree with the Overview and Biomarkers pages.
+    const filteredResults = annotateResultRows(
+      (category
+        ? results.filter(r => r.biomarker?.category?.toLowerCase() === category.toLowerCase())
+        : results
+      ).filter((r) => isCatalogBiomarker(r.biomarkerId)),
+      gender
+    );
 
     // Group by biomarker ID
     const biomarkerGroups = new Map<string, typeof filteredResults>();
@@ -173,33 +182,26 @@ export async function GET(request: Request) {
         }
       }
 
-      // Get ranges
-      let optimalRange: { min: number; max: number } | undefined;
-      let normalRange: { min: number; max: number } | undefined;
-
-      try {
-        const rangeField = gender === "female" ? biomarker.femaleRanges : biomarker.maleRanges;
-        if (rangeField) {
-          const ranges = typeof rangeField === "string" ? JSON.parse(rangeField) : rangeField;
-          if (ranges.optimal_low !== undefined && ranges.optimal_high !== undefined) {
-            optimalRange = { min: ranges.optimal_low, max: ranges.optimal_high };
-          }
-          if (ranges.low !== undefined && ranges.high !== undefined) {
-            normalRange = { min: ranges.low, max: ranges.high };
-          }
-        }
-      } catch {
-        // Ignore parse errors
-      }
+      // Ranges come from the same table the status was classified against,
+      // so a chart can never draw a band that contradicts the badge.
+      const rangeModel = getMarkerRangeModel(biomarkerId, gender);
+      const optimalRange = rangeModel?.band
+        ? { min: rangeModel.band.optimalLow, max: rangeModel.band.optimalHigh }
+        : undefined;
+      const normalRange = rangeModel?.band
+        ? { min: rangeModel.band.normalLow, max: rangeModel.band.normalHigh }
+        : undefined;
 
       biomarkerTrends.push({
         biomarkerId,
         name: biomarker.name,
         shortName: biomarker.shortName,
-        unit: biomarker.unit,
+        unit: rangeModel?.unit ?? biomarker.unit,
         category: biomarker.category,
         history,
         trend,
+        // A trend needs two tests. With one, this result is the baseline.
+        hasComparison: Boolean(previousInWindow && previous),
         changePercent: Math.round(changePercent * 10) / 10,
         latestValue,
         previousValue,
@@ -235,11 +237,14 @@ export async function GET(request: Request) {
     const testDates = Array.from(testDateMap.values())
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-    // Calculate overall statistics
+    // Calculate overall statistics. Only markers with an earlier result to
+    // compare against can be improving, stable or worsening; the rest are baseline.
     const totalBiomarkers = biomarkerTrends.length;
-    const improvingCount = biomarkerTrends.filter(b => b.trend === "improving").length;
-    const worseningCount = biomarkerTrends.filter(b => b.trend === "worsening").length;
-    const stableCount = biomarkerTrends.filter(b => b.trend === "stable").length;
+    const compared = biomarkerTrends.filter((b) => b.hasComparison);
+    const improvingCount = compared.filter(b => b.trend === "improving").length;
+    const worseningCount = compared.filter(b => b.trend === "worsening").length;
+    const stableCount = compared.filter(b => b.trend === "stable").length;
+    const baselineCount = totalBiomarkers - compared.length;
 
     return NextResponse.json({
       biomarkers: biomarkerTrends,
@@ -249,6 +254,9 @@ export async function GET(request: Request) {
         improving: improvingCount,
         stable: stableCount,
         worsening: worseningCount,
+        baseline: baselineCount,
+        // True until a second test exists: there is nothing to compare yet.
+        baselineOnly: totalBiomarkers > 0 && compared.length === 0,
         totalTestDates: testDates.length,
         dateRange: {
           start: startDate.toISOString(),

@@ -5,6 +5,7 @@ import { Hourglass, Lock } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import type { EntitlementState } from "@/lib/membership/biomarker-readiness";
+import { biologicalAgeCardState } from "@/lib/membership/health-score-display";
 import type { HealthScore } from "@/types";
 
 interface BiologicalAgeCardProps {
@@ -13,8 +14,12 @@ interface BiologicalAgeCardProps {
   insightState?: EntitlementState | null;
 }
 
-export function BiologicalAgeCard({ healthScore, insightState }: BiologicalAgeCardProps) {
-  if (insightState && insightState !== "ready") {
+export function BiologicalAgeCard({ healthScore, insightState: portalState }: BiologicalAgeCardProps) {
+  // Never draw the card around a missing number: with no age to show it says
+  // so, instead of "0 years older than your chronological age of".
+  const insightState = biologicalAgeCardState(healthScore, portalState);
+
+  if (insightState) {
     return (
       <Card className="overflow-hidden">
         <div className="relative overflow-hidden bg-gradient-to-br from-accent to-accent/80 p-4 text-white sm:p-6">
@@ -52,7 +57,8 @@ export function BiologicalAgeCard({ healthScore, insightState }: BiologicalAgeCa
             <>
               <p className="text-lg font-medium text-foreground">Biological Age unavailable</p>
               <p className="mt-2 max-w-xs text-sm text-muted-foreground">
-                More biomarker coverage is needed before your Biological Age can be estimated.
+                Your Biological Age can&apos;t be estimated yet. It needs your date of birth and enough
+                biomarker results.
               </p>
             </>
           )}

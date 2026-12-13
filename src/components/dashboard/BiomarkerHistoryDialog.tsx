@@ -10,6 +10,8 @@ import { BiomarkerChart } from "@/components/dashboard/BiomarkerChart";
 import { getHigherIsBetter, isClinicallyImproved } from "@/lib/biomarker-clinical-trend";
 import { combinedTrendStatusLabel, combinedTrendStatusTone } from "@/lib/holistic-patient-language";
 import type { BiomarkerDefinition, BiomarkerResult } from "@/types";
+import { evaluateMarker, statusBadgeClass, STATUS_LABEL } from "@/lib/biomarkers/status";
+import { RangeBar } from "@/components/portal/status/RangeBar";
 import {
   TrendingUp,
   TrendingDown,
@@ -44,21 +46,10 @@ export function BiomarkerHistoryDialog({
     (a, b) => new Date(a.testedAt).getTime() - new Date(b.testedAt).getTime()
   );
 
-  const getStatusColor = (value: number) => {
-    if (value >= range.optimal_low && value <= range.optimal_high) {
-      return "text-green-600 bg-green-500/10";
-    }
-    if (value >= range.low && value <= range.high) {
-      return "text-yellow-600 bg-yellow-500/10";
-    }
-    return "text-orange-600 bg-orange-500/10";
-  };
-
-  const getStatusLabel = (value: number) => {
-    if (value >= range.optimal_low && value <= range.optimal_high) return "Optimal";
-    if (value >= range.low && value <= range.high) return "Normal";
-    return "Out of Range";
-  };
+  // One status function for every past result, the same one the cards use.
+  const statusOf = (value: number) => evaluateMarker(biomarker.id, value, gender).status;
+  const getStatusColor = (value: number) => statusBadgeClass(statusOf(value));
+  const getStatusLabel = (value: number) => STATUS_LABEL[statusOf(value)];
 
   const calculateChange = (current: number, previous: number) => {
     const diff = current - previous;
@@ -78,8 +69,8 @@ export function BiomarkerHistoryDialog({
   const firstResult = sortedHistory[0];
   const overallChange = sortedHistory.length > 1 ? calculateChange(latestResult.value, firstResult.value) : null;
   const overallImproved = sortedHistory.length > 1 ? isImproved(latestResult.value, firstResult.value) : null;
-  const latestInOptimal =
-    latestResult.value >= range.optimal_low && latestResult.value <= range.optimal_high;
+  const latestEvaluation = evaluateMarker(biomarker.id, latestResult.value, gender);
+  const latestInOptimal = latestEvaluation.status === "optimal";
   const latestStatus = latestInOptimal ? "optimal" : latestResult.status;
   const overallTrend =
     overallImproved === true ? "improving" : overallImproved === false ? "worsening" : "stable";
@@ -195,7 +186,7 @@ export function BiomarkerHistoryDialog({
                       <div key={result.id} className="relative flex gap-4">
                         {/* Timeline dot */}
                         <div className={`w-8 h-8 rounded-full flex items-center justify-center z-10 ${getStatusColor(result.value)}`}>
-                          {result.value >= range.optimal_low && result.value <= range.optimal_high ? (
+                          {statusOf(result.value) === "optimal" ? (
                             <CheckCircle className="w-4 h-4" />
                           ) : (
                             <AlertTriangle className="w-4 h-4" />
@@ -226,7 +217,7 @@ export function BiomarkerHistoryDialog({
                             {change && (
                               <div className="text-right">
                                 <div className={`flex items-center gap-1 text-sm ${
-                                  result.value >= range.optimal_low && result.value <= range.optimal_high && improved === false
+                                  statusOf(result.value) === "optimal" && improved === false
                                     ? 'text-muted-foreground'
                                     : improved ? 'text-green-600' : improved === false ? 'text-red-600' : 'text-muted-foreground'
                                 }`}>
@@ -258,20 +249,14 @@ export function BiomarkerHistoryDialog({
             {/* Reference Range */}
             <div className="p-4 rounded-lg bg-muted/30">
               <h4 className="font-medium mb-3">Reference Range</h4>
-              <div className="grid grid-cols-3 gap-4 text-center text-sm">
-                <div>
-                  <p className="text-muted-foreground">Low</p>
-                  <p className="font-medium">&lt; {range.optimal_low} {range.unit}</p>
-                </div>
-                <div className="bg-green-500/10 rounded-lg p-2">
-                  <p className="text-green-600">Optimal</p>
-                  <p className="font-medium text-green-700">{range.optimal_low} - {range.optimal_high} {range.unit}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">High</p>
-                  <p className="font-medium">&gt; {range.optimal_high} {range.unit}</p>
-                </div>
-              </div>
+              {/* Same ranges as the result card and detail view. */}
+              <RangeBar
+                segments={latestEvaluation.segments}
+                value={latestEvaluation.value}
+                status={latestEvaluation.status}
+                unit={latestEvaluation.unit || range.unit}
+                showThresholds
+              />
             </div>
           </div>
         </ScrollArea>

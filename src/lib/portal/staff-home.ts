@@ -10,5 +10,5 @@ export function isStaffAdminRole(role: string | undefined): boolean {
 export function resolveStaffPortalHome(role: string | undefined): string {
   if (role === "DOCTOR") return DOCTOR_PORTAL_HOME;
   if (isStaffAdminRole(role)) return ADMIN_PORTAL_HOME;
-  return "/dashboard/programs";
+  return "/dashboard";
 }

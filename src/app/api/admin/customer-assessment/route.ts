@@ -17,6 +17,7 @@ import { resolvePlanTierFromStrings } from "@/lib/billing/catalog";
 import { getLatestPortalQuizSubmissions, getAllPortalQuizSubmissions } from "@/lib/portal-quiz-submissions";
 import { getMemberBillingOverview, billingSummaryToAdminSubscription } from "@/lib/billing/member-billing-summary";
 import { calculateBiomarkerStatus } from "@/lib/biomarker-status";
+import { annotateResultRowForStaff } from "@/lib/biomarkers/status/annotate";
 import {
   hasPaidMemberJourney,
   isProspectiveEnrollment,
@@ -52,14 +53,7 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: "desc" as const },
       },
       internalNotes: {
-        where: {
-          OR: [
-            { category: "MEDICAL" as const },
-            { title: { contains: "Triage" } },
-            { title: { contains: "Patient Motivations" } },
-          ],
-        },
-        orderBy: { createdAt: "desc" as const },
+        orderBy: [{ isPinned: "desc" as const }, { createdAt: "desc" as const }],
       },
       invoices: {
         orderBy: { createdAt: "desc" as const },
@@ -148,16 +142,22 @@ export async function GET(req: NextRequest) {
     // Build assessment data from weight management quiz intake only
     let assessment: Record<string, unknown> | null = null;
 
+    const legacyAssessmentNotes = (user.internalNotes || []).filter(
+      (note) =>
+        note.category === "MEDICAL" ||
+        note.title.includes("Triage") ||
+        note.title.includes("Patient Motivations")
+    );
+
     if (weightManagementQuizData) {
       assessment = buildAssessmentFromQuizData(weightManagementQuizData, user, booking);
     } else if (
       (user.subscriptionTier === "weight_management" ||
         programMember?.program === "WEIGHT_MANAGEMENT") &&
-      user.internalNotes &&
-      user.internalNotes.length > 0
+      legacyAssessmentNotes.length > 0
     ) {
       // Build assessment from internal notes (created by intake API)
-      const notes = user.internalNotes;
+      const notes = legacyAssessmentNotes;
 
       const getConditionsFromNote = (titleContains: string): string[] => {
         const note = notes.find(n => n.title.includes(titleContains));
@@ -381,14 +381,16 @@ export async function GET(req: NextRequest) {
       user.subscriptionTier
     );
 
-    const biomarkersForResponse = biomarkerResults.map((result) => ({
-      ...result,
-      status: calculateBiomarkerStatus(
-        result.value,
-        result.biomarker,
-        user.gender
-      ),
-    }));
+    // Same range table and status function as the member portal, so the
+    // member record shows exactly what the member sees. Values are shown in
+    // the marker's standard unit; the stored value is kept as `rawValue`.
+    const biomarkersForResponse = biomarkerResults.map((result) =>
+      annotateResultRowForStaff(
+        result,
+        user.gender,
+        calculateBiomarkerStatus(result.value, result.biomarker, user.gender)
+      )
+    );
 
     let billingSummary = null;
     let programSubscriptions: ReturnType<typeof billingSummaryToAdminSubscription>[] = [];

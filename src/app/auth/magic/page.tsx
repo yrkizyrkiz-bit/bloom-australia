@@ -4,7 +4,7 @@ import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { signIn, getSession } from "next-auth/react";
 import { LIVER_BIOMARKER_INSIGHTS_PRODUCT_SLUG } from "@/lib/membership/checkout-product-select";
-import { MEMBER_PROGRAMS_HOME } from "@/lib/portal/member-home";
+import { MEMBER_HEALTH_OVERVIEW } from "@/lib/portal/member-home";
 
 // Program routes by subscription tier
 const PROGRAM_ROUTES: Record<string, string> = {
@@ -31,7 +31,7 @@ function resolveRedirectPath(
   ) {
     return explicit;
   }
-  return PROGRAM_ROUTES[subscriptionTier || ""] || MEMBER_PROGRAMS_HOME;
+  return PROGRAM_ROUTES[subscriptionTier || ""] || MEMBER_HEALTH_OVERVIEW;
 }
 
 function MagicLoginContent() {

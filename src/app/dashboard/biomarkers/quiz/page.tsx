@@ -42,7 +42,7 @@ import {
 import { PortalPaymentForm } from "@/components/portal/PortalPaymentForm";
 import { MedicareNumberField } from "@/components/biomarkers/MedicareNumberField";
 
-const PROGRAMS_HUB = "/dashboard/programs";
+const PROGRAMS_HUB = "/dashboard/services";
 
 type BiomarkersPricing = {
   panels: Array<{
@@ -381,7 +381,7 @@ export default function BiomarkersQuizPage() {
             <Link href={PROGRAMS_HUB}>Back to programs</Link>
           </Button>
           <Button asChild variant="outline">
-            <Link href="/dashboard/biomarkers">Biomarkers hub</Link>
+            <Link href="/dashboard/health/biomarkers">Biomarkers hub</Link>
           </Button>
         </div>
       </div>

@@ -30,7 +30,6 @@ import {
   TrendingDown,
   Calendar,
   Award,
-  ChevronLeft,
   Loader2,
   CheckCircle,
   Clock,
@@ -39,7 +38,6 @@ import {
   Brain,
   ArrowRight,
 } from "lucide-react";
-import Link from "next/link";
 import { toast } from "sonner";
 
 interface BiologicalAgeGoal {
@@ -197,12 +195,6 @@ export default function BiologicalAgeGoalsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Link href="/dashboard/biological-age">
-            <Button variant="ghost" size="sm">
-              <ChevronLeft className="w-4 h-4 mr-1" />
-              Back
-            </Button>
-          </Link>
           <div>
             <h1 className="text-2xl sm:text-3xl font-serif">Biological Age Goals</h1>
             <p className="text-muted-foreground mt-1">Set targets to reduce your biological age</p>

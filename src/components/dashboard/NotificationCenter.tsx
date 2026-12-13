@@ -53,7 +53,7 @@ const mockNotifications: Notification[] = [
     message: "Your scheduled test at Laverty Pathology - Bondi Junction is tomorrow at 8:30 AM. Remember to fast for 12 hours.",
     timestamp: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), // 2 hours ago
     isRead: false,
-    actionUrl: "/dashboard/liver-test?tab=schedule",
+    actionUrl: "/dashboard/health/organs/liver?tab=schedule",
     actionLabel: "View Details",
     priority: "high"
   },
@@ -64,7 +64,7 @@ const mockNotifications: Notification[] = [
     message: "You're 75% of the way to your target. Keep up the excellent work with your diet changes!",
     timestamp: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(), // 5 hours ago
     isRead: false,
-    actionUrl: "/dashboard/liver-test?tab=goals",
+    actionUrl: "/dashboard/health/organs/liver?tab=goals",
     actionLabel: "View Goal",
     priority: "medium"
   },
@@ -75,7 +75,7 @@ const mockNotifications: Notification[] = [
     message: "Congratulations! Your GGT levels have reached the optimal range. You've successfully improved from 45 to 28 U/L.",
     timestamp: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(), // 1 day ago
     isRead: false,
-    actionUrl: "/dashboard/liver-test?tab=goals",
+    actionUrl: "/dashboard/health/organs/liver?tab=goals",
     actionLabel: "Celebrate",
     priority: "low"
   },
@@ -86,7 +86,7 @@ const mockNotifications: Notification[] = [
     message: "Your March 2024 liver function panel results have been uploaded and analyzed.",
     timestamp: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(), // 2 days ago
     isRead: true,
-    actionUrl: "/dashboard/liver-test",
+    actionUrl: "/dashboard/health/organs/liver",
     actionLabel: "View Results"
   },
   {
@@ -96,7 +96,7 @@ const mockNotifications: Notification[] = [
     message: "Your liver health score improved by 3 points this week. Check out your personalized insights.",
     timestamp: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(), // 3 days ago
     isRead: true,
-    actionUrl: "/dashboard/liver-test?tab=insights",
+    actionUrl: "/dashboard/health/organs/liver?tab=insights",
     actionLabel: "Read Summary"
   },
   {
@@ -106,7 +106,7 @@ const mockNotifications: Notification[] = [
     message: "It's been 3 months since your last liver panel. Time to schedule your next test to track progress.",
     timestamp: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(), // 5 days ago
     isRead: true,
-    actionUrl: "/dashboard/liver-test?tab=schedule",
+    actionUrl: "/dashboard/health/organs/liver?tab=schedule",
     actionLabel: "Schedule Now"
   },
   {
@@ -116,7 +116,7 @@ const mockNotifications: Notification[] = [
     message: "You're making steady progress! HDL increased from 48 to 58 mg/dL. Target: 65 mg/dL.",
     timestamp: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days ago
     isRead: true,
-    actionUrl: "/dashboard/liver-test?tab=goals",
+    actionUrl: "/dashboard/health/organs/liver?tab=goals",
     actionLabel: "View Progress"
   }
 ];

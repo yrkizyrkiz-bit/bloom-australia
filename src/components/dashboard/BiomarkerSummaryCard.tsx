@@ -7,53 +7,61 @@ import Link from "next/link";
 import { VISIBLE_ORGAN_METABOLIC_HEALTH_PANELS } from "@/components/dashboard/OrganMetabolicHealthPanels";
 import { cn } from "@/lib/utils";
 import { ORGAN_CARE_CARD } from "@/lib/programs/catalog";
+import { STATUS_LABEL } from "@/lib/biomarkers/status/vocabulary";
 
 interface BiomarkerSummaryCardProps {
+  /** Markers with a result on the current panel. Comes from the shared summary. */
+  tested: number;
   optimal: number;
-  normal: number;
+  suboptimal: number;
   outOfRange: number;
   lastUpdated: string;
   organCareEntitled?: boolean;
 }
 
 export function BiomarkerSummaryCard({
+  tested,
   optimal,
-  normal,
+  suboptimal,
   outOfRange,
   lastUpdated,
   organCareEntitled = true,
 }: BiomarkerSummaryCardProps) {
-  const total = optimal + normal + outOfRange;
+  // The bar is drawn over classified results; the headline uses every tested marker.
+  const total = optimal + suboptimal + outOfRange;
+  const hasDate = Boolean(lastUpdated) && !Number.isNaN(new Date(lastUpdated).getTime());
 
   return (
     <Card className="min-w-0 max-w-full overflow-hidden">
       <CardHeader className="pb-3">
         <div className="flex min-w-0 items-center justify-between gap-2">
           <CardTitle className="text-lg font-medium">Results Summary</CardTitle>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            As of{" "}
-            {new Date(lastUpdated).toLocaleDateString("en-AU", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            })}
-          </span>
+          {hasDate && (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              As of{" "}
+              {new Date(lastUpdated).toLocaleDateString("en-AU", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
+            </span>
+          )}
         </div>
       </CardHeader>
       <CardContent className="min-w-0 space-y-6">
         {/* Stats Grid */}
         <div className="grid grid-cols-3 gap-4">
-          <div className="text-center p-4 rounded-xl bg-green-500/10 border border-green-500/20">
-            <div className="text-3xl font-serif font-bold text-green-600">{optimal}</div>
-            <div className="text-xs text-green-600/80 mt-1">Optimal</div>
+          <div className="mstatus-optimal rounded-xl border p-4 text-center">
+            <div className="text-3xl font-bold tabular-nums">{optimal}</div>
+            <div className="mt-1 text-xs">{STATUS_LABEL.optimal}</div>
           </div>
-          <div className="text-center p-4 rounded-xl bg-yellow-500/10 border border-yellow-500/20">
-            <div className="text-3xl font-serif font-bold text-yellow-600">{normal}</div>
-            <div className="text-xs text-yellow-600/80 mt-1">Normal</div>
+          <div className="mstatus-suboptimal rounded-xl border p-4 text-center">
+            <div className="text-3xl font-bold tabular-nums">{suboptimal}</div>
+            <div className="mt-1 text-xs">{STATUS_LABEL.suboptimal}</div>
           </div>
-          <div className="text-center p-4 rounded-xl bg-orange-500/10 border border-orange-500/20">
-            <div className="text-3xl font-serif font-bold text-orange-600">{outOfRange}</div>
-            <div className="text-xs text-orange-600/80 mt-1">Out of Range</div>
+          <div className="mstatus-out-of-range rounded-xl border p-4 text-center">
+            <div className="text-3xl font-bold tabular-nums">{outOfRange}</div>
+            <div className="mt-1 text-xs">{STATUS_LABEL.out_of_range}</div>
           </div>
         </div>
 
@@ -61,19 +69,21 @@ export function BiomarkerSummaryCard({
         <div className="space-y-2">
           <div className="flex justify-between text-sm gap-2">
             <span className="text-muted-foreground">Overall Status</span>
-            <span className="font-medium shrink-0">{total} biomarkers tested</span>
+            <span className="font-medium shrink-0">
+              {tested} {tested === 1 ? "biomarker" : "biomarkers"} tested
+            </span>
           </div>
           <div className="h-3 bg-muted rounded-full overflow-hidden flex">
             <div
-              className="h-full bg-green-500 transition-all"
+              className="mstatus-fill-optimal h-full transition-all"
               style={{ width: `${total ? (optimal / total) * 100 : 0}%` }}
             />
             <div
-              className="h-full bg-yellow-500 transition-all"
-              style={{ width: `${total ? (normal / total) * 100 : 0}%` }}
+              className="mstatus-fill-suboptimal h-full transition-all"
+              style={{ width: `${total ? (suboptimal / total) * 100 : 0}%` }}
             />
             <div
-              className="h-full bg-orange-500 transition-all"
+              className="mstatus-fill-out-of-range h-full transition-all"
               style={{ width: `${total ? (outOfRange / total) * 100 : 0}%` }}
             />
           </div>
@@ -81,7 +91,7 @@ export function BiomarkerSummaryCard({
 
         {/* CTA + organ tiles (scroll inside card — do not widen the page) */}
         <div className="min-w-0 space-y-3">
-          <Link href="/dashboard/biomarkers">
+          <Link href="/dashboard/health/biomarkers">
             <Button
               variant="outline"
               className="w-full group border-green-600 bg-green-600 text-white hover:border-green-700 hover:bg-green-700 hover:text-white"

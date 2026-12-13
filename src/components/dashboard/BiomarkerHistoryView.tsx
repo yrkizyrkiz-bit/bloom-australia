@@ -27,7 +27,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { combinedTrendStatusLabel, combinedTrendStatusTone } from "@/lib/holistic-patient-language";
+import { combinedTrendStatusTone } from "@/lib/holistic-patient-language";
+import { StatusBadge, StatusDot } from "@/components/portal/status/StatusBadge";
+import { evaluateMarker, getMarkerDisplayName, STATUS_LABEL } from "@/lib/biomarkers/status";
 
 interface BiomarkerTrendData {
   biomarkerId: string;
@@ -37,10 +39,23 @@ interface BiomarkerTrendData {
   category: string;
   history: Array<{ date: string; value: number; status: string }>;
   trend: "improving" | "stable" | "worsening";
+  /** False when there is no earlier result to compare with. */
+  hasComparison?: boolean;
   changePercent: number;
   latestValue: number;
   previousValue: number | null;
 }
+
+/** A trend needs an earlier result. Older API payloads without the flag infer it from the previous value. */
+function hasEarlierResult(biomarker: BiomarkerTrendData): boolean {
+  return biomarker.hasComparison ?? biomarker.previousValue !== null;
+}
+
+const MOVEMENT_LABEL: Record<BiomarkerTrendData["trend"], string> = {
+  improving: "Improved",
+  stable: "No change",
+  worsening: "Changed",
+};
 
 interface TestDateSummary {
   date: string;
@@ -58,25 +73,62 @@ interface HistoryApiResponse {
     improving: number;
     stable: number;
     worsening: number;
+    /** Markers with a single result so far. */
+    baseline?: number;
+    /** True until a second test exists. */
+    baselineOnly?: boolean;
     totalTestDates: number;
   };
 }
+
+export type HistoryViewSection = "history" | "trends" | "reports";
+
+const ALL_SECTIONS: readonly HistoryViewSection[] = ["history", "trends", "reports"];
+
+const SECTION_GRID_CLASS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-3",
+};
 
 interface BiomarkerHistoryViewProps {
   /** When true, omits the page-level heading (e.g. embedded in Biomarkers tabs). */
   embedded?: boolean;
   pageTitle?: string;
+  /**
+   * Which parts to show. Health shows test history and trends; Reports shows
+   * the doctor-reviewed reports. All three when omitted.
+   */
+  sections?: readonly HistoryViewSection[];
 }
 
-export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }: BiomarkerHistoryViewProps) {
+export function BiomarkerHistoryView({
+  embedded = false,
+  pageTitle = "History",
+  sections = ALL_SECTIONS,
+}: BiomarkerHistoryViewProps) {
+  // Keep the usual order and never end up with nothing to show.
+  const shownSections = ALL_SECTIONS.filter((section) => sections.includes(section));
+  const visibleSections = shownSections.length > 0 ? shownSections : ALL_SECTIONS;
+  const showsHistory = visibleSections.includes("history");
+  const showsTrends = visibleSections.includes("trends");
+  const showsReports = visibleSections.includes("reports");
+  const showsResultsTools = showsHistory || showsTrends;
+  const introCopy = !showsReports
+    ? "See every test on file, how each result is moving, and compare two tests"
+    : !showsResultsTools
+      ? "Reports on your results, reviewed by your doctor"
+      : "View your test history and generate AI-powered health reports";
+
   const { user } = useAuth();
   const [selectedHistoryBiomarker, setSelectedHistoryBiomarker] = useState<BiomarkerDefinition | null>(null);
   const [showComparisonDialog, setShowComparisonDialog] = useState(false);
   const [expandedTestDates, setExpandedTestDates] = useState<Record<string, boolean>>({});
   const [trendFilter, setTrendFilter] = useState<"all" | "improving" | "stable" | "worsening">("all");
-  const [activeTab, setActiveTab] = useState("history");
+  const [activeTab, setActiveTab] = useState<string>(visibleSections[0]);
 
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [biomarkerData, setBiomarkerData] = useState<BiomarkerTrendData[]>([]);
   const [testDates, setTestDates] = useState<TestDateSummary[]>([]);
   const [statistics, setStatistics] = useState<HistoryApiResponse["statistics"] | null>(null);
@@ -85,8 +137,14 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
 
   const filteredBiomarkerData = useMemo(() => {
     if (trendFilter === "all") return biomarkerData;
-    return biomarkerData.filter((b) => b.trend === trendFilter);
+    // A marker with one result is a baseline, not "stable".
+    return biomarkerData.filter((b) => hasEarlierResult(b) && b.trend === trendFilter);
   }, [biomarkerData, trendFilter]);
+
+  // With a single test on file there is nothing to compare, so no trend tiles.
+  const baselineOnly =
+    statistics?.baselineOnly ??
+    (biomarkerData.length > 0 && biomarkerData.every((b) => !hasEarlierResult(b)));
 
   const filteredBiomarkerIds = useMemo(
     () => new Set(filteredBiomarkerData.map((b) => b.biomarkerId)),
@@ -95,11 +153,12 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
 
   const selectTrendFilter = (next: "all" | "improving" | "stable" | "worsening") => {
     setTrendFilter((prev) => (prev === next ? "all" : next));
-    if (next !== "all") setActiveTab("trends");
+    if (next !== "all" && showsTrends) setActiveTab("trends");
   };
 
   const fetchBiomarkerHistory = async () => {
     setIsLoading(true);
+    setLoadError(false);
 
     try {
       const response = await fetch("/api/biomarkers/history?months=24&limit=20");
@@ -113,6 +172,8 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
       setStatistics(data.statistics || null);
     } catch (err) {
       console.error("Error fetching biomarker history:", err);
+      // Keep anything already on screen; only show the error state when there is nothing to show.
+      setLoadError(true);
       toast.error("Failed to load biomarker history");
     } finally {
       setIsLoading(false);
@@ -193,21 +254,23 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
         {!embedded && (
           <div>
             <h1 className="text-2xl sm:text-3xl font-serif text-foreground">{pageTitle}</h1>
-            <p className="text-muted-foreground mt-1">
-              View your test history and generate AI-powered health reports
-            </p>
+            <p className="text-muted-foreground mt-1">{introCopy}</p>
           </div>
         )}
         <Card>
           <CardContent className="py-16 text-center">
             <FileText className="w-16 h-16 mx-auto text-muted-foreground/30 mb-4" />
-            <h3 className="text-lg font-medium mb-2">No Test Results Yet</h3>
+            <h3 className="text-lg font-medium mb-2">
+              {loadError ? "We couldn't load your results" : "No Test Results Yet"}
+            </h3>
             <p className="text-muted-foreground max-w-md mx-auto">
-              Once your blood test results are uploaded and processed, they will appear here.
+              {loadError
+                ? "Your results are safe. Check your connection and try again."
+                : "Once your blood test results are uploaded and processed, they will appear here."}
             </p>
             <Button variant="outline" className="mt-6" onClick={fetchBiomarkerHistory}>
               <RefreshCw className="w-4 h-4 mr-2" />
-              Refresh
+              {loadError ? "Try again" : "Refresh"}
             </Button>
           </CardContent>
         </Card>
@@ -222,35 +285,41 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
           <div>
             <h1 className="text-2xl sm:text-3xl font-serif text-foreground">{pageTitle}</h1>
             <p className="text-muted-foreground mt-1">
-              {isLoading
-                ? "Loading your biomarker data..."
-                : "View your test history and generate AI-powered health reports"}
+              {isLoading ? "Loading your biomarker data..." : introCopy}
             </p>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {isLoading
-              ? "Loading your biomarker data..."
-              : "View your test history and generate AI-powered health reports"}
+            {isLoading ? "Loading your biomarker data..." : introCopy}
           </p>
         )}
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
           <Button variant="outline" size="icon" onClick={fetchBiomarkerHistory} title="Refresh data" className="shrink-0">
             <RefreshCw className="w-4 h-4" />
           </Button>
-          <Button
-            variant="outline"
-            onClick={() => setShowComparisonDialog(true)}
-            disabled={isLoading}
-            className="w-full gap-2 sm:w-auto"
-          >
-            <ArrowLeftRight className="w-4 h-4" />
-            Compare Tests
-          </Button>
+          {showsResultsTools && (
+            <Button
+              variant="outline"
+              onClick={() => setShowComparisonDialog(true)}
+              disabled={isLoading}
+              className="w-full gap-2 sm:w-auto"
+            >
+              <ArrowLeftRight className="w-4 h-4" />
+              Compare Tests
+            </Button>
+          )}
         </div>
       </div>
 
-      {statistics && (
+      {showsResultsTools && isLoading && !statistics && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4" aria-hidden="true">
+          {[0, 1, 2, 3].map((tile) => (
+            <Skeleton key={tile} className="h-[88px] w-full rounded-xl" />
+          ))}
+        </div>
+      )}
+
+      {showsResultsTools && statistics && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
           <Card
             role="button"
@@ -271,6 +340,18 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
               <p className="text-xs text-muted-foreground sm:text-sm">Biomarkers Tracked</p>
             </CardContent>
           </Card>
+          {baselineOnly ? (
+            <Card className="col-span-1 md:col-span-3">
+              <CardContent className="flex h-full flex-col justify-center px-4 pt-4 pb-4 sm:pt-6">
+                <p className="text-base font-semibold text-foreground">Baseline set</p>
+                <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+                  This is your first test on file. After your next test you will see which
+                  results have improved, held steady or changed.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+          <>
           <Card
             role="button"
             tabIndex={0}
@@ -328,6 +409,8 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
               <p className="text-xs text-muted-foreground sm:text-sm">Changed</p>
             </CardContent>
           </Card>
+          </>
+          )}
         </div>
       )}
 
@@ -351,14 +434,26 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid h-auto w-full grid-cols-3 gap-1 p-1">
+        <TabsList
+          className={cn(
+            "h-auto w-full gap-1 p-1",
+            // One section needs no tab strip; its content is all there is.
+            visibleSections.length > 1 ? "grid" : "hidden",
+            SECTION_GRID_CLASS[visibleSections.length]
+          )}
+        >
+          {showsHistory && (
           <TabsTrigger value="history" className="px-1.5 py-2 text-[11px] leading-tight sm:px-3 sm:text-sm">
             Test History
           </TabsTrigger>
+          )}
+          {showsTrends && (
           <TabsTrigger value="trends" className="px-1.5 py-2 text-[11px] leading-tight sm:px-3 sm:text-sm">
             <span className="sm:hidden">Trends</span>
             <span className="hidden sm:inline">Biomarker Trends</span>
           </TabsTrigger>
+          )}
+          {showsReports && (
           <TabsTrigger
             value="reports"
             className={cn(
@@ -372,6 +467,7 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
             <span className="sm:hidden">AI Reports</span>
             <span className="hidden sm:inline">AI Powered Reports</span>
           </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="history" className="space-y-6">
@@ -416,11 +512,18 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                      <Badge className="bg-green-500/10 text-green-600">{testDate.optimal} optimal</Badge>
+                      <span className="mstatus-optimal rounded-full border px-2 py-0.5 text-xs font-medium">
+                        {testDate.optimal} {STATUS_LABEL.optimal.toLowerCase()}
+                      </span>
+                      {testDate.normal > 0 && (
+                        <span className="mstatus-suboptimal rounded-full border px-2 py-0.5 text-xs font-medium">
+                          {testDate.normal} {STATUS_LABEL.suboptimal.toLowerCase()}
+                        </span>
+                      )}
                       {testDate.outOfRange > 0 && (
-                        <Badge className="bg-orange-500/10 text-orange-600">
-                          {testDate.outOfRange} flagged
-                        </Badge>
+                        <span className="mstatus-out-of-range rounded-full border px-2 py-0.5 text-xs font-medium">
+                          {testDate.outOfRange} {STATUS_LABEL.out_of_range.toLowerCase()}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -431,6 +534,8 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
                       const biomarker = getBiomarkerById(result.biomarkerId);
                       const trend = getTrendForBiomarker(result.biomarkerId);
                       if (!biomarker) return null;
+                      const evaluated = evaluateMarker(result.biomarkerId, result.value, gender);
+                      const displayName = getMarkerDisplayName(result.biomarkerId, biomarker);
 
                       return (
                         <div
@@ -439,19 +544,14 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
                           onClick={() => setSelectedHistoryBiomarker(biomarker)}
                         >
                           <div className="flex items-center gap-3">
-                            <div
-                              className={`w-2 h-2 rounded-full ${
-                                result.status === "optimal"
-                                  ? "bg-green-500"
-                                  : result.status === "normal"
-                                    ? "bg-yellow-500"
-                                    : "bg-orange-500"
-                              }`}
-                            />
-                            <div>
-                              <p className="font-medium text-sm">{biomarker.shortName}</p>
+                            <StatusDot status={evaluated.status} className="h-2 w-2" />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium" title={STATUS_LABEL[evaluated.status]}>
+                                {displayName.name}
+                              </p>
                               <p className="text-xs text-muted-foreground">
-                                {result.value} {biomarker.ranges[gender].unit}
+                                {evaluated.value} {evaluated.unit || biomarker.ranges[gender].unit}
+                                <span className="sr-only">, {STATUS_LABEL[evaluated.status]}</span>
                               </p>
                             </div>
                           </div>
@@ -530,8 +630,14 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
                     value: biomarkerTrend.latestValue,
                     previousValue: biomarkerTrend.previousValue,
                   };
-                  const trendLabel = combinedTrendStatusLabel(trendInput);
                   const trendTone = combinedTrendStatusTone(trendInput);
+                  const rowHasComparison = hasEarlierResult(biomarkerTrend);
+                  // The single status function, from the latest value.
+                  const rowStatus = evaluateMarker(
+                    biomarkerTrend.biomarkerId,
+                    biomarkerTrend.latestValue,
+                    gender
+                  ).status;
 
                   return (
                     <div
@@ -578,27 +684,24 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
                             />
                           </div>
                         )}
-                        <Badge
-                          variant="outline"
-                          className={`${
-                            trendTone === "positive"
-                              ? "border-green-500 text-green-700 bg-green-500/10"
-                              : trendTone === "watch"
-                                ? "border-emerald-400/70 text-emerald-800 bg-emerald-500/10 font-normal"
-                                : trendTone === "alert"
-                                  ? "border-orange-500 text-orange-600 bg-orange-500/10"
-                                  : "border-muted-foreground"
-                          }`}
-                        >
-                          {biomarkerTrend.trend === "improving" ? (
-                            <TrendingUp className="w-3 h-3 mr-1" />
-                          ) : biomarkerTrend.trend === "worsening" ? (
-                            <TrendingDown className="w-3 h-3 mr-1" />
+                        {/* Movement and status are separate facts, shown separately. */}
+                        <span className="inline-flex items-center text-xs text-muted-foreground">
+                          {!rowHasComparison ? (
+                            "Baseline"
                           ) : (
-                            <Minus className="w-3 h-3 mr-1" />
+                            <>
+                              {biomarkerTrend.trend === "improving" ? (
+                                <TrendingUp className="mr-1 h-3 w-3" />
+                              ) : biomarkerTrend.trend === "worsening" ? (
+                                <TrendingDown className="mr-1 h-3 w-3" />
+                              ) : (
+                                <Minus className="mr-1 h-3 w-3" />
+                              )}
+                              {MOVEMENT_LABEL[biomarkerTrend.trend]}
+                            </>
                           )}
-                          {trendLabel}
-                        </Badge>
+                        </span>
+                        <StatusBadge status={rowStatus} />
                       </div>
                     </div>
                   );
@@ -610,9 +713,11 @@ export function BiomarkerHistoryView({ embedded = false, pageTitle = "History" }
           )}
         </TabsContent>
 
+        {showsReports && (
         <TabsContent value="reports" forceMount className="space-y-6 data-[state=inactive]:hidden">
           <GeneratedAIReportPanel />
         </TabsContent>
+        )}
       </Tabs>
 
       <BiomarkerHistoryDialog

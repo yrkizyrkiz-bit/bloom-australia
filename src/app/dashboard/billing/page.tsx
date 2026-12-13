@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { MemberBillingPanel } from "@/components/account/MemberBillingPanel";
 import type { MemberBillingOverview } from "@/lib/billing/member-billing-summary";
-import { ArrowLeft, CreditCard } from "lucide-react";
+import { CreditCard } from "lucide-react";
 
 type InvoiceRow = {
   id: string;
@@ -50,11 +48,6 @@ export default function BillingPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/dashboard/settings">
-          <Button variant="ghost" size="icon">
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-        </Link>
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <CreditCard className="w-7 h-7 text-emerald-600" />

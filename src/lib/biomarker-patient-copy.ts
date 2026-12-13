@@ -36,6 +36,12 @@ const COMMON_NAMES: Record<string, string> = {
   estradiol: "A key oestrogen hormone",
 };
 
+/** The everyday name for a marker, or null when it does not have one. */
+export function biomarkerPlainName(biomarkerId: string): string | null {
+  const fromCatalogue = getBiomarkerById(biomarkerId)?.commonName?.trim();
+  return fromCatalogue || COMMON_NAMES[biomarkerId] || null;
+}
+
 export function biomarkerCommonName(biomarker: BiomarkerDefinition): string {
   if (biomarker.commonName) return biomarker.commonName;
   if (COMMON_NAMES[biomarker.id]) return COMMON_NAMES[biomarker.id];

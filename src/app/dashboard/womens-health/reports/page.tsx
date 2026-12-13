@@ -56,7 +56,7 @@ type CheckInData = {
 const biomarkerViews = [
   {
     label: "Menopause",
-    href: "/dashboard/biomarkers?view=program&program=WOMENS_HEALTH&subcategory=menopause",
+    href: "/dashboard/health/biomarkers?view=program&program=WOMENS_HEALTH&subcategory=menopause",
   },
 ];
 

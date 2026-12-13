@@ -52,6 +52,8 @@ import {
 } from "@/components/admin/MemberProgramQuizTabs";
 import { resolveDisplayedGender } from "@/lib/funnel/program-gender";
 import {
+  BIOMARKER_PROMPT_REVIEW_LABEL,
+  biomarkerNeedsPromptReview,
   getBiomarkerStatusBadgeClass,
   getBiomarkerStatusDotClass,
   getBiomarkerStatusLabel,
@@ -1217,17 +1219,20 @@ export default function CustomerDetailPage() {
                         </span>
                         <span className="flex items-center gap-1.5">
                           <span className="w-2.5 h-2.5 rounded-full status-dot-normal" />
-                          Normal
+                          Suboptimal
                         </span>
                         <span className="flex items-center gap-1.5">
                           <span className="w-2.5 h-2.5 rounded-full status-dot-out-of-range" />
-                          Attention
+                          Out of range
                         </span>
                         <span className="flex items-center gap-1.5">
                           <span className="w-2.5 h-2.5 rounded-full status-dot-critical" />
-                          Critical
+                          Out of range, {BIOMARKER_PROMPT_REVIEW_LABEL.toLowerCase()}
                         </span>
                       </div>
+                      <p className="text-xs text-muted-foreground">
+                        Statuses and ranges are the same ones the member sees in their portal.
+                      </p>
                       <Accordion
                         type="multiple"
                         value={expandedLabDates}
@@ -1262,6 +1267,12 @@ export default function CustomerDetailPage() {
                                     typeof b.value === "number"
                                       ? b.value
                                       : Number(b.value);
+                                  const needsPromptReview = biomarkerNeedsPromptReview(status);
+                                  // Set when the stored value was in another unit (e.g. haematocrit in %).
+                                  const recordedAs =
+                                    b.unitConverted === true && typeof b.rawValue === "number"
+                                      ? b.rawValue
+                                      : null;
                                   return (
                                     <div
                                       key={b.id as string}
@@ -1282,6 +1293,14 @@ export default function CustomerDetailPage() {
                                           <span className="font-normal text-muted-foreground">
                                             {(b.biomarker as Record<string, unknown>)?.unit as string}
                                           </span>
+                                          {recordedAs !== null && (
+                                            <span
+                                              className="ml-1 text-xs font-normal text-muted-foreground"
+                                              title="The lab reported this value in a different unit. It is shown here in the standard unit."
+                                            >
+                                              (recorded as {recordedAs})
+                                            </span>
+                                          )}
                                         </span>
                                         <Badge
                                           variant="outline"
@@ -1289,6 +1308,11 @@ export default function CustomerDetailPage() {
                                         >
                                           {getBiomarkerStatusLabel(status)}
                                         </Badge>
+                                        {needsPromptReview && (
+                                          <Badge variant="outline" className="text-xs status-critical">
+                                            {BIOMARKER_PROMPT_REVIEW_LABEL}
+                                          </Badge>
+                                        )}
                                       </div>
                                     </div>
                                   );
@@ -2193,7 +2217,7 @@ export default function CustomerDetailPage() {
                             <p className="text-sm font-medium">{cat.label}</p>
                             {hasData && insight.outOfRange > 0 && (
                               <span className="text-xs text-orange-600 shrink-0">
-                                {insight.outOfRange} need attention
+                                {insight.outOfRange} out of range
                               </span>
                             )}
                           </div>

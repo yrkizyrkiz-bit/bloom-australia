@@ -40,6 +40,8 @@ export type DashboardProgramCard = {
   quizRoute: string;
   theme: CardTheme;
   priceHint?: string;
+  /** Photograph already used on the public site. */
+  image?: { src: string; alt: string; objectPosition?: string };
 };
 
 export const PROGRAM_CARDS: DashboardProgramCard[] = [
@@ -59,6 +61,7 @@ export const PROGRAM_CARDS: DashboardProgramCard[] = [
       badge: { label: "Most popular", className: "bg-[#c17a58] text-white" },
     },
     priceHint: "$360 every 3 months",
+    image: { src: "/images/membership/WM_4.webp", alt: "Weight Management" },
   },
   {
     key: "HAIR_LOSS",
@@ -76,6 +79,11 @@ export const PROGRAM_CARDS: DashboardProgramCard[] = [
       badge: { label: "Men & women", className: "bg-[#c17a58] text-white" },
     },
     priceHint: "$90 every 3 months",
+    image: {
+      src: "/images/membership/men-check-hair.webp",
+      alt: "Hair",
+      objectPosition: "30% center",
+    },
   },
   {
     key: "MENS_HEALTH_SEXUAL",
@@ -92,6 +100,7 @@ export const PROGRAM_CARDS: DashboardProgramCard[] = [
       iconColor: "text-white/50",
     },
     priceHint: "$240 every 3 months",
+    image: { src: "/images/membership/wm_3_male.webp", alt: "Sexual Health" },
   },
   {
     key: "MENS_HEALTH_VITALITY",
@@ -108,6 +117,7 @@ export const PROGRAM_CARDS: DashboardProgramCard[] = [
       iconColor: "text-[#4a6243]",
     },
     priceHint: "$240 every 3 months",
+    image: { src: "/images/membership/wm_3_male.webp", alt: "Vitality" },
   },
   {
     key: "WOMENS_HEALTH_SEXUAL",
@@ -125,6 +135,7 @@ export const PROGRAM_CARDS: DashboardProgramCard[] = [
       badge: { label: "Private care", className: "bg-[#c17a58] text-white" },
     },
     priceHint: "$240 every 3 months",
+    image: { src: "/images/womens-health-doctor.webp", alt: "Women's Wellness" },
   },
   {
     key: "WOMENS_HEALTH_VITALITY",
@@ -141,6 +152,7 @@ export const PROGRAM_CARDS: DashboardProgramCard[] = [
       iconColor: "text-[#5c7a52]",
     },
     priceHint: "$240 every 3 months",
+    image: { src: "/images/womens-health-doctor.webp", alt: "Menopause Care" },
   },
 ];
 
@@ -150,7 +162,7 @@ export const ORGAN_CARE_CARD = {
   titleAccent: "Metabolic Care",
   tagline: "Heart, liver, kidney, thyroid, hormones & metabolic health",
   priceHint: "Included with biomarkers",
-  hubRoute: "/dashboard/organ-care",
+  hubRoute: "/dashboard/health/organs",
   /** Standalone organ quiz retired — send members to biomarkers. */
   quizRoute: "/dashboard/biomarkers/quiz",
   theme: {
@@ -161,9 +173,9 @@ export const ORGAN_CARE_CARD = {
     badge: { label: "Included", className: "bg-[#4a6243] text-white" },
   },
   organs: [
-    { label: "Liver", route: "/dashboard/liver-test", dot: "bg-green-500" },
-    { label: "Heart", route: "/dashboard/heart-test", dot: "bg-red-400" },
-    { label: "Kidney", route: "/dashboard/kidney-test", dot: "bg-sky-400" },
+    { label: "Liver", route: "/dashboard/health/organs/liver", dot: "bg-green-500" },
+    { label: "Heart", route: "/dashboard/health/organs/heart", dot: "bg-red-400" },
+    { label: "Kidney", route: "/dashboard/health/organs/kidney", dot: "bg-sky-400" },
   ],
   /** Overlapping preview circles, matches public BentoHero biomarkers card (L · K · H). */
   organPreview: [

@@ -1,6 +1,6 @@
 import type { BiomarkerStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import { calculateBiomarkerStatus } from "@/lib/biomarker-status";
+import { resolveBiomarkerStatus } from "@/lib/biomarker-status";
 
 /** Recompute stored statuses when values were saved with incorrect labels (e.g. all NORMAL). */
 export async function recalculateStoredBiomarkerStatuses(
@@ -14,7 +14,8 @@ export async function recalculateStoredBiomarkerStatuses(
 
   const updates: Array<{ id: string; nextStatus: BiomarkerStatus }> = [];
   for (const result of results) {
-    const nextStatus = calculateBiomarkerStatus(
+    const nextStatus = resolveBiomarkerStatus(
+      result.biomarkerId,
       result.value,
       result.biomarker,
       gender

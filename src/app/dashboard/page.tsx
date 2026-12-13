@@ -2,7 +2,6 @@
 
 import { useState, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { DashboardHomeRedirect } from "@/components/dashboard/DashboardHomeRedirect";
 import { useDashboardStats } from "@/hooks/useApi";
 import { usePortalContext } from "@/hooks/usePortalContext";
 import { HealthScoreCard } from "@/components/dashboard/HealthScoreCard";
@@ -14,22 +13,23 @@ import { BiomarkerDetailDialog } from "@/components/dashboard/BiomarkerDetailDia
 import { UnifiedHealthDashboard } from "@/components/dashboard/UnifiedHealthDashboard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { biomarkerDefinitions, getBiomarkerById } from "@/data/biomarkers";
-import {
-  bloodPanelConfig,
-  getBiomarkerStatus,
-  type BloodPanelCategoryKey,
-} from "@/data/bloodPanelConfig";
+import { getBiomarkerById } from "@/data/biomarkers";
+import { bloodPanelConfig } from "@/data/bloodPanelConfig";
 import { calculateAllHealthTestScores } from "@/lib/healthTestScoring";
-import { shouldShowPortalMarkerCard, CATEGORY_ORDER } from "@/lib/biomarkers/panel-biomarker-display";
+import { useBiomarkerSummary } from "@/contexts/BiomarkerSummaryProvider";
+import type { BiomarkerSummary } from "@/lib/biomarkers/status";
+import { OverviewSkeleton } from "@/components/portal/skeletons/PortalSkeletons";
 import { isOrganCareEntitled } from "@/lib/membership/organ-care-access";
 import { resolveInsightDisplayState } from "@/lib/membership/insight-display";
 import type { BiomarkerDefinition, BiomarkerResult, HealthScore } from "@/types";
-import { AlertTriangle, ArrowRight, Sparkles, LayoutGrid, List, Loader2, Zap } from "lucide-react";
+import { AlertCircle, ArrowRight, Sparkles, LayoutGrid, List, Zap } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { RemindersCard } from "@/components/dashboard/RemindersCard";
 import { EnhancedAIReportDialog } from "@/components/dashboard/EnhancedAIReportDialog";
+
+/** Out-of-range cards shown on Overview before "View all". */
+const ATTENTION_PREVIEW_COUNT = 5;
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -37,7 +37,6 @@ export default function DashboardPage() {
 
   return (
     <>
-      <DashboardHomeRedirect />
       <DashboardPageContent
         user={user}
         dashboardData={dashboardData}
@@ -66,6 +65,7 @@ function DashboardPageContent({
   } | null>(null);
   const [showAIReport, setShowAIReport] = useState(false);
   const [viewMode, setViewMode] = useState<"tests" | "categories">("categories");
+  const [showAllAttention, setShowAllAttention] = useState(false);
 
   const gender = user?.gender === "female" ? "female" : "male";
   const { data: portal } = usePortalContext();
@@ -119,8 +119,9 @@ function DashboardPageContent({
       const hs = dashboardData.healthScore;
       return {
         overall: hs.overall || 0,
-        biologicalAge: hs.biologicalAge || dashboardData.biologicalAge?.biologicalAge,
-        chronologicalAge: hs.chronologicalAge || dashboardData.biologicalAge?.chronologicalAge,
+        // Biological age is always the live figure, never the saved snapshot.
+        biologicalAge: dashboardData.biologicalAge?.biologicalAge ?? null,
+        chronologicalAge: dashboardData.biologicalAge?.chronologicalAge ?? null,
         categories: (hs.categoryScores || []).map((c: { category?: string; score?: number; optimal?: number; normal?: number; outOfRange?: number }) => ({
           category: c.category || "",
           score: c.score || 0,
@@ -142,26 +143,21 @@ function DashboardPageContent({
     };
   }, [healthTestScores, dashboardData]);
 
-  // Results Summary totals must reflect ALL of the user's biomarker results,
-  // not just the markers that belong to the 6 organ panels. Prefer the
-  // server-computed stats (counted across every latest result); fall back to
-  // counting the raw results client-side if stats aren't available.
-  const totals = useMemo(() => {
-    const stats = dashboardData?.biomarkerStats;
-    if (stats) {
-      return {
-        optimal: stats.optimal ?? 0,
-        normal: stats.normal ?? 0,
-        outOfRange: (stats.outOfRange ?? 0) + (stats.critical ?? 0),
-      };
-    }
-    // Fallback to raw biomarker calculation
-    return {
-      optimal: biomarkerResults.filter(r => r.status === "optimal").length,
-      normal: biomarkerResults.filter(r => r.status === "normal").length,
-      outOfRange: biomarkerResults.filter(r => r.status === "out_of_range" || r.status === "critical").length,
-    };
-  }, [dashboardData, biomarkerResults]);
+  // Every count on this page is read from the one server-computed summary,
+  // the same object the Biomarkers page reads. Nothing is recounted here.
+  const { summary: liveSummary } = useBiomarkerSummary();
+  const summary: BiomarkerSummary | null =
+    liveSummary ?? (dashboardData?.biomarkerSummary as BiomarkerSummary | undefined) ?? null;
+
+  const totals = useMemo(
+    () => ({
+      tested: summary?.counts.tested ?? 0,
+      optimal: summary?.counts.optimal ?? 0,
+      suboptimal: summary?.counts.suboptimal ?? 0,
+      outOfRange: summary?.counts.outOfRange ?? 0,
+    }),
+    [summary]
+  );
 
   const hasHealthScoreData = Boolean(
     healthTestScores?.categories.some((category) => category.hasData)
@@ -177,82 +173,49 @@ function DashboardPageContent({
     { noResultsYet: biomarkerResults.length === 0 }
   );
 
-  // Get out of range biomarkers for attention section
+  // Out-of-range markers, most urgent first, in the order the summary gives.
   const outOfRangeBiomarkers = useMemo(() => {
-    return biomarkerResults
-      .filter(r => r.status === "out_of_range" || r.status === "critical")
-      .map(result => ({
-        result,
-        biomarker: getBiomarkerById(result.biomarkerId),
+    if (!summary) return [];
+    const resultsById = new Map(biomarkerResults.map((result) => [result.biomarkerId, result] as const));
+    return summary.attention
+      .map((biomarkerId) => ({
+        result: resultsById.get(biomarkerId),
+        biomarker: getBiomarkerById(biomarkerId),
       }))
-      .filter((item): item is { result: BiomarkerResult; biomarker: BiomarkerDefinition } =>
-        item.biomarker !== undefined
+      .filter(
+        (item): item is { result: BiomarkerResult; biomarker: BiomarkerDefinition } =>
+          item.result !== undefined && item.biomarker !== undefined
       );
-  }, [biomarkerResults]);
+  }, [summary, biomarkerResults]);
 
-  // Same blood-panel categories as /dashboard/biomarkers (not just the 6 organ tests).
-  const bloodPanelCategories = useMemo(() => {
-    const resultsById = new Map(
-      biomarkerResults.map((result) => [result.biomarkerId, result] as const)
-    );
+  const visibleAttention = showAllAttention
+    ? outOfRangeBiomarkers
+    : outOfRangeBiomarkers.slice(0, ATTENTION_PREVIEW_COUNT);
 
-    return CATEGORY_ORDER.flatMap((key) => {
-      const config = bloodPanelConfig[key];
-      let optimal = 0;
-      let normal = 0;
-      let outOfRange = 0;
-      let visible = 0;
-
-      for (const marker of config.biomarkers) {
-        const result = resultsById.get(marker.id) ?? null;
-        if (!shouldShowPortalMarkerCard(marker.id, result !== null)) continue;
-        visible += 1;
-        if (!result) continue;
-        const status = getBiomarkerStatus(result.value, marker, gender).status;
-        if (status === "Optimal") optimal += 1;
-        else if (status === "Normal") normal += 1;
-        else if (["Low", "High", "Critical Low", "Critical High"].includes(status)) {
-          outOfRange += 1;
-        }
-      }
-
-      if (visible === 0) return [];
-
-      const tested = optimal + normal + outOfRange;
-      const score =
-        tested === 0
-          ? 0
-          : Math.round((optimal * 100 + normal * 70 + outOfRange * 25) / tested);
-
-      return [
-        {
-          key,
-          name: config.name,
-          color: config.color,
-          icon: config.icon,
-          score,
-          optimal,
-          normal,
-          outOfRange,
-        },
-      ];
-    });
-  }, [biomarkerResults, gender]);
+  // Same categories, counts and scores as /dashboard/health/biomarkers.
+  const bloodPanelCategories = useMemo(
+    () =>
+      (summary?.categories ?? []).map((category) => ({
+        key: category.key,
+        name: category.name,
+        color: category.color,
+        icon: bloodPanelConfig[category.key].icon,
+        score: category.score,
+        tested: category.tested,
+        optimal: category.optimal,
+        suboptimal: category.suboptimal,
+        outOfRange: category.outOfRange,
+      })),
+    [summary]
+  );
 
   const handleBiomarkerClick = (biomarker: BiomarkerDefinition, result: BiomarkerResult) => {
     setSelectedBiomarker({ biomarker, result });
   };
 
-  // Show loading state
+  // Skeleton in the shape of the page, rather than a spinner.
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-muted-foreground">Loading your health data...</p>
-        </div>
-      </div>
-    );
+    return <OverviewSkeleton />;
   }
 
   const getGreeting = () => {
@@ -340,26 +303,43 @@ function DashboardPageContent({
                 <BiologicalAgeCard healthScore={healthScore} insightState={biologicalAgeInsight} />
               </div>
               <BiomarkerSummaryCard
+                tested={totals.tested}
                 optimal={totals.optimal}
-                normal={totals.normal}
+                suboptimal={totals.suboptimal}
                 outOfRange={totals.outOfRange}
                 lastUpdated={healthScore.lastUpdated}
                 organCareEntitled={organCareEntitled}
               />
             </div>
 
-            {/* Needs Attention Section */}
+            {/* Out-of-range results, capped so the page stays scannable */}
             {outOfRangeBiomarkers.length > 0 && (
-              <Card className="border-orange-500/30 bg-orange-500/5">
+              <Card className="border-red-200 bg-red-50/40">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-lg font-medium flex items-center gap-2 text-orange-600">
-                    <AlertTriangle className="w-5 h-5" />
-                    Needs Your Attention
-                  </CardTitle>
+                  <div className="flex items-center justify-between gap-3">
+                    <CardTitle className="flex items-center gap-2 text-lg font-medium text-red-800">
+                      <AlertCircle className="h-5 w-5" />
+                      Results out of range
+                      <span className="text-sm font-normal text-red-700/80">
+                        ({outOfRangeBiomarkers.length})
+                      </span>
+                    </CardTitle>
+                    {outOfRangeBiomarkers.length > ATTENTION_PREVIEW_COUNT && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="shrink-0 text-red-800 hover:bg-red-100 hover:text-red-900"
+                        onClick={() => setShowAllAttention((current) => !current)}
+                        aria-expanded={showAllAttention}
+                      >
+                        {showAllAttention ? "Show fewer" : "View all"}
+                      </Button>
+                    )}
+                  </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {outOfRangeBiomarkers.map(({ biomarker, result }) => (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                    {visibleAttention.map(({ biomarker, result }) => (
                       <BiomarkerCard
                         key={result.id}
                         biomarker={biomarker}
@@ -373,11 +353,11 @@ function DashboardPageContent({
               </Card>
             )}
 
-            {/* Categories Overview — same set as /dashboard/biomarkers */}
+            {/* Categories Overview — same set as /dashboard/health/biomarkers */}
             <div>
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xl font-serif text-foreground">Categories</h2>
-                <Link href="/dashboard/biomarkers">
+                <Link href="/dashboard/health/biomarkers">
                   <Button
                     size="sm"
                     className="h-8 gap-1.5 rounded-full bg-green-600 px-3 text-xs font-medium text-white hover:bg-green-700"
@@ -389,14 +369,15 @@ function DashboardPageContent({
               </div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {bloodPanelCategories.map((cat) => (
-                  <Link key={cat.key} href={`/dashboard/biomarkers?category=${cat.key}#biomarker-results`}>
+                  <Link key={cat.key} href={`/dashboard/health/biomarkers?category=${cat.key}#biomarker-results`}>
                     <CategoryCard
                       name={cat.name}
                       color={cat.color}
                       icon={cat.icon}
                       score={cat.score}
+                      tested={cat.tested}
                       optimal={cat.optimal}
-                      normal={cat.normal}
+                      suboptimal={cat.suboptimal}
                       outOfRange={cat.outOfRange}
                     />
                   </Link>

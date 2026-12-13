@@ -30,7 +30,7 @@ const focusAreas = [
     title: "Menopause & Perimenopause",
     description: "Hot flushes, sleep, brain fog, mood and HRT support.",
     href: "/dashboard/womens-health/menopause",
-    biomarkerHref: "/dashboard/biomarkers?view=program&program=WOMENS_HEALTH&subcategory=menopause",
+    biomarkerHref: "/dashboard/health/biomarkers?view=program&program=WOMENS_HEALTH&subcategory=menopause",
     icon: Moon,
     gradient: "from-purple-500 to-indigo-600",
   },

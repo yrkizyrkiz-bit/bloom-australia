@@ -237,8 +237,8 @@ export const biomarkerDefinitions: BiomarkerDefinition[] = [
     whyItMatters:
       "High fasting glucose can mean your body is struggling to control blood sugar. Over time that raises the risk of type 2 diabetes and heart disease.",
     ranges: {
-      male: { low: 3, optimal_low: 3, optimal_high: 5.5, high: 7, unit: "mmol/L" },
-      female: { low: 3, optimal_low: 3, optimal_high: 5.5, high: 7, unit: "mmol/L" },
+      male: { low: 4, optimal_low: 4, optimal_high: 5.6, high: 7, unit: "mmol/L" },
+      female: { low: 4, optimal_low: 4, optimal_high: 5.6, high: 7, unit: "mmol/L" },
     },
     improvementTips: [
       "Reduce carbohydrate intake, especially refined carbs",
@@ -362,8 +362,8 @@ export const biomarkerDefinitions: BiomarkerDefinition[] = [
     description: "TSH is a signal from your brain’s pituitary gland that tells your thyroid how hard to work.",
     whyItMatters: "High TSH usually means an underactive thyroid; low TSH can mean an overactive one. Thyroid imbalance can affect energy, weight, mood, heart rate, and periods.",
     ranges: {
-      male: { low: 0.27, optimal_low: 0.27, optimal_high: 4.2, high: 10, unit: "mIU/L" },
-      female: { low: 0.27, optimal_low: 0.27, optimal_high: 4.2, high: 10, unit: "mIU/L" },
+      male: { low: 0.4, optimal_low: 0.5, optimal_high: 2.5, high: 4, unit: "mIU/L" },
+      female: { low: 0.4, optimal_low: 0.5, optimal_high: 2.5, high: 4, unit: "mIU/L" },
     },
     improvementTips: [
       "Ensure adequate iodine intake",

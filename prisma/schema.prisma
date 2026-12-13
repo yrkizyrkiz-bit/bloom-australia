@@ -138,6 +138,11 @@ model User {
   entitlements                    Entitlement[]
   portalQuizSubmissions           PortalQuizSubmission[]
   consentRecords                  ConsentRecord[]
+  healthBackground                MemberHealthBackground?
+  medicalRecords                  MedicalRecord[]
+  memberUploads                   MemberUpload[]
+  conversations                   Conversation[]
+  inboxItems                      InboxItem[]
   passkeys                        Passkey[]
   webAuthnChallenges              WebAuthnChallenge[]
   careSupportThreads              CareSupportThread[]
@@ -148,6 +153,190 @@ model User {
   @@index([memberStatus])
   @@index([journeyStatus])
   @@index([subscriptionTier])
+}
+
+/// The member's current health background and declaration.
+/// Quiz and intake rows stay as historical snapshots and are never updated from here.
+model MemberHealthBackground {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  ethnicity      String?
+  countryOfBirth String?
+  occupation     String?
+  healthGoals    String? @db.Text
+  healthConcerns String? @db.Text
+
+  allergies        Boolean?
+  allergiesDetails String? @db.Text
+  conditions        Boolean?
+  conditionsDetails String? @db.Text
+  medications        Boolean?
+  medicationsDetails String? @db.Text
+  specialistCare        Boolean?
+  specialistCareDetails String? @db.Text
+  familyHistory        Boolean?
+  familyHistoryDetails String? @db.Text
+  otherNames        Boolean?
+  otherNamesDetails String? @db.Text
+
+  emergencyName     String?
+  emergencyPhone    String?
+  emergencyRelation String?
+
+  /// Set after the one-time prefill attempt, even when the quizzes had nothing to copy.
+  prefilledAt   DateTime?
+  prefilledFrom String?
+  completedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+/// A document on the member's file, including one they added themselves.
+/// Uploaded files are reviewed by a person before any result is added to biomarkers.
+model MedicalRecord {
+  id         String            @id @default(cuid())
+  userId     String
+  type       MedicalRecordType @default(OTHER)
+  title      String
+  provider   String?
+  recordDate DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reports    MedicalReport[]
+  uploads    MemberUpload[]
+
+  @@index([userId])
+  @@index([userId, type])
+}
+
+/// The original file for a medical record. The bytes live in Cloudflare R2.
+model MedicalReport {
+  id          String        @id @default(cuid())
+  recordId    String
+  name        String
+  storageKey  String        @unique
+  fileName    String
+  contentType String
+  byteSize    Int
+  createdAt   DateTime      @default(now())
+  record      MedicalRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@index([recordId])
+}
+
+/// One attempt to add a file. Status stays pending review until a person confirms it.
+model MemberUpload {
+  id             String             @id @default(cuid())
+  userId         String
+  recordId       String?
+  storageKey     String             @unique
+  fileName       String
+  contentType    String
+  byteSize       Int
+  recordType     MedicalRecordType  @default(OTHER)
+  provider       String?
+  recordDate     DateTime?
+  status         MemberUploadStatus @default(RECEIVED)
+  consentVersion String
+  consentedAt    DateTime
+  failureReason  String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  record         MedicalRecord?     @relation(fields: [recordId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+}
+
+/// A George conversation. Citing a member's results stays off until clinical review.
+model Conversation {
+  id            String                  @id @default(cuid())
+  userId        String
+  title         String
+  contextKind   String?
+  contextRef    String?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  lastMessageAt DateTime                @default(now())
+  user          User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages      ConversationMessage[]
+  inboxItems    InboxItem[]
+
+  @@index([userId, lastMessageAt])
+}
+
+model ConversationMessage {
+  id             String                   @id @default(cuid())
+  conversationId String
+  role           ConversationMessageRole
+  body           String                   @db.Text
+  feedback       ConversationFeedback?
+  suggestions    Json?
+  createdAt      DateTime                 @default(now())
+  conversation   Conversation             @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+/// A care-team message or a request raised from a conversation.
+model InboxItem {
+  id             String          @id @default(cuid())
+  userId         String
+  kind           InboxItemKind
+  title          String
+  body           String?         @db.Text
+  status         InboxItemStatus @default(OPEN)
+  conversationId String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation   Conversation?   @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([kind])
+}
+
+enum MedicalRecordType {
+  PATHOLOGY
+  IMAGING
+  IMMUNISATION
+  OTHER
+}
+
+enum MemberUploadStatus {
+  RECEIVED
+  EXTRACTING
+  PENDING_REVIEW
+  IMPORTED
+  FAILED
+}
+
+enum ConversationMessageRole {
+  MEMBER
+  GEORGE
+  CARE_TEAM
+}
+
+enum ConversationFeedback {
+  UP
+  DOWN
+}
+
+enum InboxItemKind {
+  MESSAGE
+  REQUEST
+}
+
+enum InboxItemStatus {
+  OPEN
+  CLOSED
 }
 
 model HealthProfile {

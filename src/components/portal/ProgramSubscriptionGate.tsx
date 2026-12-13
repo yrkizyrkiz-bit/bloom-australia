@@ -134,7 +134,7 @@ export function ProgramSubscriptionGate({
             <Link href="/dashboard/billing">
               <Button variant="outline">View billing</Button>
             </Link>
-            <Link href="/dashboard/programs">
+            <Link href="/dashboard/services">
               <Button variant="ghost">Back to programs</Button>
             </Link>
           </CardContent>
@@ -177,7 +177,7 @@ export function ProgramSubscriptionGate({
             <Link href="/dashboard/billing">
               <Button variant="outline">View billing</Button>
             </Link>
-            <Link href="/dashboard/programs">
+            <Link href="/dashboard/services">
               <Button variant="ghost">Back to programs</Button>
             </Link>
           </div>

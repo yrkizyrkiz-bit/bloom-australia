@@ -3,14 +3,21 @@
 import { Card } from "@/components/ui/card";
 import type { LucideIcon } from "lucide-react";
 import { Activity } from "lucide-react";
+import { STATUS_LABEL } from "@/lib/biomarkers/status/vocabulary";
 
 interface CategoryCardProps {
   name: string;
   color: string;
   icon?: LucideIcon;
-  score: number;
+  /**
+   * Kept for callers that still pass it. Not displayed: the card shows a
+   * plain count so it cannot be mistaken for an organ health score.
+   */
+  score?: number | null;
+  /** Markers with a result in this category. Comes from the shared summary. */
+  tested: number;
   optimal: number;
-  normal: number;
+  suboptimal: number;
   outOfRange: number;
   onClick?: () => void;
   isActive?: boolean;
@@ -20,21 +27,15 @@ export function CategoryCard({
   name,
   color,
   icon: Icon = Activity,
-  score,
+  tested,
   optimal,
-  normal,
+  suboptimal,
   outOfRange,
   onClick,
   isActive,
 }: CategoryCardProps) {
-  const total = optimal + normal + outOfRange;
-
-  const getScoreColor = (value: number) => {
-    if (value >= 80) return "text-green-500";
-    if (value >= 60) return "text-yellow-500";
-    if (value >= 40) return "text-orange-500";
-    return "text-red-500";
-  };
+  // Results that could be given a status.
+  const classified = optimal + suboptimal + outOfRange;
 
   return (
     <Card
@@ -52,29 +53,49 @@ export function CategoryCard({
         </div>
         <div className="min-w-0">
           <h4 className="font-medium text-foreground truncate">{name}</h4>
-          <p className="text-xs text-muted-foreground">{total} markers</p>
+          <p className="text-xs text-muted-foreground">
+            {tested} {tested === 1 ? "marker" : "markers"} tested
+          </p>
         </div>
-        <div
-          className={`ml-auto text-2xl font-serif font-bold ${
-            total === 0 ? "text-muted-foreground" : getScoreColor(score)
-          }`}
-        >
-          {total === 0 ? "—" : score}
+        {/*
+          A plain count, on purpose. A 0–100 number here read as a second
+          "heart score" next to the Heart Health Score on the organ page,
+          which is worked out from a different set of markers.
+        */}
+        <div className="ml-auto shrink-0 text-right">
+          {classified === 0 ? (
+            <p className="text-2xl font-bold tabular-nums text-muted-foreground">—</p>
+          ) : (
+            <p className="text-2xl font-bold leading-none tabular-nums text-foreground">
+              {optimal}
+              <span className="text-sm font-medium text-muted-foreground"> of {classified}</span>
+            </p>
+          )}
+          <p className="mt-1 text-[11px] text-muted-foreground">{STATUS_LABEL.optimal.toLowerCase()}</p>
         </div>
       </div>
 
       <div className="flex gap-3 text-xs">
-        <div className="flex items-center gap-1">
-          <div className="w-2 h-2 rounded-full bg-green-500" />
-          <span className="text-muted-foreground">{optimal}</span>
+        <div className="flex items-center gap-1" title={STATUS_LABEL.optimal}>
+          <div className="mstatus-fill-optimal h-2 w-2 rounded-full" />
+          <span className="text-muted-foreground">
+            {optimal}
+            <span className="sr-only"> {STATUS_LABEL.optimal.toLowerCase()}</span>
+          </span>
         </div>
-        <div className="flex items-center gap-1">
-          <div className="w-2 h-2 rounded-full bg-yellow-500" />
-          <span className="text-muted-foreground">{normal}</span>
+        <div className="flex items-center gap-1" title={STATUS_LABEL.suboptimal}>
+          <div className="mstatus-fill-suboptimal h-2 w-2 rounded-full" />
+          <span className="text-muted-foreground">
+            {suboptimal}
+            <span className="sr-only"> {STATUS_LABEL.suboptimal.toLowerCase()}</span>
+          </span>
         </div>
-        <div className="flex items-center gap-1">
-          <div className="w-2 h-2 rounded-full bg-orange-500" />
-          <span className="text-muted-foreground">{outOfRange}</span>
+        <div className="flex items-center gap-1" title={STATUS_LABEL.out_of_range}>
+          <div className="mstatus-fill-out-of-range h-2 w-2 rounded-full" />
+          <span className="text-muted-foreground">
+            {outOfRange}
+            <span className="sr-only"> {STATUS_LABEL.out_of_range.toLowerCase()}</span>
+          </span>
         </div>
       </div>
     </Card>

@@ -16,6 +16,7 @@ import {
   type ReadinessAssessment,
 } from "@/lib/membership/biomarker-readiness";
 import {
+  isScopeIncludedForEveryMember,
   PROGRAM_KEYS,
   PROGRAM_LABELS,
   PROGRAM_TO_ESSENTIAL_SLUG,
@@ -140,7 +141,12 @@ export function deriveMembershipEntitlements(
   const membershipFlags = entitlementFlags(findEntitlement(entitlements, "SCOPE", "MEMBERSHIP"));
   const organFlags = entitlementFlags(findEntitlement(entitlements, "SCOPE", "ORGAN_CARE"));
   const clockFlags = entitlementFlags(findEntitlement(entitlements, "SCOPE", "BIOLOGICAL_CLOCK"));
-  const scoreFlags = entitlementFlags(findEntitlement(entitlements, "SCOPE", "HEALTH_SCORE"));
+  const storedScoreFlags = entitlementFlags(findEntitlement(entitlements, "SCOPE", "HEALTH_SCORE"));
+  // Health Score is included for every member, so a missing or lapsed
+  // purchase never locks it. Only result coverage decides its state.
+  const scoreFlags: Flags = isScopeIncludedForEveryMember("HEALTH_SCORE")
+    ? { hasEntitlement: true, isInactive: false, status: storedScoreFlags.status }
+    : storedScoreFlags;
   const essentialFlags = entitlementFlags(findEntitlement(entitlements, "SCOPE", "PROGRAM_ESSENTIAL"));
   const completeFlags = entitlementFlags(findEntitlement(entitlements, "SCOPE", "COMPLETE_HEALTH"));
 

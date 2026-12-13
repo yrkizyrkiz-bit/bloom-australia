@@ -1,4 +1,5 @@
 const os = require("os");
+const memberLegacyRoutes = require("./src/lib/portal/legacy-routes.json");
 
 function lanDevOrigins() {
   const hostname = os.hostname().replace(/\.local$/i, "");
@@ -70,6 +71,16 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: '10mb',
     },
+  },
+
+  // Old member-portal routes go to their new homes. Temporary (307) so the
+  // map can change without browsers caching it; the query string is kept.
+  async redirects() {
+    return memberLegacyRoutes.redirects.map(({ from, to }) => ({
+      source: from,
+      destination: to,
+      permanent: false,
+    }));
   },
 
   // CORS headers for cross-origin API requests from promo site

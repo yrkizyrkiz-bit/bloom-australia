@@ -1,0 +1,146 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Activity, Bone, Search, Stethoscope } from "lucide-react";
+import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+import {
+  PRICE_TO_BE_CONFIRMED,
+  SERVICE_CATALOGUE,
+  SERVICE_FILTERS,
+  filterServices,
+  serviceById,
+  serviceIdFromPath,
+  servicePath,
+  type ServiceFilter,
+  type ServiceOffering,
+} from "@/lib/portal/service-catalogue";
+import { cn } from "@/lib/utils";
+import { CatalogueIcon, CatalogueRow } from "@/components/portal/services/CatalogueRow";
+import { MembershipRows } from "@/components/portal/services/MembershipRows";
+import { ServicePanel } from "@/components/portal/services/ServicePanel";
+
+export function ServiceCatalogue() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const pendingScroll = useRef<number | null>(null);
+  const [category, setCategory] = useState<ServiceFilter>("all");
+  const [query, setQuery] = useState("");
+  const openId = serviceIdFromPath(pathname);
+  const openService = serviceById(openId);
+  const visible = filterServices(SERVICE_CATALOGUE, category, query);
+
+  useLayoutEffect(() => {
+    if (pendingScroll.current == null) return;
+    const y = pendingScroll.current;
+    pendingScroll.current = null;
+    window.scrollTo(0, y);
+  }, [pathname]);
+
+  function rememberScroll() {
+    pendingScroll.current = window.scrollY;
+  }
+
+  function closePanel() {
+    pendingScroll.current = window.scrollY;
+    router.push(MEMBER_ROUTES.services, { scroll: false });
+  }
+
+  return (
+    <section aria-labelledby="services-heading">
+      <h1 id="services-heading" className="font-serif text-2xl text-[#2c3628] sm:text-3xl">
+        Services
+      </h1>
+      <p className="mt-2 text-[#5c7a52]">Consults, scans, nutrition sessions and membership programs.</p>
+
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter services">
+          {SERVICE_FILTERS.map((filter) => {
+            const active = filter.id === category;
+            return (
+              <button
+                key={filter.id}
+                type="button"
+                aria-pressed={active}
+                className={cn(
+                  "rounded-full border px-3 py-1.5 text-sm",
+                  active
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-foreground hover:bg-accent"
+                )}
+                onClick={() => setCategory(filter.id)}
+              >
+                {filter.label}
+              </button>
+            );
+          })}
+        </div>
+        <label className="relative sm:ml-auto">
+          <span className="sr-only">Search services</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search"
+            className="h-10 w-full rounded-full border border-border bg-card pl-9 pr-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-56"
+          />
+        </label>
+      </div>
+
+      {visible.length > 0 ? (
+        <ul className="mt-6 space-y-4">
+          {visible.map((service) => (
+            <ServiceCard key={service.id} service={service} onRememberScroll={rememberScroll} />
+          ))}
+        </ul>
+      ) : null}
+
+      {category === "all" ? (
+        <MembershipRows query={query} servicesEmpty={visible.length === 0} />
+      ) : visible.length === 0 ? (
+        <p className="mt-8 text-sm text-muted-foreground">No services match that search.</p>
+      ) : null}
+
+      {openService ? <ServicePanel service={openService} onClose={closePanel} /> : null}
+    </section>
+  );
+}
+
+function servicePlaceholderIcon(id: string) {
+  if (id === "dexa-scan") return Bone;
+  if (id === "vo2-max") return Activity;
+  return Stethoscope;
+}
+
+function ServiceCard({
+  service,
+  onRememberScroll,
+}: {
+  service: ServiceOffering;
+  onRememberScroll: () => void;
+}) {
+  return (
+    <CatalogueRow
+      href={servicePath(service.id)}
+      scroll={false}
+      onNavigate={onRememberScroll}
+      media={
+        service.image ? (
+          <img
+            src={service.image.src}
+            alt={service.image.alt}
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+        ) : (
+          <CatalogueIcon icon={servicePlaceholderIcon(service.id)} />
+        )
+      }
+      title={service.name}
+      description={service.cardDescription}
+      tag={service.categoryLabel}
+      price={PRICE_TO_BE_CONFIRMED}
+      action="Purchase"
+    />
+  );
+}

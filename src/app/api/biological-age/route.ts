@@ -8,6 +8,7 @@ import {
   getBiologicalAgeBiomarkers,
   type BiologicalAgeResult,
 } from "@/lib/biological-age";
+import { computeMemberBiologicalAge } from "@/lib/biological-age-member";
 
 // GET /api/biological-age - Get biological age for a user
 export async function GET(request: NextRequest) {
@@ -49,14 +50,10 @@ export async function GET(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Calculate chronological age
-    const chronologicalAge = Math.floor(
-      (Date.now() - new Date(user.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)
-    );
-
     // Get latest biomarker results
     const biomarkerResults = await prisma.biomarkerResult.findMany({
       where: { userId },
+      select: { biomarkerId: true, value: true, testedAt: true },
       orderBy: { testedAt: "desc" },
     });
 
@@ -68,27 +65,20 @@ export async function GET(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Get latest result for each biomarker
-    const latestResults = new Map<string, { biomarkerId: string; value: number }>();
-    for (const result of biomarkerResults) {
-      if (!latestResults.has(result.biomarkerId)) {
-        latestResults.set(result.biomarkerId, {
-          biomarkerId: result.biomarkerId,
-          value: result.value,
-        });
-      }
-    }
-
-    // Map to calculation input
-    const biomarkers = mapBiomarkerResultsToInput(Array.from(latestResults.values()));
-    const gender = user.gender === "FEMALE" ? "female" : "male";
-
-    // Calculate biological age
-    const result = calculateBiologicalAge({
-      chronologicalAge,
-      gender,
-      biomarkers,
+    // The same calculation Overview uses, so both pages show one number.
+    const computed = computeMemberBiologicalAge({
+      dateOfBirth: user.dateOfBirth,
+      gender: user.gender,
+      results: biomarkerResults,
     });
+    if (!computed) {
+      return NextResponse.json({
+        error: "Date of birth required for biological age calculation",
+        requiresDob: true,
+      }, { status: 400 });
+    }
+    const { chronologicalAge, result } = computed;
+    const gender = user.gender === "FEMALE" ? "female" : "male";
 
     // Get the most recent health score with biological age
     const latestHealthScore = await prisma.healthScore.findFirst({
