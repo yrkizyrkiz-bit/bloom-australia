@@ -44,6 +44,12 @@ export interface RecordCounts {
   unclassified: number;
 }
 
+/** A panel inside one blood test, named only. The list does not carry the values. */
+export interface RecordPanel {
+  key: string;
+  name: string;
+}
+
 export interface HealthRecordSummary {
   /** The test day, YYYY-MM-DD. Also the record's address. */
   id: string;
@@ -53,6 +59,8 @@ export interface HealthRecordSummary {
   /** The member's most recent test. */
   latest: boolean;
   href: string;
+  /** Panels in this test, in display order. Names only. */
+  panels: RecordPanel[];
 }
 
 export interface HealthRecordRow {
@@ -268,6 +276,7 @@ function buildRecord(
     counts,
     latest,
     href: recordHref(dateKey),
+    panels: groups.map((group) => ({ key: group.key, name: group.name })),
     groups,
   };
 }
@@ -321,7 +330,8 @@ export function filterRecords<T extends HealthRecordSummary>(
     if (words.length === 0) return true;
     // The full month name is included so "june" and "jun" both find a June test.
     const month = LONG_MONTHS[Number(record.id.slice(5, 7)) - 1] ?? "";
-    const haystack = `${record.title} ${record.dateLabel} ${month} ${record.id}`.toLowerCase();
+    const panelNames = (record.panels ?? []).map((panel) => panel.name).join(" ");
+    const haystack = `${record.title} ${record.dateLabel} ${month} ${record.id} ${panelNames}`.toLowerCase();
     return words.every((word) => haystack.includes(word));
   });
 }

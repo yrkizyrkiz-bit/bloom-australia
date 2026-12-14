@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { savePortalQuizSubmission } from "@/lib/portal-quiz-submissions";
+import { ensurePublishedCareJourney } from "@/lib/portal/care-journey-service";
 import { persistMedicareFromQuizAnswers } from "@/lib/pathology/persist-medicare-from-quiz";
 import { hasProcessedPortalPayment } from "@/lib/portal/purchase-invoice";
 import {
@@ -95,6 +96,12 @@ export async function POST(request: NextRequest) {
         membershipFunnel: true,
       } as unknown as Record<string, unknown>,
     });
+
+    try {
+      await ensurePublishedCareJourney(userId);
+    } catch {
+      console.error("[membership-checkout/quiz] care journey was not created");
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

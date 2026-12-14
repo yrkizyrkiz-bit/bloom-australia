@@ -165,6 +165,7 @@ export function documentTitle(fileName: string): string {
 
 export function uploadStatusLabel(status: string): string {
   if (status === "RECEIVED") return "Waiting for the file";
+  if (status === "EXTRACTING") return "Reading the document";
   if (status === "PENDING_REVIEW") return "Stored for review";
   if (status === "FAILED") return "Could not store the file";
   return "On file";

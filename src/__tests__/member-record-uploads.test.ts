@@ -1,13 +1,15 @@
 /**
- * Member uploads are stored for a person to review.
- * They must not become biomarker results, and George must not cite them
- * until a clinician has signed the guardrails.
+ * Member uploads are read with the same blood-test parser as the admin upload.
+ * The draft stays on the upload until a person confirms it. It must not become
+ * a biomarker result, and George must not cite it until a clinician has signed
+ * the guardrails.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { citedResultChatEnabled } from "@/lib/chat/guardrail-review";
 import { r2ConfigFrom } from "@/lib/records/r2";
+import { canReadAutomatically, reviewDraftFromParse } from "@/lib/records/upload-extraction";
 import {
   decideStoredUpload,
   documentTitle,
@@ -113,13 +115,60 @@ describe("upload rules", () => {
   });
 });
 
+describe("a member upload keeps a review draft and drops the patient name", () => {
+  it("keeps lab, dates and values, and ignores a patient name", () => {
+    const draft = reviewDraftFromParse({
+      labName: "Example Lab",
+      patientName: "Should not be kept",
+      testDates: ["2026-12-09", "not-a-date"],
+      biomarkers: [
+        {
+          biomarkerId: "hemoglobin",
+          name: "Haemoglobin",
+          value: 126,
+          unit: "g/L",
+          testDate: "2026-12-09",
+          confidence: 0.95,
+          isHistorical: false,
+          flag: "L",
+        },
+      ],
+    });
+    expect(draft?.labName).toBe("Example Lab");
+    expect(draft?.testDates).toEqual(["2026-12-09"]);
+    expect(draft?.biomarkers).toHaveLength(1);
+    expect(draft?.biomarkers[0]?.value).toBe(126);
+    expect(JSON.stringify(draft)).not.toContain("Should not be kept");
+    expect(reviewDraftFromParse({ biomarkers: [] })).toBeNull();
+    expect(reviewDraftFromParse({ mode: "demo", data: { biomarkers: [] } })).toBeNull();
+  });
+
+  it("reads a normal PDF or image and leaves an oversized file for a person", () => {
+    expect(canReadAutomatically("application/pdf", 2 * 1024 * 1024)).toBe(true);
+    expect(canReadAutomatically("application/pdf", 11 * 1024 * 1024)).toBe(false);
+    expect(canReadAutomatically("image/png", 1024)).toBe(true);
+    expect(canReadAutomatically("image/jpeg", 6 * 1024 * 1024)).toBe(false);
+    expect(canReadAutomatically("image/gif", 1024)).toBe(false);
+  });
+});
+
 describe("uploads do not become results, and cited George chat stays off", () => {
-  it("the upload service never writes a biomarker result or starts extraction", () => {
+  it("the upload service reads a file for review and never writes a biomarker result", () => {
     const service = read("src/lib/records/upload-service.ts");
-    expect(service).not.toMatch(/biomarkerResult/);
-    expect(service).not.toMatch(/status:\s*"EXTRACTING"/);
-    expect(service).not.toMatch(/status:\s*"IMPORTED"/);
+    expect(service).toContain("parseBloodTestFiles");
+    expect(service).toContain("{ allowDemo: false }");
+    expect(service).toContain('status: "EXTRACTING"');
     expect(service).toContain('status: "PENDING_REVIEW"');
+    expect(service).not.toMatch(/biomarkerResult/);
+    expect(service).not.toMatch(/status:\s*"IMPORTED"/);
+    expect(service).not.toMatch(/generateMockExtraction/);
+    const parser = read("src/lib/blood-test/parse-document.ts");
+    expect(parser).toContain("export async function parseBloodTestFiles");
+    expect(parser).not.toMatch(/biomarkerResult/);
+    const form = read("src/components/portal/records/UploadRecordForm.tsx");
+    expect(form).toContain("Upload your records");
+    expect(form).toContain("Drop your document here");
+    expect(form).not.toMatch(/everlab/i);
   });
 
   it("clinical review of George's guardrails is not recorded, so cited chat is off", () => {

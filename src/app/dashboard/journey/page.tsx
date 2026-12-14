@@ -1,0 +1,65 @@
+"use client";
+
+import { CalendarRange } from "lucide-react";
+import { useApi } from "@/hooks/useApi";
+import { PortalPageHeader } from "@/components/portal/common/PortalPageHeader";
+import { PortalEmptyState, PortalErrorState } from "@/components/portal/common/PortalStates";
+import { ListPageSkeleton } from "@/components/portal/skeletons/PortalSkeletons";
+import { ActionPlanPurchase } from "@/components/portal/journey/ActionPlanPurchase";
+import { JourneyRail } from "@/components/portal/journey/JourneyRail";
+import type { MemberCareJourney } from "@/lib/portal/care-journey";
+
+/** The published health-check plan, including the action-plan services. */
+export default function JourneyPage() {
+  const { data, isLoading, error, refetch } = useApi<{ journey: MemberCareJourney | null }>(
+    "/api/portal/journey"
+  );
+
+  if (isLoading && !data) return <ListPageSkeleton label="Loading your journey" />;
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <PortalPageHeader title="Your Journey" description="The steps in your health check." />
+        <PortalErrorState title="We could not load your journey" onRetry={refetch} />
+      </div>
+    );
+  }
+
+  const journey = data?.journey ?? null;
+  if (!journey) {
+    return (
+      <div className="space-y-6">
+        <PortalPageHeader title="Your Journey" description="The steps in your health check." />
+        <PortalEmptyState
+          icon={CalendarRange}
+          title="Your journey is not published yet"
+          message="When your health check is underway, the steps appear here."
+        />
+      </div>
+    );
+  }
+
+  const hasServices = journey.actionPlan.services.length > 0;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PortalPageHeader title="Your Journey" description="The steps in your health check." />
+      <JourneyRail steps={journey.steps} showPlanLink={false} showHeading={false} planHref="#action-plan" />
+      {hasServices ? (
+        <ActionPlanPurchase
+          services={journey.actionPlan.services}
+          serviceIds={journey.actionPlan.serviceIds}
+          totalLabel={journey.actionPlan.totalLabel}
+        />
+      ) : (
+        <section id="action-plan" className="rounded-xl border border-border bg-card p-5">
+          <h2 className="font-serif text-xl text-foreground">Action plan</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Your care team has not added services to this plan yet.
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}

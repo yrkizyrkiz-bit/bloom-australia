@@ -1,0 +1,69 @@
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+import { stepStateLabel, type CareJourneyStepView } from "@/lib/portal/care-journey";
+import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+import { JourneyStepFrame, journeyCardStyle } from "./JourneyStepFrame";
+
+/** The health-check steps. A click opens that step's action. */
+export function JourneyRail({
+  steps,
+  showPlanLink = true,
+  showHeading = true,
+  planHref,
+}: {
+  steps: CareJourneyStepView[];
+  showPlanLink?: boolean;
+  showHeading?: boolean;
+  planHref?: string;
+}) {
+  return (
+    <section className="rounded-xl border border-border bg-card p-5" aria-labelledby={showHeading ? "care-journey-heading" : undefined}>
+      {showHeading || showPlanLink ? (
+        <div className="mb-4 flex items-start justify-between gap-3">
+          {showHeading ? (
+            <div>
+              <h2 id="care-journey-heading" className="font-serif text-xl text-foreground">
+                Your Journey
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">The steps in your health check.</p>
+            </div>
+          ) : (
+            <span />
+          )}
+          {showPlanLink ? (
+            <Link href={MEMBER_ROUTES.journey} className="shrink-0 text-sm font-medium text-primary">
+              Open plan
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+      <ol className="max-w-lg">
+        {steps.map((step, index) => {
+          const href = planHref && step.stepType === "ACTION_PLAN" && step.action.href ? planHref : step.action.href;
+          const style = journeyCardStyle(index, step.state, step.stepType);
+          const body = (
+            <>
+              <p className={cn("text-[10px] font-bold uppercase tracking-[0.16em]", style.muted)}>
+                {String(index + 1).padStart(2, "0")} · {stepStateLabel(step.state)}
+              </p>
+              <p className="mt-1 font-serif text-lg leading-tight">{step.title}</p>
+              {step.note ? <p className={cn("mt-1 text-sm leading-snug", style.muted)}>{step.note}</p> : null}
+              <p className={cn("mt-2 text-sm font-medium", style.muted)}>{step.action.label}</p>
+            </>
+          );
+          return (
+            <JourneyStepFrame key={step.id} index={index} state={step.state} stepType={step.stepType} last={index === steps.length - 1}>
+              {href ? (
+                <Link href={href} className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]">
+                  {body}
+                </Link>
+              ) : (
+                body
+              )}
+            </JourneyStepFrame>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}

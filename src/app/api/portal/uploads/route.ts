@@ -4,6 +4,8 @@ import { parseUploadRequest } from "@/lib/records/upload-policy";
 import { listMemberDocuments, storeMemberDocument } from "@/lib/records/upload-service";
 
 export const dynamic = "force-dynamic";
+// Reading a blood test uses the same parser as the admin upload, which can take a while.
+export const maxDuration = 120;
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 

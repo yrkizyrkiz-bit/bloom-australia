@@ -4,8 +4,6 @@ import { useState, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDashboardStats } from "@/hooks/useApi";
 import { usePortalContext } from "@/hooks/usePortalContext";
-import { HealthScoreCard } from "@/components/dashboard/HealthScoreCard";
-import { BiologicalAgeCard } from "@/components/dashboard/BiologicalAgeCard";
 import { BiomarkerSummaryCard } from "@/components/dashboard/BiomarkerSummaryCard";
 import { CategoryCard } from "@/components/dashboard/CategoryCard";
 import { BiomarkerCard } from "@/components/dashboard/BiomarkerCard";
@@ -19,10 +17,10 @@ import { calculateAllHealthTestScores } from "@/lib/healthTestScoring";
 import { useBiomarkerSummary } from "@/contexts/BiomarkerSummaryProvider";
 import type { BiomarkerSummary } from "@/lib/biomarkers/status";
 import { OverviewSkeleton } from "@/components/portal/skeletons/PortalSkeletons";
+import { OverviewLead } from "@/components/portal/overview/OverviewLead";
 import { isOrganCareEntitled } from "@/lib/membership/organ-care-access";
-import { resolveInsightDisplayState } from "@/lib/membership/insight-display";
 import type { BiomarkerDefinition, BiomarkerResult, HealthScore } from "@/types";
-import { AlertCircle, ArrowRight, Sparkles, LayoutGrid, List, Zap } from "lucide-react";
+import { AlertCircle, ArrowRight, LayoutGrid, List, Zap } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { RemindersCard } from "@/components/dashboard/RemindersCard";
@@ -74,7 +72,16 @@ function DashboardPageContent({
   // Map API data to component format - NO mock data fallback for real users
   const biomarkerResults: BiomarkerResult[] = useMemo(() => {
     if (dashboardData?.biomarkerResults && dashboardData.biomarkerResults.length > 0) {
-      return dashboardData.biomarkerResults.map((r: any) => ({
+      return dashboardData.biomarkerResults.map((r: {
+        id: string;
+        biomarkerId: string;
+        userId: string;
+        value: number;
+        status?: string;
+        testedAt: string;
+        uploadedAt: string;
+        uploadedBy?: string | null;
+      }) => ({
         id: r.id,
         biomarkerId: r.biomarkerId,
         userId: r.userId,
@@ -162,16 +169,6 @@ function DashboardPageContent({
   const hasHealthScoreData = Boolean(
     healthTestScores?.categories.some((category) => category.hasData)
   );
-  const healthScoreInsight = resolveInsightDisplayState(
-    portal?.membership?.scopes?.HEALTH_SCORE,
-    hasHealthScoreData,
-    { noResultsYet: biomarkerResults.length === 0 }
-  );
-  const biologicalAgeInsight = resolveInsightDisplayState(
-    portal?.membership?.scopes?.BIOLOGICAL_CLOCK,
-    Boolean(healthScore.biologicalAge),
-    { noResultsYet: biomarkerResults.length === 0 }
-  );
 
   // Out-of-range markers, most urgent first, in the order the summary gives.
   const outOfRangeBiomarkers = useMemo(() => {
@@ -218,42 +215,19 @@ function DashboardPageContent({
     return <OverviewSkeleton />;
   }
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return "Good morning";
-    if (hour < 18) return "Good afternoon";
-    return "Good evening";
-  };
+  const displayName = user?.firstName || dashboardData?.user?.firstName || "there";
 
   return (
     <div className="min-w-0 space-y-6">
-      {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-[#04342C] to-[#065f46] rounded-3xl p-6 md:p-8 text-white relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute -right-20 -top-20 w-80 h-80 rounded-full bg-white/20" />
-          <div className="absolute -left-10 -bottom-10 w-60 h-60 rounded-full bg-white/10" />
-        </div>
-        <div className="relative z-10">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-2xl md:text-3xl font-serif mb-1" suppressHydrationWarning>
-                {getGreeting()}, {user?.firstName || dashboardData?.user?.firstName || "Member"}
-              </h1>
-              <p className="text-white/70" suppressHydrationWarning>
-                Here&apos;s your health overview for {new Date().toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}
-                {error && <span className="text-yellow-300 text-xs ml-2">(Using cached data)</span>}
-              </p>
-            </div>
-            <Button
-              onClick={() => setShowAIReport(true)}
-              className="bg-white text-[#04342C] hover:bg-white/90 gap-2 rounded-full px-6 shadow-lg shrink-0"
-            >
-              <Sparkles className="w-4 h-4" />
-              Doctor-Assisted AI-Powered Report
-            </Button>
-          </div>
-        </div>
-      </div>
+      <OverviewLead
+        firstName={displayName}
+        healthScore={hasHealthScoreData ? healthScore.overall : null}
+        testedCount={totals.tested}
+        hasHealthScore={hasHealthScoreData}
+        biologicalAge={healthScore.biologicalAge}
+        chronologicalAge={healthScore.chronologicalAge}
+      />
+      {error ? <p className="text-xs text-[#5c7a52]">Showing the last overview we could load.</p> : null}
 
       {/* View Toggle */}
       <div className="min-w-0">
@@ -295,13 +269,7 @@ function DashboardPageContent({
           {/* Categories View - Classic Dashboard */}
           <TabsContent value="categories" className="mt-0 min-w-0 space-y-6">
             {/* Main Stats Grid */}
-            <div className="grid min-w-0 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              <div className="min-w-0">
-                <HealthScoreCard healthScore={healthScore} insightState={healthScoreInsight} />
-              </div>
-              <div className="min-w-0">
-                <BiologicalAgeCard healthScore={healthScore} insightState={biologicalAgeInsight} />
-              </div>
+            <div className="grid min-w-0 gap-6">
               <BiomarkerSummaryCard
                 tested={totals.tested}
                 optimal={totals.optimal}

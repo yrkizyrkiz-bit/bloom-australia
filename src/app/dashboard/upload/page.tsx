@@ -2,7 +2,7 @@
 
 import { UploadRecordForm } from "@/components/portal/records/UploadRecordForm";
 
-/** Add a document. The file is stored for review and is not parsed into results. */
+/** Full-screen upload. A blood test is read, then held until a person checks it. */
 export default function UploadRecordPage() {
   return <UploadRecordForm />;
 }

@@ -1,8 +1,11 @@
 /**
  * Store a member's document in Cloudflare R2 and index it.
- * Nothing here writes a biomarker result or reads a value out of the file.
+ * A readable blood test is parsed with the same reader as the admin upload.
+ * The draft stays on this upload until a person confirms it. Nothing here writes a biomarker result.
  */
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { parseBloodTestFiles } from "@/lib/blood-test/parse-document";
 import { dayKeyLabel } from "@/lib/portal/date-labels";
 import {
   UPLOAD_CONSENT_VERSION,
@@ -15,6 +18,11 @@ import {
   type RecordType,
   type UploadRequest,
 } from "@/lib/records/upload-policy";
+import {
+  canReadAutomatically,
+  reviewDateFromKey,
+  reviewDraftFromParse,
+} from "@/lib/records/upload-extraction";
 import {
   deleteRecordObject,
   headRecordObject,
@@ -30,6 +38,8 @@ export interface MemberDocument {
   title: string;
   type: RecordType;
   provider: string | null;
+  /** YYYY-MM-DD when the document has a date, otherwise null. */
+  dateKey: string | null;
   dateLabel: string | null;
   fileName: string;
   byteSize: number;
@@ -45,7 +55,7 @@ export async function listMemberDocuments(userId: string): Promise<{
   documents: MemberDocument[];
 }> {
   const rows = await prisma.memberUpload.findMany({
-    where: { userId, status: { in: ["PENDING_REVIEW", "FAILED"] } },
+    where: { userId, status: { in: ["EXTRACTING", "PENDING_REVIEW", "FAILED"] } },
     orderBy: { createdAt: "desc" },
     include: { record: { select: { title: true, provider: true, recordDate: true, type: true } } },
   });
@@ -119,8 +129,10 @@ export async function storeMemberDocument(
     return { ok: false, error: "We could not save that document", status: 500 };
   }
 
+  await rememberReading(userId, id, bytes);
+
   const saved = await prisma.memberUpload.findFirst({
-    where: { id, userId, status: "PENDING_REVIEW" },
+    where: { id, userId, status: { in: ["EXTRACTING", "PENDING_REVIEW", "FAILED"] } },
     include: { record: { select: { title: true, provider: true, recordDate: true, type: true } } },
   });
   if (!saved) return { ok: false, error: "We could not save that document", status: 500 };
@@ -174,7 +186,31 @@ export async function finishMemberUpload(
     include: { record: { select: { title: true, provider: true, recordDate: true, type: true } } },
   });
   if (!upload) return { ok: false, error: "We could not find that upload", status: 404 };
+  if (upload.status === "EXTRACTING" && upload.recordId && isR2Configured()) {
+    const stored = await readRecordObject(upload.storageKey);
+    if (stored) await rememberReading(userId, upload.id, stored);
+    const refreshed = await prisma.memberUpload.findFirst({
+      where: { id: upload.id, userId },
+      include: { record: { select: { title: true, provider: true, recordDate: true, type: true } } },
+    });
+    if (refreshed) return { ok: true, value: toDocument(refreshed) };
+  }
   if (upload.status === "PENDING_REVIEW" && upload.recordId) {
+    if (
+      !upload.extractedAt &&
+      !upload.failureReason &&
+      upload.recordType === "PATHOLOGY" &&
+      canReadAutomatically(upload.contentType, upload.byteSize) &&
+      isR2Configured()
+    ) {
+      const stored = await readRecordObject(upload.storageKey);
+      if (stored) await rememberReading(userId, upload.id, stored);
+      const refreshed = await prisma.memberUpload.findFirst({
+        where: { id: upload.id, userId },
+        include: { record: { select: { title: true, provider: true, recordDate: true, type: true } } },
+      });
+      if (refreshed) return { ok: true, value: toDocument(refreshed) };
+    }
     return { ok: true, value: toDocument(upload) };
   }
   if (upload.status === "FAILED") {
@@ -209,7 +245,7 @@ export async function finishMemberUpload(
 
   await prisma.$transaction(async (tx) => {
     const current = await tx.memberUpload.findFirst({ where: { id: upload.id, userId } });
-    if (!current || (current.recordId && current.status === "PENDING_REVIEW")) return;
+    if (!current || current.recordId) return;
     const record = await tx.medicalRecord.create({
       data: {
         userId,
@@ -235,12 +271,129 @@ export async function finishMemberUpload(
     });
   });
 
-  const saved = await prisma.memberUpload.findFirst({
+  const indexed = await prisma.memberUpload.findFirst({
     where: { id: upload.id, userId, status: "PENDING_REVIEW" },
+    select: { storageKey: true },
+  });
+  if (indexed) {
+    const stored = await readRecordObject(indexed.storageKey);
+    if (stored) await rememberReading(userId, upload.id, stored);
+  }
+
+  const saved = await prisma.memberUpload.findFirst({
+    where: { id: upload.id, userId, status: { in: ["EXTRACTING", "PENDING_REVIEW"] } },
     include: { record: { select: { title: true, provider: true, recordDate: true, type: true } } },
   });
   if (!saved) return { ok: false, error: "We could not save that document", status: 500 };
   return { ok: true, value: toDocument(saved) };
+}
+
+/**
+ * Read a stored file with the admin blood-test parser and keep the draft for review.
+ * A missing key, an unreadably large file, or a failed read still leaves the file stored.
+ */
+async function rememberReading(userId: string, uploadId: string, bytes: Uint8Array): Promise<void> {
+  try {
+    await rememberReadingOnce(userId, uploadId, bytes);
+  } catch (error) {
+    console.error("[records] reading failed:", error instanceof Error ? error.message : error);
+    await prisma.memberUpload
+      .update({
+        where: { id: uploadId },
+        data: {
+          status: "PENDING_REVIEW",
+          failureReason: "Automatic reading did not finish. A person will review the file.",
+        },
+      })
+      .catch(() => undefined);
+  }
+}
+
+async function rememberReadingOnce(userId: string, uploadId: string, bytes: Uint8Array): Promise<void> {
+  const upload = await prisma.memberUpload.findFirst({
+    where: { id: uploadId, userId },
+    select: {
+      id: true,
+      fileName: true,
+      contentType: true,
+      byteSize: true,
+      provider: true,
+      recordDate: true,
+      recordId: true,
+      recordType: true,
+      extractedAt: true,
+    },
+  });
+  if (
+    !upload ||
+    upload.extractedAt ||
+    upload.recordType !== "PATHOLOGY" ||
+    !canReadAutomatically(upload.contentType, upload.byteSize)
+  ) {
+    return;
+  }
+
+  await prisma.memberUpload.update({
+    where: { id: upload.id },
+    data: { status: "EXTRACTING", failureReason: null },
+  });
+
+  try {
+    const file = new File([Buffer.from(bytes)], upload.fileName, { type: upload.contentType });
+    const parsed = await parseBloodTestFiles([file], { allowDemo: false });
+    const draft =
+      parsed.httpStatus === 200 && parsed.body.mode === "ai"
+        ? reviewDraftFromParse(parsed.body.data)
+        : null;
+    if (!draft) {
+      await prisma.memberUpload.update({
+        where: { id: upload.id },
+        data: {
+          status: "PENDING_REVIEW",
+          failureReason: "Automatic reading could not find results in this file. A person will review it.",
+        },
+      });
+      return;
+    }
+
+    const collectedOn = reviewDateFromKey(draft.testDates[0]);
+    await prisma.$transaction(async (tx) => {
+      await tx.memberUpload.update({
+        where: { id: upload.id },
+        data: {
+          status: "PENDING_REVIEW",
+          extraction: draft as unknown as Prisma.InputJsonValue,
+          extractedAt: new Date(),
+          failureReason: null,
+          provider: upload.provider ?? draft.labName,
+          recordDate: upload.recordDate ?? collectedOn,
+        },
+      });
+      if (!upload.recordId) return;
+      const record = await tx.medicalRecord.findFirst({
+        where: { id: upload.recordId, userId },
+        select: { id: true, provider: true, recordDate: true },
+      });
+      if (!record) return;
+      await tx.medicalRecord.update({
+        where: { id: record.id },
+        data: {
+          provider: record.provider ?? draft.labName,
+          recordDate: record.recordDate ?? collectedOn,
+        },
+      });
+    });
+  } catch {
+    await prisma.memberUpload
+      .update({
+        where: { id: upload.id },
+        data: {
+          status: "PENDING_REVIEW",
+          failureReason: "Automatic reading did not finish. A person will review the file.",
+        },
+      })
+      .catch(() => undefined);
+  }
 }
 
 export async function readMemberDocument(
@@ -278,6 +431,7 @@ function toDocument(row: {
     title: row.record?.title ?? documentTitle(row.fileName),
     type: row.record?.type ?? row.recordType,
     provider: row.record?.provider ?? row.provider,
+    dateKey,
     dateLabel: dateKey ? dayKeyLabel(dateKey) : null,
     fileName: row.fileName,
     byteSize: row.byteSize,

@@ -177,6 +177,9 @@ describe("records from stored results", () => {
     const summary = toRecordSummary(buildHealthRecords(seededMember("male"), "MALE")[0]);
     expect(summary).not.toHaveProperty("groups");
     expect(summary.counts.tested).toBeGreaterThan(0);
+    expect(summary.panels.length).toBeGreaterThan(0);
+    expect(summary.panels.every((panel) => panel.name && panel.key)).toBe(true);
+    expect(JSON.stringify(summary.panels)).not.toMatch(/"value"/);
   });
 });
 
@@ -251,6 +254,7 @@ describe("finding a record", () => {
     expect(recordYears(records())).toEqual(["2026", "2025"]);
     expect(filterRecords(records(), { year: "2025" }).map((r) => r.id)).toEqual(["2025-11-20"]);
     expect(filterRecords(records(), { query: "dec" }).map((r) => r.id)).toEqual(["2026-12-01"]);
+    expect(filterRecords(records(), { query: "heart" }).map((r) => r.id)).toContain("2026-12-01");
     expect(filterRecords(records(), { query: "JUN 2026" }).map((r) => r.id)).toEqual(["2026-06-01"]);
     // Full month names work as well as the short ones on screen.
     expect(filterRecords(records(), { query: "june" }).map((r) => r.id)).toEqual(["2026-06-01"]);

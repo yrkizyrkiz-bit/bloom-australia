@@ -369,6 +369,68 @@ function stripeIntentFromError(error: unknown): Stripe.PaymentIntent | null {
   return intent?.id ? intent : null;
 }
 
+export type MembershipCardCharge = {
+  charged: boolean;
+  needsAuthentication: boolean;
+  paymentIntentId: string;
+  clientSecret: string | null;
+  status: string;
+  card: SavedCardSummary;
+};
+
+/** Charge the membership card a fixed amount. Used for one-off services. */
+export async function chargeMembershipCard(input: {
+  userId: string;
+  amountCents: number;
+  description: string;
+  metadata: Record<string, string>;
+}): Promise<MembershipCardCharge> {
+  if (!Number.isInteger(input.amountCents) || input.amountCents < 100) {
+    throw new Error("That amount cannot be charged");
+  }
+  const located = await locateSavedCard(input.userId);
+  if (!located) throw new Error("No card is saved from your membership yet.");
+  const stripe = getStripe();
+  if (!stripe) throw new Error("Stripe is not configured");
+
+  let intent: Stripe.PaymentIntent;
+  try {
+    intent = await stripe.paymentIntents.create({
+      amount: input.amountCents,
+      currency: "aud",
+      customer: located.customerId,
+      payment_method: located.paymentMethodId,
+      confirm: true,
+      off_session: true,
+      description: input.description,
+      metadata: input.metadata,
+    });
+  } catch (error) {
+    const failed = stripeIntentFromError(error);
+    if (failed?.status === "requires_action" && failed.client_secret) {
+      return {
+        charged: false,
+        needsAuthentication: true,
+        paymentIntentId: failed.id,
+        clientSecret: failed.client_secret,
+        status: failed.status,
+        card: { brand: located.brand, last4: located.last4 },
+      };
+    }
+    const message = error instanceof Error ? error.message : "The saved card could not be charged";
+    throw new Error(message);
+  }
+
+  return {
+    charged: intent.status === "succeeded",
+    needsAuthentication: intent.status === "requires_action",
+    paymentIntentId: intent.id,
+    clientSecret: intent.client_secret,
+    status: intent.status,
+    card: { brand: located.brand, last4: located.last4 },
+  };
+}
+
 export async function confirmPortalProgramPayment(params: {
   userId: string;
   paymentIntentId: string;

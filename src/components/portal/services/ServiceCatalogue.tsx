@@ -5,10 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { Activity, Bone, Search, Stethoscope } from "lucide-react";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import {
-  PRICE_TO_BE_CONFIRMED,
   SERVICE_CATALOGUE,
   SERVICE_FILTERS,
   filterServices,
+  formatServicePrice,
   serviceById,
   serviceIdFromPath,
   servicePath,
@@ -139,7 +139,7 @@ function ServiceCard({
       title={service.name}
       description={service.cardDescription}
       tag={service.categoryLabel}
-      price={PRICE_TO_BE_CONFIRMED}
+      price={formatServicePrice(service.priceAud)}
       action="Purchase"
     />
   );

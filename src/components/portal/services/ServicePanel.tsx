@@ -3,13 +3,17 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, Bone, ChevronLeft, ChevronRight, Download, Sparkles, Stethoscope, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Activity, Bone, ChevronLeft, ChevronRight, Download, Loader2, Sparkles, Stethoscope, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PrePaymentConsentCheckbox } from "@/components/legal/PrePaymentConsentCheckbox";
+import { PortalPaymentForm } from "@/components/portal/PortalPaymentForm";
+import { useAuth } from "@/contexts/AuthContext";
+import { ensurePrePaymentConsentRecorded } from "@/lib/legal/ensure-pre-payment-consent";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import {
-  PRICE_TO_BE_CONFIRMED,
   RESOURCE_ROW_COUNT,
   assistantLabel,
+  formatServicePrice,
   resourceOverflow,
   stepZoom,
   type ServiceOffering,
@@ -61,6 +65,7 @@ export function ServicePanel({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const { user } = useAuth();
   const titleId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -70,6 +75,63 @@ export function ServicePanel({
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [savedCard, setSavedCard] = useState<{ brand: string; last4: string } | null>(null);
+  const [cardReady, setCardReady] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [charging, setCharging] = useState(false);
+  const [paid, setPaid] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<{ clientSecret: string; paymentIntentId: string } | null>(null);
+  const priceLabel = formatServicePrice(service.priceAud);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/portal/checkout/saved-card", { cache: "no-store" })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => ({}))) as { card?: { brand: string; last4: string } | null };
+        if (!cancelled) setSavedCard(body.card ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setSavedCard(null);
+      })
+      .finally(() => {
+        if (!cancelled) setCardReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function purchase() {
+    if (charging || paid) return;
+    setCharging(true);
+    setError(null);
+    try {
+      const consent = await ensurePrePaymentConsentRecorded({
+        consentChecked,
+        sourcePage: "/dashboard/services",
+        email: user?.email,
+        userId: user?.id,
+      });
+      if (!consent.ok) throw new Error(consent.error);
+      const response = await fetch("/api/portal/checkout/service", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ serviceIds: [service.id], consentRecordId: consent.consentRecordId }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || "Could not complete the purchase");
+      if (data.needsAuthentication && data.clientSecret && data.paymentIntentId) {
+        setChallenge({ clientSecret: data.clientSecret, paymentIntentId: data.paymentIntentId });
+        return;
+      }
+      setPaid(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not complete the purchase");
+    } finally {
+      setCharging(false);
+    }
+  }
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setEntered(true));
@@ -176,7 +238,7 @@ export function ServicePanel({
             className="h-64 w-full rounded-[14px]"
           />
           <p className="mt-5 text-xl font-semibold leading-snug text-foreground">{service.headline}</p>
-          <p className="mt-3 text-lg font-semibold text-foreground">{PRICE_TO_BE_CONFIRMED}</p>
+          <p className="mt-3 text-lg font-semibold text-foreground">{priceLabel}</p>
 
           {service.showAssistantRow && (
             <Link
@@ -248,18 +310,75 @@ export function ServicePanel({
           )}
         </div>
 
-        <div className="shrink-0 border-t border-border px-6 py-4">
-          <Button
-            type="button"
-            className="h-14 w-full rounded-[14px] text-base"
-            onClick={() => router.push(MEMBER_ROUTES.careTeam)}
-          >
-            Purchase
-          </Button>
-          <p className="mt-2 text-center text-xs leading-relaxed text-muted-foreground">
-            Payment is not taken on this page. Your care team confirms the price before anything is booked.
-          </p>
-        </div>
+        {challenge ? (
+          <div className="shrink-0 border-t border-border px-6 py-4">
+            <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
+              Your bank needs you to confirm the card saved with your membership.
+            </p>
+            <PortalPaymentForm
+              clientSecret={challenge.clientSecret}
+              paymentIntentId={challenge.paymentIntentId}
+              amountLabel={priceLabel}
+              submitLabel="Confirm payment"
+              userId={user?.id}
+              customerEmail={user?.email}
+              returnUrl={typeof window === "undefined" ? MEMBER_ROUTES.services : `${window.location.origin}${MEMBER_ROUTES.services}`}
+              onConfirmed={async (result) => {
+                const consent = await ensurePrePaymentConsentRecorded({
+                  consentChecked: true,
+                  sourcePage: "/dashboard/services",
+                  email: user?.email,
+                  userId: user?.id,
+                });
+                if (!consent.ok) throw new Error(consent.error);
+                const response = await fetch("/api/portal/checkout/service", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    paymentIntentId: result.paymentIntentId ?? challenge.paymentIntentId,
+                    consentRecordId: consent.consentRecordId,
+                  }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data?.error || "Could not confirm payment");
+                setChallenge(null);
+                setPaid(true);
+              }}
+            />
+          </div>
+        ) : (
+          <div className="shrink-0 space-y-3 border-t border-border px-6 py-4">
+            <p className="text-sm text-foreground">
+              {paid
+                ? "Paid. Your care team will arrange this."
+                : savedCard
+                  ? `Card on file: ${savedCard.brand ? savedCard.brand.charAt(0).toUpperCase() + savedCard.brand.slice(1) : "Card"} ending ${savedCard.last4}`
+                  : cardReady
+                    ? "Add a card in Billing before purchasing this service."
+                    : "Checking the card saved with your membership."}
+            </p>
+            {!paid && cardReady && !savedCard ? (
+              <button type="button" className="text-sm font-medium text-primary underline" onClick={() => router.push(MEMBER_ROUTES.billing)}>
+                Open Billing
+              </button>
+            ) : null}
+            {paid ? null : <PrePaymentConsentCheckbox checked={consentChecked} onCheckedChange={setConsentChecked} />}
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            <Button
+              type="button"
+              className="h-14 w-full rounded-[14px] text-base"
+              disabled={paid || charging || !consentChecked || !savedCard}
+              onClick={() => void purchase()}
+            >
+              {charging ? <Loader2 className="h-4 w-4 animate-spin" /> : paid ? "Paid" : `Purchase ${priceLabel}`}
+            </Button>
+            <p className="text-center text-xs leading-relaxed text-muted-foreground">
+              {paid
+                ? "A receipt is on your billing page."
+                : `This charges ${priceLabel} to the card saved with your membership.`}
+            </p>
+          </div>
+        )}
       </div>
 
       {galleryOpen && (

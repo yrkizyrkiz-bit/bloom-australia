@@ -6,6 +6,8 @@ import {
   SERVICE_CATALOGUE,
   assistantLabel,
   filterServices,
+  formatServicePrice,
+  quoteServices,
   resourceOverflow,
   serviceById,
   serviceIdFromPath,
@@ -19,22 +21,21 @@ function read(path: string): string {
 }
 
 describe("service catalogue", () => {
-  it("lists the four services without reference prices or borrowed assets", () => {
+  it("lists the four services at Sanative prices without borrowed assets", () => {
     expect(SERVICE_CATALOGUE.map((service) => service.id)).toEqual([
       "doctor-consult",
       "dexa-scan",
       "vo2-max",
       "nutrition-consult",
     ]);
+    expect(SERVICE_CATALOGUE.map((service) => service.priceAud)).toEqual([199, 279, 449, 249]);
     const source = read("src/lib/portal/service-catalogue.ts");
     expect(source).not.toMatch(/everlab/i);
-    expect(source).not.toMatch(/\$\d/);
     expect(source).not.toContain("10 to 30");
     expect(source).not.toContain("four scans");
     expect(source).not.toContain("Accredited Practising");
     for (const service of SERVICE_CATALOGUE) {
       expect(service.resources).toEqual([]);
-      expect(JSON.stringify(service)).not.toMatch(/\$\d/);
       expect(service.cardDescription).not.toMatch(/everlab/i);
       if (!service.image) continue;
       expect(service.image.src.startsWith("/images/")).toBe(true);
@@ -45,6 +46,16 @@ describe("service catalogue", () => {
       "nutrition-consult",
     ]);
     expect(PRICE_TO_BE_CONFIRMED).toBe("Price to be confirmed");
+    expect(formatServicePrice(279)).toBe("$279");
+    expect(quoteServices(["doctor-consult", "nutrition-consult"])).toMatchObject({
+      amountAud: 448,
+      amountCents: 44800,
+    });
+    expect(quoteServices(["dexa-scan", "vo2-max", "doctor-consult", "nutrition-consult"])?.amountAud).toBe(
+      279 + 449 + 199 + 249
+    );
+    expect(quoteServices([])).toBeNull();
+    expect(quoteServices(["missing"])).toBeNull();
   });
 
   it("shows the assistant row where the spec includes it", () => {

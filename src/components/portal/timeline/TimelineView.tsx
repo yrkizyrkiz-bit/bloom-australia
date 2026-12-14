@@ -33,6 +33,8 @@ import {
   type TimelineEvent,
 } from "@/lib/portal/timeline";
 import { TIMELINE_KIND_ICON, TIMELINE_STATE_CLASS } from "./timeline-style";
+import { JourneyRail } from "@/components/portal/journey/JourneyRail";
+import type { MemberCareJourney } from "@/lib/portal/care-journey";
 
 export type TimelineViewMode = "now" | "past";
 
@@ -43,6 +45,7 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
   const { data, isLoading, error, refetch } = useApi<{ timeline: MemberTimeline }>(
     "/api/portal/timeline"
   );
+  const { data: journeyData } = useApi<{ journey: MemberCareJourney | null }>("/api/portal/journey");
   const { data: portal } = usePortalContext();
   const hasHealth = hasPortalFeature(portal, "biomarkerResults");
   const { openId, open, close } = useQueryDrawer(EVENT_PARAM);
@@ -68,6 +71,8 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
   return (
     <div className="space-y-6">
       <PortalPageHeader title="Timeline" description={DESCRIPTION} />
+
+      {journeyData?.journey ? <JourneyRail steps={journeyData.journey.steps} /> : null}
 
       <nav aria-label="Timeline" className="border-b border-border">
         <ul className="flex gap-6">

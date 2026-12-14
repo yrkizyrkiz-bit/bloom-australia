@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Download, FileQuestion, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,9 @@ import {
   recordFileName,
   recordToCsv,
   type HealthRecord,
+  type HealthRecordGroup,
   type HealthRecordRow,
+  type RecordCounts,
 } from "@/lib/portal/records";
 
 type LoadState =
@@ -66,15 +69,20 @@ function useRecord(recordId: string | null) {
 /** One record: every result from a single blood test, with a download. */
 export function RecordDetail({ recordId: rawRecordId }: { recordId: string }) {
   const recordId = parseRecordId(rawRecordId);
+  const panelKey = useSearchParams().get("panel");
   const { state, retry } = useRecord(recordId);
   const [query, setQuery] = useState("");
   const [onlyOutOfRange, setOnlyOutOfRange] = useState(false);
 
   const record = state.status === "ready" ? state.record : null;
-  const groups = useMemo(
-    () => (record ? filterRecordGroups(record.groups, query, onlyOutOfRange) : []),
-    [record, query, onlyOutOfRange]
-  );
+  const focused = useMemo(() => {
+    if (!record || !panelKey) return null;
+    return record.groups.find((group) => group.key === panelKey) ?? null;
+  }, [record, panelKey]);
+  const groups = useMemo(() => {
+    const source = focused ? [focused] : (record?.groups ?? []);
+    return filterRecordGroups(source, query, onlyOutOfRange);
+  }, [record, focused, query, onlyOutOfRange]);
 
   if (state.status === "loading") return <ListPageSkeleton label="Loading this record" rows={8} />;
 
@@ -97,23 +105,39 @@ export function RecordDetail({ recordId: rawRecordId }: { recordId: string }) {
     );
   }
 
+  const shown = focused
+    ? { ...record, title: focused.name, groups: [focused] }
+    : record;
+  const counts = focused ? countsFor(focused) : record.counts;
+
   const download = () => {
-    const ok = downloadTextFile(recordFileName(record), recordToCsv(record), "text/csv;charset=utf-8");
+    const fileName = focused
+      ? recordFileName(shown).replace(/\.csv$/, `-${focused.key}.csv`)
+      : recordFileName(shown);
+    const ok = downloadTextFile(fileName, recordToCsv(shown), "text/csv;charset=utf-8");
     if (ok) toast.success("Your results have been downloaded.");
     else toast.error("We could not create the download. Please try again.");
   };
 
-  const { counts } = record;
   const shownRows = groups.reduce((total, group) => total + group.rows.length, 0);
 
   return (
     <div className="space-y-6">
       <PortalPageHeader
-        title={record.title}
+        title={shown.title}
         description={
           <>
-            Sample taken {record.dateLabel}
-            {record.latest ? ". This is your most recent test." : "."}
+            {`${focused ? "From the blood test on " : "Sample taken "}${record.dateLabel}${
+              !focused && record.latest ? ". This is your most recent test." : "."
+            }`}
+            {focused ? (
+              <>
+                {" "}
+                <Link href={record.href} className="font-medium text-primary underline-offset-4 hover:underline">
+                  All panels
+                </Link>
+              </>
+            ) : null}
           </>
         }
         actions={
@@ -174,8 +198,8 @@ export function RecordDetail({ recordId: rawRecordId }: { recordId: string }) {
       ) : (
         <div className="space-y-6">
           {groups.map((group) => (
-            <section key={group.key} aria-label={group.name} className="space-y-2">
-              <h2 className="text-base font-semibold text-foreground">{group.name}</h2>
+            <section key={group.key} id={`panel-${group.key}`} aria-label={group.name} className="scroll-mt-24 space-y-2">
+              {focused ? null : <h2 className="text-base font-semibold text-foreground">{group.name}</h2>}
               <div className="overflow-hidden rounded-xl border border-border bg-card">
                 <div
                   aria-hidden
@@ -204,6 +228,18 @@ export function RecordDetail({ recordId: rawRecordId }: { recordId: string }) {
       </p>
     </div>
   );
+}
+
+function countsFor(group: HealthRecordGroup): RecordCounts {
+  const counts: RecordCounts = { tested: 0, optimal: 0, suboptimal: 0, outOfRange: 0, unclassified: 0 };
+  for (const row of group.rows) {
+    counts.tested += 1;
+    if (row.status === "optimal") counts.optimal += 1;
+    else if (row.status === "suboptimal") counts.suboptimal += 1;
+    else if (row.status === "out_of_range") counts.outOfRange += 1;
+    else counts.unclassified += 1;
+  }
+  return counts;
 }
 
 function CountTile({ label, value }: { label: string; value: number }) {

@@ -52,6 +52,8 @@ export type ServiceResource = {
 export type ServiceOffering = {
   id: string;
   name: string;
+  /** Whole Australian dollars, set by Sanative. */
+  priceAud: number;
   category: ServiceCategory;
   categoryLabel: string;
   cardDescription: string;
@@ -90,6 +92,7 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
   {
     id: "doctor-consult",
     name: "Doctor Consult",
+    priceAud: 199,
     category: "consults",
     categoryLabel: CATEGORY_LABEL.consults,
     cardDescription:
@@ -162,6 +165,7 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
   {
     id: "dexa-scan",
     name: "DEXA Body Composition & Bone Density Scan",
+    priceAud: 279,
     category: "scans",
     categoryLabel: CATEGORY_LABEL.scans,
     cardDescription:
@@ -272,6 +276,7 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
   {
     id: "vo2-max",
     name: "VO2 Max & Physical Assessment",
+    priceAud: 449,
     category: "other",
     categoryLabel: CATEGORY_LABEL.other,
     cardDescription:
@@ -361,6 +366,7 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
   {
     id: "nutrition-consult",
     name: "Nutrition Consult",
+    priceAud: 249,
     category: "consults",
     categoryLabel: CATEGORY_LABEL.consults,
     cardDescription:
@@ -432,6 +438,34 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
 export function serviceById(id: string | null | undefined): ServiceOffering | null {
   if (!id) return null;
   return SERVICE_CATALOGUE.find((service) => service.id === id) ?? null;
+}
+
+/** Whole-dollar label, for example $279. */
+export function formatServicePrice(amountAud: number): string {
+  return `$${amountAud}`;
+}
+
+/** Prices for one service or for every service on an action plan. */
+export function quoteServices(ids: readonly string[]): {
+  services: ServiceOffering[];
+  amountAud: number;
+  amountCents: number;
+  description: string;
+} | null {
+  if (ids.length === 0 || ids.length > 12) return null;
+  const services: ServiceOffering[] = [];
+  for (const id of ids) {
+    const service = serviceById(id);
+    if (!service || !Number.isInteger(service.priceAud) || service.priceAud < 1) return null;
+    services.push(service);
+  }
+  const amountAud = services.reduce((sum, service) => sum + service.priceAud, 0);
+  return {
+    services,
+    amountAud,
+    amountCents: amountAud * 100,
+    description: services.map((service) => service.name).join(", "),
+  };
 }
 
 export function serviceIdFromPath(path: string | null | undefined): string | null {

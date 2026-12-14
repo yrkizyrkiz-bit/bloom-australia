@@ -844,6 +844,12 @@ export default function CustomerDetailPage() {
           </div>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" asChild>
+            <Link href={`/admin/crm/customers/${customerId}/journey`}>
+              <ClipboardList className="w-4 h-4 mr-2" />
+              Care plan
+            </Link>
+          </Button>
           {isEditing ? (
             <>
               <Button variant="outline" onClick={() => setIsEditing(false)}><X className="w-4 h-4 mr-2" />Cancel</Button>

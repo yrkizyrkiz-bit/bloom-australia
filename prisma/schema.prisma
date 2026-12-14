@@ -141,6 +141,7 @@ model User {
   healthBackground                MemberHealthBackground?
   medicalRecords                  MedicalRecord[]
   memberUploads                   MemberUpload[]
+  careJourney                     CareJourney?
   conversations                   Conversation[]
   inboxItems                      InboxItem[]
   passkeys                        Passkey[]
@@ -196,6 +197,59 @@ model MemberHealthBackground {
   @@index([userId])
 }
 
+enum CareJourneyLane {
+  DRAFT
+  LIVE
+}
+
+enum CareJourneyStepType {
+  ONBOARDING
+  MEET_DOCTOR
+  BLOOD_DRAW
+  BIOMARKER_INSIGHTS
+  DOCTOR_CONSULT
+  ACTION_PLAN
+  CUSTOM
+}
+
+enum CareJourneyStepState {
+  UPCOMING
+  CURRENT
+  DONE
+  SKIPPED
+}
+
+/// Health-check plan. Staff edit the draft. The member sees the live copy after publish.
+model CareJourney {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  publishedAt     DateTime?
+  lastDraftBy     String?
+  lastPublishedBy String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps           CareJourneyStep[]
+
+  @@index([userId])
+}
+
+model CareJourneyStep {
+  id         String               @id @default(cuid())
+  journeyId  String
+  lane       CareJourneyLane
+  position   Int
+  stepType   CareJourneyStepType
+  title      String
+  note       String?              @db.Text
+  state      CareJourneyStepState @default(UPCOMING)
+  serviceIds String[]             @default([])
+  updatedAt  DateTime             @updatedAt
+  journey    CareJourney          @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+
+  @@index([journeyId, lane])
+}
+
 /// A document on the member's file, including one they added themselves.
 /// Uploaded files are reviewed by a person before any result is added to biomarkers.
 model MedicalRecord {
@@ -230,7 +284,8 @@ model MedicalReport {
   @@index([recordId])
 }
 
-/// One attempt to add a file. Status stays pending review until a person confirms it.
+/// One attempt to add a file. Automatic reading fills extraction for a person to confirm.
+/// Status stays pending review until that person publishes it. This is not a biomarker result.
 model MemberUpload {
   id             String             @id @default(cuid())
   userId         String
@@ -246,6 +301,9 @@ model MemberUpload {
   consentVersion String
   consentedAt    DateTime
   failureReason  String?
+  /// Draft from the same blood-test reader the admin upload uses. Not shown as results.
+  extraction     Json?
+  extractedAt    DateTime?
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)

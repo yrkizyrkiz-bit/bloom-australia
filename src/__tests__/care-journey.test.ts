@@ -1,0 +1,208 @@
+import { readFileSync } from "fs";
+import { join } from "path";
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_HEALTH_CHECK_STEPS,
+  inferHealthCheckSteps,
+  isHealthCheckEnrolment,
+  parseCareJourneyDraft,
+  planTasks,
+  plansMatch,
+  stepAction,
+  toStepView,
+} from "../lib/portal/care-journey";
+import { quoteServices } from "../lib/portal/service-catalogue";
+
+const ROOT = process.cwd();
+
+function read(path: string): string {
+  return readFileSync(join(ROOT, path), "utf8");
+}
+
+const EMPTY = {
+  onboardingComplete: false,
+  completedConsultations: 0,
+  openConsultations: 0,
+  completedBloodDraws: 0,
+  openBloodDraws: 0,
+  hasBiomarkerResults: false,
+};
+
+describe("health-check journey", () => {
+  it("starts with the six health-check steps", () => {
+    expect(DEFAULT_HEALTH_CHECK_STEPS.map((step) => step.title)).toEqual([
+      "Onboarding",
+      "Meet your doctor",
+      "Complete blood draw",
+      "Biomarker insights",
+      "Doctor consultation",
+      "Action plan",
+    ]);
+    expect(inferHealthCheckSteps(EMPTY).map((step) => step.state)).toEqual([
+      "CURRENT",
+      "UPCOMING",
+      "UPCOMING",
+      "UPCOMING",
+      "UPCOMING",
+      "UPCOMING",
+    ]);
+  });
+
+  it("backfills progress from onboarding, bookings and results", () => {
+    const booked = inferHealthCheckSteps({ ...EMPTY, onboardingComplete: true, openConsultations: 1 });
+    expect(booked[0]?.state).toBe("DONE");
+    expect(booked[1]).toMatchObject({ state: "CURRENT", note: "Booked" });
+
+    const afterResults = inferHealthCheckSteps({
+      ...EMPTY,
+      onboardingComplete: true,
+      completedConsultations: 1,
+      completedBloodDraws: 1,
+      hasBiomarkerResults: true,
+    });
+    expect(afterResults.map((step) => step.state)).toEqual([
+      "DONE",
+      "DONE",
+      "DONE",
+      "DONE",
+      "CURRENT",
+      "UPCOMING",
+    ]);
+
+    const planReady = inferHealthCheckSteps({
+      ...EMPTY,
+      onboardingComplete: true,
+      completedConsultations: 2,
+      completedBloodDraws: 1,
+      hasBiomarkerResults: true,
+    });
+    expect(planReady.at(-1)?.state).toBe("CURRENT");
+  });
+
+  it("keeps biomarker insights closed until results are on file", () => {
+    expect(stepAction({ stepType: "BIOMARKER_INSIGHTS", state: "CURRENT" }, false)).toEqual({
+      href: null,
+      label: "Waiting for results",
+    });
+    expect(stepAction({ stepType: "BIOMARKER_INSIGHTS", state: "DONE" }, true).href).toBe(
+      "/dashboard/health/biomarkers"
+    );
+    expect(stepAction({ stepType: "MEET_DOCTOR", state: "CURRENT" }, false)).toEqual({
+      href: "/dashboard/care-team",
+      label: "Book or reschedule",
+    });
+    expect(stepAction({ stepType: "ONBOARDING", state: "CURRENT" }, false).href).toBe(
+      "/dashboard/settings?tab=health"
+    );
+    expect(stepAction({ stepType: "ACTION_PLAN", state: "CURRENT" }, false).href).toBe("/dashboard/journey");
+  });
+
+  it("publishes catalogue services only on the action plan", () => {
+    const draft = parseCareJourneyDraft([
+      { stepType: "ONBOARDING", title: "Onboarding", state: "DONE", serviceIds: ["dexa-scan"] },
+      {
+        stepType: "ACTION_PLAN",
+        title: "Action plan",
+        state: "CURRENT",
+        serviceIds: ["dexa-scan", "doctor-consult", "vo2-max", "nutrition-consult", "dexa-scan"],
+      },
+    ]);
+    expect(draft[0]?.serviceIds).toEqual([]);
+    expect(draft[1]?.serviceIds).toEqual(["dexa-scan", "doctor-consult", "vo2-max", "nutrition-consult"]);
+    expect(quoteServices(draft[1]?.serviceIds ?? [])?.amountAud).toBe(279 + 199 + 449 + 249);
+    expect(() =>
+      parseCareJourneyDraft([{ stepType: "ACTION_PLAN", title: "Action plan", state: "CURRENT", serviceIds: ["unknown"] }])
+    ).toThrow(/catalogue/);
+  });
+
+  it("keeps a single current step and hides the draft until it matches the live plan", () => {
+    const steps = parseCareJourneyDraft([
+      { stepType: "ONBOARDING", title: "Onboarding", state: "CURRENT" },
+      { stepType: "CUSTOM", title: "Extra", state: "CURRENT" },
+    ]);
+    expect(steps.map((step) => step.state)).toEqual(["CURRENT", "UPCOMING"]);
+    expect(plansMatch(steps, steps)).toBe(true);
+    expect(plansMatch(steps, [{ ...steps[0], title: "Changed" }, steps[1]])).toBe(false);
+  });
+
+  it("treats membership, the health-check funnel, or results already on file as enrolled", () => {
+    expect(isHealthCheckEnrolment({ hasMembership: false, hasFunnelQuiz: false, hasBiomarkerResults: false })).toBe(
+      false
+    );
+    expect(isHealthCheckEnrolment({ hasMembership: true, hasFunnelQuiz: false, hasBiomarkerResults: false })).toBe(
+      true
+    );
+    expect(isHealthCheckEnrolment({ hasMembership: false, hasFunnelQuiz: true, hasBiomarkerResults: false })).toBe(
+      true
+    );
+    expect(isHealthCheckEnrolment({ hasMembership: false, hasFunnelQuiz: false, hasBiomarkerResults: true })).toBe(
+      true
+    );
+  });
+
+  it("turns the due plan step into a task the member can start", () => {
+    const fresh = inferHealthCheckSteps(EMPTY).map((step, index) =>
+      toStepView({ ...step, id: String(index), position: index }, false)
+    );
+    const starting = planTasks(fresh);
+    expect(starting.advice).toBe("Complete your onboarding first.");
+    expect(starting.tasks.length).toBeLessThanOrEqual(2);
+    expect(starting.tasks.map((task) => task.title)).toEqual([
+      "Complete your onboarding",
+      "Book your doctor visit",
+    ]);
+    expect(starting.tasks[0]?.href).toBe("/dashboard/settings?tab=health");
+    expect(starting.tasks[1]?.href).toBe("/dashboard/care-team");
+
+    const booked = inferHealthCheckSteps({ ...EMPTY, onboardingComplete: true, openConsultations: 1 }).map(
+      (step, index) => toStepView({ ...step, id: String(index), position: index }, false)
+    );
+    const ready = planTasks(booked);
+    expect(ready.tasks[0]).toMatchObject({
+      title: "Get ready for your doctor appointment",
+      href: "/dashboard/care-team",
+    });
+
+    const waiting = inferHealthCheckSteps({
+      ...EMPTY,
+      onboardingComplete: true,
+      completedConsultations: 1,
+      completedBloodDraws: 1,
+    }).map((step, index) => toStepView({ ...step, id: String(index), position: index }, false));
+    expect(planTasks(waiting).tasks[0]?.href).toBeNull();
+
+    const finished = fresh.map((step) => ({ ...step, state: "DONE" as const }));
+    expect(planTasks(finished).tasks).toEqual([]);
+  });
+
+  it("does not write biomarker results and starts the plan after a paid health check", () => {
+    const service = read("src/lib/portal/care-journey-service.ts");
+    expect(service).not.toContain("biomarkerResult.create");
+    expect(service).not.toContain("biomarkerResult.update");
+    expect(read("src/app/api/public/membership-checkout/quiz/route.ts")).toContain("ensurePublishedCareJourney");
+    expect(read("src/app/api/portal/biomarkers-checkout/confirm/route.ts")).toContain("ensurePublishedCareJourney");
+    const rail = read("src/components/portal/timeline/TimelineView.tsx");
+    expect(rail).toContain("JourneyRail");
+    expect(read("src/components/portal/journey/JourneyRail.tsx")).toContain("JourneyStepFrame");
+    expect(read("src/app/admin/crm/customers/[id]/journey/page.tsx")).toContain("JourneyStepFrame");
+    const frame = read("src/components/portal/journey/JourneyStepFrame.tsx");
+    expect(frame).toContain("#4a6243");
+    expect(frame).toContain("#e10600");
+    expect(frame).not.toContain("rounded-full");
+    expect(read("src/lib/portal/care-journey.ts")).not.toMatch(/everlab/i);
+    const overview = read("src/components/portal/overview/OverviewLead.tsx");
+    expect(overview).toContain("/api/portal/journey");
+    expect(overview).toContain("Next step");
+    expect(overview).toContain("planTasks");
+    expect(overview).toContain("What to do next");
+    expect(overview).toContain("items-stretch");
+    expect(overview).toContain("md:justify-evenly");
+    expect(overview).toContain("GeorgeMascot");
+    expect(overview).not.toContain("The step due now on your health check");
+    expect(overview).not.toContain("useReminders");
+    expect(overview).toContain("md:grid-cols-2");
+    expect(overview).toContain("#e10600");
+    expect(overview).toContain("#c17a58");
+    expect(overview).not.toMatch(/everlab/i);
+  });
+});

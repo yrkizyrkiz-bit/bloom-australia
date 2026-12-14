@@ -34,6 +34,7 @@ export const MEMBER_ROUTES = {
   reports: "/dashboard/reports",
   timeline: "/dashboard/timeline",
   timelinePast: "/dashboard/timeline/past",
+  journey: "/dashboard/journey",
   plans: "/dashboard/plans",
 
   services: "/dashboard/services",
@@ -265,6 +266,7 @@ const SECTION_PREFIXES: ReadonlyArray<{ base: string; section: SectionId }> = [
   { base: MEMBER_ROUTES.results, section: "health" },
   { base: MEMBER_ROUTES.reports, section: "reports" },
   { base: MEMBER_ROUTES.timeline, section: "timeline" },
+  { base: MEMBER_ROUTES.journey, section: "timeline" },
   { base: MEMBER_ROUTES.plans, section: "plans" },
   { base: MEMBER_ROUTES.services, section: "services" },
   { base: MEMBER_ROUTES.programIntake, section: "services" },
@@ -437,6 +439,7 @@ const FIXED_BREADCRUMBS: Readonly<Record<string, Breadcrumb>> = {
   [MEMBER_ROUTES.supplements]: { trail: [SECTION_CRUMB.services], current: "Supplements" },
   [MEMBER_ROUTES.biomarkerIntake]: { trail: [SECTION_CRUMB.services], current: "Biomarker testing" },
   [MEMBER_ROUTES.organCareIntake]: { trail: [SECTION_CRUMB.services], current: "Organ care" },
+  [MEMBER_ROUTES.journey]: { trail: [SECTION_CRUMB.timeline], current: "Your Journey" },
   [MEMBER_ROUTES.messages]: { trail: [SECTION_CRUMB["care-team"]], current: "Messages" },
   [MEMBER_ROUTES.billing]: { trail: [SETTINGS_CRUMB], current: "Billing and subscription" },
   [MEMBER_ROUTES.account]: { trail: [SETTINGS_CRUMB], current: "Account" },

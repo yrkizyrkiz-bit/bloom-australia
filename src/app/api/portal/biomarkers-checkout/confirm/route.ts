@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { confirmBiomarkersPanelPayment } from "@/lib/portal/biomarkers-purchase";
+import { ensurePublishedCareJourney } from "@/lib/portal/care-journey-service";
 import {
   biomarkersQuizMissingAnswers,
   deriveBiomarkersQuizResult,
@@ -77,6 +78,12 @@ export async function POST(request: Request) {
         paid: true,
       } as unknown as Record<string, unknown>,
     }).catch(() => undefined);
+
+    try {
+      await ensurePublishedCareJourney(userId);
+    } catch {
+      console.error("[portal/biomarkers-checkout/confirm] care journey was not created");
+    }
 
     return NextResponse.json({
       success: true,

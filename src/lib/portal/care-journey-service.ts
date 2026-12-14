@@ -1,0 +1,263 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { formatServicePrice, quoteServices, serviceById } from "@/lib/portal/service-catalogue";
+import {
+  CareJourneyError,
+  inferHealthCheckSteps,
+  isHealthCheckEnrolment,
+  parseCareJourneyDraft,
+  plansMatch,
+  toStepView,
+  type CareJourneyStepDraft,
+  type CareJourneyStepView,
+  type JourneySignals,
+  type MemberCareJourney,
+  type StaffCareJourney,
+} from "@/lib/portal/care-journey";
+
+/**
+ * Stores the health-check plan. Reads appointments, onboarding and whether
+ * results exist. It does not write biomarker results or clinical advice.
+ */
+
+type JourneyWithSteps = Prisma.CareJourneyGetPayload<{ include: { steps: true } }>;
+
+const OPEN_APPOINTMENT = new Set(["SCHEDULED", "CONFIRMED"]);
+
+export async function ensurePublishedCareJourney(userId: string): Promise<boolean> {
+  const journey = await ensureJourney(userId);
+  return Boolean(journey);
+}
+
+export async function loadMemberCareJourney(userId: string): Promise<MemberCareJourney | null> {
+  const existing = await findJourney(userId);
+  const journey = existing ?? ((await memberIsEnrolled(userId)) ? await ensureJourney(userId) : null);
+  if (!journey?.publishedAt) return null;
+  const live = laneSteps(journey, "LIVE");
+  if (live.length === 0) return null;
+  const resultsReady = await hasBiomarkerResults(userId);
+  const steps = live.map((step) => toStepView(step, resultsReady));
+  return {
+    publishedAt: journey.publishedAt.toISOString(),
+    resultsReady,
+    steps,
+    actionPlan: actionPlanFor(steps),
+  };
+}
+
+export async function loadStaffCareJourney(userId: string): Promise<StaffCareJourney> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) throw new CareJourneyError("Member not found", 404);
+  const journey = (await findJourney(userId)) ?? (await ensureJourney(userId));
+  if (!journey) throw new CareJourneyError("Member not found", 404);
+  const resultsReady = await hasBiomarkerResults(userId);
+  const draft = laneSteps(journey, "DRAFT");
+  const live = laneSteps(journey, "LIVE");
+  return {
+    publishedAt: journey.publishedAt ? journey.publishedAt.toISOString() : null,
+    dirty: !plansMatch(draft, live),
+    resultsReady,
+    draft: draft.map((step) => toStepView(step, resultsReady)),
+    live: live.map((step) => toStepView(step, resultsReady)),
+  };
+}
+
+export async function saveCareJourneyDraft(
+  userId: string,
+  actorId: string,
+  input: unknown
+): Promise<StaffCareJourney> {
+  const steps = parseCareJourneyDraft(input);
+  const journey = await requireJourney(userId);
+  await prisma.$transaction(async (tx) => {
+    await replaceLane(tx, journey.id, "DRAFT", steps);
+    await tx.careJourney.update({
+      where: { id: journey.id },
+      data: { lastDraftBy: actorId },
+    });
+  });
+  return loadStaffCareJourney(userId);
+}
+
+export async function publishCareJourney(
+  userId: string,
+  actorId: string,
+  input: unknown
+): Promise<StaffCareJourney> {
+  const steps = parseCareJourneyDraft(input);
+  const journey = await requireJourney(userId);
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await replaceLane(tx, journey.id, "DRAFT", steps);
+    await replaceLane(tx, journey.id, "LIVE", steps);
+    await tx.careJourney.update({
+      where: { id: journey.id },
+      data: { publishedAt: now, lastDraftBy: actorId, lastPublishedBy: actorId },
+    });
+  });
+  return loadStaffCareJourney(userId);
+}
+
+async function requireJourney(userId: string): Promise<JourneyWithSteps> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) throw new CareJourneyError("Member not found", 404);
+  const journey = (await findJourney(userId)) ?? (await ensureJourney(userId));
+  if (!journey) throw new CareJourneyError("Member not found", 404);
+  return journey;
+}
+
+async function ensureJourney(userId: string): Promise<JourneyWithSteps | null> {
+  const existing = await findJourney(userId);
+  if (existing) return existing;
+
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) return null;
+
+  const steps = inferHealthCheckSteps(await loadSignals(userId));
+  try {
+    return await prisma.careJourney.create({
+      data: {
+        userId,
+        publishedAt: new Date(),
+        steps: {
+          create: [...laneRows(steps, "DRAFT"), ...laneRows(steps, "LIVE")],
+        },
+      },
+      include: { steps: { orderBy: { position: "asc" } } },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return findJourney(userId);
+    }
+    throw error;
+  }
+}
+
+async function memberIsEnrolled(userId: string): Promise<boolean> {
+  const [membership, funnel, results] = await Promise.all([
+    prisma.entitlement.findFirst({
+      where: { userId, status: "ACTIVE", type: "SCOPE", key: "MEMBERSHIP" },
+      select: { id: true },
+    }),
+    prisma.portalQuizSubmission.findFirst({
+      where: { userId, programKey: "BIOLOGICAL_CLOCK", source: "membership_funnel" },
+      select: { id: true },
+    }),
+    prisma.biomarkerResult.findFirst({ where: { userId }, select: { id: true } }),
+  ]);
+  return isHealthCheckEnrolment({
+    hasMembership: Boolean(membership),
+    hasFunnelQuiz: Boolean(funnel),
+    hasBiomarkerResults: Boolean(results),
+  });
+}
+
+async function hasBiomarkerResults(userId: string): Promise<boolean> {
+  const row = await prisma.biomarkerResult.findFirst({ where: { userId }, select: { id: true } });
+  return Boolean(row);
+}
+
+async function loadSignals(userId: string): Promise<JourneySignals> {
+  const [background, appointments, results] = await Promise.all([
+    prisma.memberHealthBackground.findUnique({
+      where: { userId },
+      select: { completedAt: true },
+    }),
+    prisma.appointment.findMany({
+      where: { userId },
+      select: { type: true, status: true },
+    }),
+    prisma.biomarkerResult.findFirst({ where: { userId }, select: { id: true } }),
+  ]);
+
+  const consults = appointments.filter((row) => row.type === "CONSULTATION" || row.type === "FOLLOW_UP");
+  const blood = appointments.filter((row) => row.type === "BLOOD_TEST");
+  return {
+    onboardingComplete: Boolean(background?.completedAt),
+    completedConsultations: consults.filter((row) => row.status === "COMPLETED").length,
+    openConsultations: consults.filter((row) => OPEN_APPOINTMENT.has(row.status)).length,
+    completedBloodDraws: blood.filter((row) => row.status === "COMPLETED").length,
+    openBloodDraws: blood.filter((row) => OPEN_APPOINTMENT.has(row.status)).length,
+    hasBiomarkerResults: Boolean(results),
+  };
+}
+
+async function findJourney(userId: string): Promise<JourneyWithSteps | null> {
+  return prisma.careJourney.findUnique({
+    where: { userId },
+    include: { steps: { orderBy: { position: "asc" } } },
+  });
+}
+
+function laneSteps(journey: JourneyWithSteps, lane: "DRAFT" | "LIVE"): Array<CareJourneyStepDraft & { id: string; position: number }> {
+  return journey.steps
+    .filter((step) => step.lane === lane)
+    .sort((a, b) => a.position - b.position)
+    .map((step) => ({
+      id: step.id,
+      position: step.position,
+      stepType: step.stepType,
+      title: step.title,
+      note: step.note,
+      state: step.state,
+      serviceIds: step.serviceIds,
+    }));
+}
+
+function laneRows(steps: CareJourneyStepDraft[], lane: "DRAFT" | "LIVE") {
+  const now = new Date();
+  return steps.map((step, position) => ({
+    lane,
+    position,
+    stepType: step.stepType,
+    title: step.title,
+    note: step.note,
+    state: step.state,
+    serviceIds: step.serviceIds,
+    updatedAt: now,
+  }));
+}
+
+async function replaceLane(
+  tx: Prisma.TransactionClient,
+  journeyId: string,
+  lane: "DRAFT" | "LIVE",
+  steps: CareJourneyStepDraft[]
+) {
+  await tx.careJourneyStep.deleteMany({ where: { journeyId, lane } });
+  const now = new Date();
+  await tx.careJourneyStep.createMany({
+    data: steps.map((step, position) => ({
+      journeyId,
+      lane,
+      position,
+      stepType: step.stepType,
+      title: step.title,
+      note: step.note,
+      state: step.state,
+      serviceIds: step.serviceIds,
+      updatedAt: now,
+    })),
+  });
+}
+
+function actionPlanFor(steps: Array<Pick<CareJourneyStepView, "stepType" | "serviceIds">>): MemberCareJourney["actionPlan"] {
+  const serviceIds: string[] = [];
+  for (const step of steps) {
+    if (step.stepType !== "ACTION_PLAN") continue;
+    for (const id of step.serviceIds) {
+      if (!serviceIds.includes(id)) serviceIds.push(id);
+    }
+  }
+  const services = serviceIds.flatMap((id) => {
+    const service = serviceById(id);
+    if (!service) return [];
+    return [{ id: service.id, name: service.name, priceLabel: formatServicePrice(service.priceAud) }];
+  });
+  const quote = quoteServices(services.map((service) => service.id));
+  return {
+    serviceIds: services.map((service) => service.id),
+    services,
+    totalLabel: quote ? formatServicePrice(quote.amountAud) : null,
+  };
+}
