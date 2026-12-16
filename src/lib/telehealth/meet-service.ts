@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { addMeetToCalendarEvent, createDoctorCalendarEvent } from "@/lib/google-calendar";
+import {
+  addMeetToCalendarEvent,
+  createDoctorCalendarEvent,
+  inviteDoctorOntoConsultation,
+} from "@/lib/google-calendar";
 
 const FALLBACK_CALENDAR_ID = process.env.GOOGLE_CALENDAR_FALLBACK_ID || "primary";
 
@@ -64,9 +68,16 @@ async function ensureMeet(bookingId: string): Promise<string> {
     ? `${booking.user.firstName} ${booking.user.lastName}`.trim()
     : "Member";
   const end = new Date(booking.scheduledAt.getTime() + booking.duration * 60 * 1000);
+  const doctorAccount = booking.doctorId
+    ? await prisma.user.findUnique({
+        where: { id: booking.doctorId },
+        select: { email: true },
+      })
+    : null;
   const created = await createDoctorCalendarEvent({
     doctorId: booking.doctorId,
     doctorEmail: calendarIdFor(),
+    hostEmail: doctorAccount?.email,
     title: `Sanative video consult, ${patientName}`,
     description: "",
     startTime: booking.scheduledAt,
@@ -110,6 +121,24 @@ export async function startDoctorMeet(
     throw new Error("This consultation is assigned to another doctor");
   }
   const meetUrl = await ensureMeet(bookingId);
+  const started = await prisma.consultationBooking.findUnique({
+    where: { id: bookingId },
+    select: { calendarEventId: true, doctorId: true },
+  });
+  const hostId = started?.doctorId || (actor.role === "DOCTOR" ? actor.userId : null);
+  if (started?.calendarEventId && hostId) {
+    const host = await prisma.user.findUnique({
+      where: { id: hostId },
+      select: { email: true },
+    });
+    if (host?.email) {
+      await inviteDoctorOntoConsultation(
+        started.calendarEventId,
+        calendarIdFor(),
+        host.email
+      ).catch(() => undefined);
+    }
+  }
   if (!booking.doctorStartedAt) {
     await prisma.consultationBooking.update({
       where: { id: booking.id },

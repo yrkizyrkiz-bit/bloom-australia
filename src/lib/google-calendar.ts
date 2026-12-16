@@ -19,6 +19,8 @@ import { google, calendar_v3 } from "googleapis";
 export interface CalendarEventData {
   doctorId: string | null;
   doctorEmail: string | null;
+  /** The assigned doctor's own Google account. Invited so they enter without knocking. */
+  hostEmail?: string | null;
   title: string;
   description: string;
   startTime: Date;
@@ -111,6 +113,7 @@ export async function createDoctorCalendarEvent(
 ): Promise<CalendarEventResult> {
   const {
     doctorId,
+    hostEmail,
     title,
     description,
     startTime,
@@ -183,6 +186,7 @@ export async function createDoctorCalendarEvent(
     guestsCanModify: false,
     guestsCanInviteOthers: false,
     anyoneCanAddSelf: false,
+    attendees: consultationAttendees([], hostEmail),
     conferenceData: {
       createRequest: {
         requestId: `sanative-${bookingId}`.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 50),
@@ -253,6 +257,52 @@ export async function createDoctorCalendarEvent(
     error: "Unknown error creating calendar event",
     requiresManualCreation: true,
   };
+}
+
+export function consultationAttendees(
+  existing: Array<{ email?: string | null; responseStatus?: string | null }>,
+  hostEmail?: string | null
+): Array<{ email: string; responseStatus: string }> {
+  const invited = new Map<string, { email: string; responseStatus: string }>();
+  for (const person of existing) {
+    const email = person.email?.trim().toLowerCase();
+    if (!email || !email.includes("@")) continue;
+    invited.set(email, { email, responseStatus: person.responseStatus || "needsAction" });
+  }
+  const host = hostEmail?.trim().toLowerCase();
+  if (host && host.includes("@")) {
+    invited.set(host, { email: host, responseStatus: "accepted" });
+  }
+  return [...invited.values()];
+}
+
+/** The assigned doctor is invited onto the clinic meeting so Meet does not make them knock. */
+export async function inviteDoctorOntoConsultation(
+  eventId: string,
+  calendarId: string,
+  hostEmail: string
+): Promise<{ success: boolean; error: string | null }> {
+  if (!isGoogleCalendarConfigured()) {
+    return { success: false, error: "Google Calendar not configured" };
+  }
+  const calendar = getCalendarClient();
+  if (!calendar) return { success: false, error: "Failed to initialize calendar client" };
+  try {
+    const existing = await calendar.events.get({ calendarId, eventId });
+    const attendees = consultationAttendees(existing.data.attendees || [], hostEmail);
+    if (attendees.length === 0) return { success: false, error: "No doctor email to invite" };
+    await calendar.events.patch({
+      calendarId,
+      eventId,
+      sendUpdates: "none",
+      requestBody: { attendees },
+    });
+    return { success: true, error: null };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error("[Google Calendar] Could not invite the doctor onto the consultation", error);
+    return { success: false, error: errorMessage };
+  }
 }
 
 function meetUrlFromEvent(event: calendar_v3.Schema$Event): string | null {

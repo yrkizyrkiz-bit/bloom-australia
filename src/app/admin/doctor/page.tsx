@@ -922,7 +922,6 @@ export default function DoctorDashboardPage() {
                           </div>
                           <div className="flex items-center gap-2 mt-2 flex-wrap">
                             {getRiskBadge(patientBrief.riskAssessment.riskLevel)}
-                            <Badge variant="outline">Triage: {patientBrief.status.triageScore || "N/A"}</Badge>
                             <EnrolledProgramBadges programs={patientBrief.enrolledPrograms} />
                           </div>
                         </div>

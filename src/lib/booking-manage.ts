@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import {
   buildEventDescription,
+  consultationAttendees,
   createDoctorCalendarEvent,
   updateCalendarEvent,
   deleteCalendarEvent,
@@ -233,6 +234,13 @@ async function syncCalendarEventForBooking(
 
   if (!booking) return { success: false, error: "Booking not found" };
 
+  const doctor = booking.doctorId
+    ? await prisma.user.findUnique({
+        where: { id: booking.doctorId },
+        select: { email: true },
+      })
+    : null;
+  const hostEmail = doctor?.email || null;
   const scheduledAt = options?.scheduledAt ?? booking.scheduledAt;
   const calendarId = resolveCalendarIdForDoctor();
   const endTime = new Date(scheduledAt.getTime() + booking.duration * 60 * 1000);
@@ -260,6 +268,7 @@ async function syncCalendarEventForBooking(
     description,
     start: { dateTime: scheduledAt.toISOString(), timeZone: CLINIC_TIMEZONE },
     end: { dateTime: endTime.toISOString(), timeZone: CLINIC_TIMEZONE },
+    ...(hostEmail ? { attendees: consultationAttendees([], hostEmail) } : {}),
   };
   const storedEventId = booking.calendarEventId?.startsWith("placeholder_") ? null : booking.calendarEventId;
 
@@ -277,6 +286,7 @@ async function syncCalendarEventForBooking(
   const created = await createDoctorCalendarEvent({
     doctorId: booking.doctorId,
     doctorEmail: calendarId,
+    hostEmail,
     title: `Sanative Consultation, ${patientName}`,
     description,
     startTime: scheduledAt,
