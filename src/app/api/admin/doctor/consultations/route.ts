@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") || "all";
     const date = searchParams.get("date"); // YYYY-MM-DD format
-    const doctorId = searchParams.get("doctorId") || session.user.id;
+    const doctorId = session.user.role === "DOCTOR" ? session.user.id : searchParams.get("doctorId");
 
     // Build date filter
     let dateFilter = {};
@@ -53,9 +53,8 @@ export async function GET(request: NextRequest) {
     // Fetch consultations
     const consultations = await prisma.consultationBooking.findMany({
       where: {
-        // Filter by doctor if specified (for doctors viewing their own)
-        // Admin can see all
-        ...(session.user.role === "DOCTOR" ? { doctorId } : {}),
+        // A doctor only sees consultations assigned to them. Admin can see all, or one doctor when asked.
+        ...(doctorId ? { doctorId } : {}),
         ...statusFilter,
         ...dateFilter,
       },
@@ -73,6 +72,8 @@ export async function GET(request: NextRequest) {
         patientBmi: true,
         riskFlags: true,
         doctorBriefUrl: true,
+        meetUrl: true,
+        doctorStartedAt: true,
         selectedPlan: true,
         createdAt: true,
         user: {
@@ -186,6 +187,8 @@ export async function GET(request: NextRequest) {
           patientBmi: consultation.patientBmi,
           riskFlags: consultation.riskFlags,
           doctorBriefUrl: consultation.doctorBriefUrl,
+          meetUrl: consultation.meetUrl,
+          doctorStartedAt: consultation.doctorStartedAt?.toISOString() || null,
           selectedPlan: consultation.selectedPlan,
           patient: {
             id: user.id,

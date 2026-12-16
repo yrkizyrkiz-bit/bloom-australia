@@ -3,6 +3,8 @@ import { cn } from "@/lib/utils";
 import { stepStateLabel, type CareJourneyStepView } from "@/lib/portal/care-journey";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import { JourneyStepFrame, journeyCardStyle } from "./JourneyStepFrame";
+import { ConsultationVideo } from "./ConsultationVideo";
+import { RescheduleVisitButton } from "./RescheduleVisitButton";
 
 /** The health-check steps. A click opens that step's action. */
 export function JourneyRail({
@@ -10,11 +12,13 @@ export function JourneyRail({
   showPlanLink = true,
   showHeading = true,
   planHref,
+  onRescheduled,
 }: {
   steps: CareJourneyStepView[];
   showPlanLink?: boolean;
   showHeading?: boolean;
   planHref?: string;
+  onRescheduled?: () => void;
 }) {
   return (
     <section className="rounded-xl border border-border bg-card p-5" aria-labelledby={showHeading ? "care-journey-heading" : undefined}>
@@ -47,13 +51,35 @@ export function JourneyRail({
                 {String(index + 1).padStart(2, "0")} · {stepStateLabel(step.state)}
               </p>
               <p className="mt-1 font-serif text-lg leading-tight">{step.title}</p>
-              {step.note ? <p className={cn("mt-1 text-sm leading-snug", style.muted)}>{step.note}</p> : null}
-              <p className={cn("mt-2 text-sm font-medium", style.muted)}>{step.action.label}</p>
+              {step.visit ? (
+                <p className={cn("mt-1 text-sm leading-snug", style.muted)}>
+                  {step.visit.when}
+                  <span className="block">{step.visit.detail}</span>
+                </p>
+              ) : step.note ? (
+                <p className={cn("mt-1 text-sm leading-snug", style.muted)}>{step.note}</p>
+              ) : null}
+              {step.visit?.bookingId && step.visit.video ? (
+                <ConsultationVideo
+                  bookingId={step.visit.bookingId}
+                  video={step.visit.video}
+                  className={cn("mt-2 block text-sm", style.muted)}
+                />
+              ) : null}
+              {step.visit?.bookingId ? (
+                <RescheduleVisitButton
+                  visit={step.visit}
+                  onDone={onRescheduled}
+                  className={cn("mt-2 text-sm font-medium", style.muted)}
+                />
+              ) : (
+                <p className={cn("mt-2 text-sm font-medium", style.muted)}>{step.action.label}</p>
+              )}
             </>
           );
           return (
             <JourneyStepFrame key={step.id} index={index} state={step.state} stepType={step.stepType} last={index === steps.length - 1}>
-              {href ? (
+              {href && !step.visit?.bookingId ? (
                 <Link href={href} className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]">
                   {body}
                 </Link>

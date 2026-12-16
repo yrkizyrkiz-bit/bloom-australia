@@ -6,9 +6,10 @@
  *
  * Environment variables required:
  * - GOOGLE_CALENDAR_CREDENTIALS: Base64-encoded service account JSON key
- * - GOOGLE_CALENDAR_FALLBACK_ID: Fallback calendar ID for events without doctor assignment
+ * - GOOGLE_CALENDAR_FALLBACK_ID: Clinic calendar ID. Consultations are written here.
+ * - GOOGLE_CALENDAR_IMPERSONATE: Workspace user the service account acts as.
  *
- * Each doctor can have their own calendar linked via email/calendar ID.
+ * The service account uses domain-wide delegation. The clinic calendar is not shared outside the organisation.
  */
 
 import { google, calendar_v3 } from "googleapis";
@@ -40,6 +41,7 @@ export interface CalendarEventResult {
   eventId: string | null;
   calendarId: string | null;
   htmlLink: string | null;
+  meetUrl: string | null;
   error: string | null;
   requiresManualCreation: boolean;
 }
@@ -48,6 +50,16 @@ export interface CalendarEventResult {
 
 const TIMEZONE = "Australia/Sydney";
 const FALLBACK_CALENDAR_ID = process.env.GOOGLE_CALENDAR_FALLBACK_ID || "primary";
+/** Create and edit events only. This cannot change calendar sharing. */
+const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+
+/** Workspace mailbox the service account acts as. Keeps the calendar inside the organisation. */
+function clinicCalendarUser(): string | undefined {
+  const explicit = process.env.GOOGLE_CALENDAR_IMPERSONATE?.trim();
+  if (explicit) return explicit;
+  if (FALLBACK_CALENDAR_ID.includes("@")) return FALLBACK_CALENDAR_ID;
+  return undefined;
+}
 
 // Check if Google Calendar is configured
 function isGoogleCalendarConfigured(): boolean {
@@ -71,7 +83,8 @@ function getCalendarClient(): calendar_v3.Calendar | null {
     const auth = new google.auth.JWT({
       email: credentials.client_email,
       key: credentials.private_key,
-      scopes: ["https://www.googleapis.com/auth/calendar"],
+      scopes: [CALENDAR_SCOPE],
+      subject: clinicCalendarUser(),
     });
 
     // Return calendar client
@@ -98,7 +111,6 @@ export async function createDoctorCalendarEvent(
 ): Promise<CalendarEventResult> {
   const {
     doctorId,
-    doctorEmail,
     title,
     description,
     startTime,
@@ -123,6 +135,7 @@ export async function createDoctorCalendarEvent(
       eventId: `placeholder_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 8)}`,
       calendarId: null,
       htmlLink: null,
+      meetUrl: null,
       error: "Google Calendar not configured (GOOGLE_CALENDAR_CREDENTIALS not set)",
       requiresManualCreation: true,
     };
@@ -135,6 +148,7 @@ export async function createDoctorCalendarEvent(
       eventId: null,
       calendarId: null,
       htmlLink: null,
+      meetUrl: null,
       error: "Failed to initialize Google Calendar client",
       requiresManualCreation: true,
     };
@@ -166,8 +180,15 @@ export async function createDoctorCalendarEvent(
       dateTime: endTime.toISOString(),
       timeZone: TIMEZONE,
     },
-    // Add conferencing data for phone consultation
-    conferenceData: undefined, // Phone call, not video
+    guestsCanModify: false,
+    guestsCanInviteOthers: false,
+    anyoneCanAddSelf: false,
+    conferenceData: {
+      createRequest: {
+        requestId: `sanative-${bookingId}`.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 50),
+        conferenceSolutionKey: { type: "hangoutsMeet" },
+      },
+    },
     // Add reminders
     reminders: {
       useDefault: false,
@@ -191,61 +212,19 @@ export async function createDoctorCalendarEvent(
     colorId: "10",
   };
 
-  // Try to create on doctor's calendar first
-  const targetCalendarId = doctorEmail || FALLBACK_CALENDAR_ID;
-  let triedDoctorCalendar = false;
-
-  if (doctorEmail && doctorEmail !== FALLBACK_CALENDAR_ID) {
-    triedDoctorCalendar = true;
-    try {
-      console.log(`[Google Calendar] Creating event on doctor calendar: ${doctorEmail}`);
-
-      const response = await calendar.events.insert({
-        calendarId: doctorEmail,
-        requestBody: event,
-        sendUpdates: "all", // Notify attendees
-      });
-
-      if (response.data.id) {
-        console.log(`[Google Calendar] Event created successfully: ${response.data.id}`);
-        return {
-          success: true,
-          eventId: response.data.id,
-          calendarId: doctorEmail,
-          htmlLink: response.data.htmlLink || null,
-          error: null,
-          requiresManualCreation: false,
-        };
-      }
-    } catch (doctorCalendarError) {
-      console.error(`[Google Calendar] Failed to create on doctor calendar:`, doctorCalendarError);
-      // Fall through to fallback calendar
-    }
-  }
-
-  // Try fallback calendar
   try {
-    console.log(`[Google Calendar] Creating event on fallback calendar: ${FALLBACK_CALENDAR_ID}`);
+    console.log(`[Google Calendar] Creating event on clinic calendar: ${FALLBACK_CALENDAR_ID}`);
+    const created = await insertConsultationEvent(calendar, FALLBACK_CALENDAR_ID, event, "none");
 
-    // Add note if this is a fallback
-    if (triedDoctorCalendar) {
-      event.description = `⚠️ NOTE: Event created on fallback calendar (doctor calendar unavailable)\n\n${event.description}`;
-    }
-
-    const response = await calendar.events.insert({
-      calendarId: FALLBACK_CALENDAR_ID,
-      requestBody: event,
-      sendUpdates: "none",
-    });
-
-    if (response.data.id) {
-      console.log(`[Google Calendar] Event created on fallback: ${response.data.id}`);
+    if (created?.id) {
+      console.log(`[Google Calendar] Event created: ${created.id}`);
       return {
         success: true,
-        eventId: response.data.id,
+        eventId: created.id,
         calendarId: FALLBACK_CALENDAR_ID,
-        htmlLink: response.data.htmlLink || null,
-        error: triedDoctorCalendar ? "Created on fallback calendar (doctor calendar unavailable)" : null,
+        htmlLink: created.htmlLink || null,
+        meetUrl: meetUrlFromEvent(created),
+        error: null,
         requiresManualCreation: false,
       };
     }
@@ -258,6 +237,7 @@ export async function createDoctorCalendarEvent(
       eventId: null,
       calendarId: null,
       htmlLink: null,
+      meetUrl: null,
       error: `Failed to create calendar event: ${errorMessage}`,
       requiresManualCreation: true,
     };
@@ -269,9 +249,77 @@ export async function createDoctorCalendarEvent(
     eventId: null,
     calendarId: null,
     htmlLink: null,
+    meetUrl: null,
     error: "Unknown error creating calendar event",
     requiresManualCreation: true,
   };
+}
+
+function meetUrlFromEvent(event: calendar_v3.Schema$Event): string | null {
+  const video = event.conferenceData?.entryPoints?.find((entry) => entry.entryPointType === "video");
+  return video?.uri || event.hangoutLink || null;
+}
+
+async function insertConsultationEvent(
+  calendar: calendar_v3.Calendar,
+  calendarId: string,
+  event: calendar_v3.Schema$Event,
+  sendUpdates: "all" | "none"
+): Promise<calendar_v3.Schema$Event | null> {
+  try {
+    const response = await calendar.events.insert({
+      calendarId,
+      requestBody: event,
+      sendUpdates,
+      conferenceDataVersion: 1,
+    });
+    return response.data;
+  } catch (error) {
+    console.error(`[Google Calendar] Meet creation failed on ${calendarId}:`, error);
+    const withoutMeet = { ...event, conferenceData: undefined };
+    try {
+      const response = await calendar.events.insert({
+        calendarId,
+        requestBody: withoutMeet,
+        sendUpdates,
+      });
+      return response.data;
+    } catch (retryError) {
+      console.error(`[Google Calendar] Event creation failed on ${calendarId}:`, retryError);
+      return null;
+    }
+  }
+}
+
+/** Add a Google Meet to a consultation that is already on the doctor's calendar. */
+export async function addMeetToCalendarEvent(
+  eventId: string,
+  calendarId: string
+): Promise<{ meetUrl: string | null; error: string | null }> {
+  if (!isGoogleCalendarConfigured()) {
+    return { meetUrl: null, error: "Google Calendar not configured" };
+  }
+  const calendar = getCalendarClient();
+  if (!calendar) return { meetUrl: null, error: "Failed to initialize calendar client" };
+  try {
+    const response = await calendar.events.patch({
+      calendarId,
+      eventId,
+      conferenceDataVersion: 1,
+      requestBody: {
+        conferenceData: {
+          createRequest: {
+            requestId: `sanative-${eventId}-${Date.now()}`.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 50),
+            conferenceSolutionKey: { type: "hangoutsMeet" },
+          },
+        },
+      },
+    });
+    return { meetUrl: meetUrlFromEvent(response.data), error: null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { meetUrl: null, error: message };
+  }
 }
 
 // ─── Helper Functions ─────────────────────────────────────────────────────────
@@ -301,7 +349,12 @@ export function buildEventDescription(data: {
   scheduleHistory?: CalendarScheduleHistoryEntry[];
 }): string {
   const lines = [
-    `📞 PHONE CONSULTATION`,
+    `VIDEO CONSULTATION`,
+    `Open this event from your calendar and start Google Meet.`,
+    `Admit the member from the waiting room.`,
+    `Record only after the member agrees. The host starts recording in Google Meet.`,
+    `Confirm who the member is and where they are before you begin.`,
+    `If they need emergency care, direct them to call 000.`,
     ``,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `PATIENT DETAILS`,
@@ -423,7 +476,8 @@ export async function updateCalendarEvent(
  */
 export async function deleteCalendarEvent(
   eventId: string,
-  calendarId: string
+  calendarId: string,
+  sendUpdates: "all" | "none" = "all"
 ): Promise<{ success: boolean; error: string | null }> {
   if (!isGoogleCalendarConfigured()) {
     return { success: false, error: "Google Calendar not configured" };
@@ -438,7 +492,7 @@ export async function deleteCalendarEvent(
     await calendar.events.delete({
       calendarId,
       eventId,
-      sendUpdates: "all",
+      sendUpdates,
     });
 
     return { success: true, error: null };
@@ -446,6 +500,57 @@ export async function deleteCalendarEvent(
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`[Google Calendar] Failed to delete event:`, error);
     return { success: false, error: errorMessage };
+  }
+}
+
+function eventBelongsToBooking(event: calendar_v3.Schema$Event, bookingId: string): boolean {
+  return (
+    event.extendedProperties?.private?.sanativeBookingId === bookingId ||
+    (event.description || "").includes(`Booking ID: ${bookingId}`)
+  );
+}
+
+/** Remove every clinic-calendar event for a booking except the one that was just moved. */
+export async function removeBookingCalendarEvents(
+  bookingId: string,
+  calendarId: string,
+  keepEventId?: string | null
+): Promise<{ removed: number; error: string | null }> {
+  if (!isGoogleCalendarConfigured()) return { removed: 0, error: "Google Calendar not configured" };
+  const calendar = getCalendarClient();
+  if (!calendar) return { removed: 0, error: "Failed to initialize calendar client" };
+
+  try {
+    const [byProperty, byText] = await Promise.all([
+      calendar.events.list({
+        calendarId,
+        privateExtendedProperty: [`sanativeBookingId=${bookingId}`],
+        singleEvents: true,
+        showDeleted: false,
+        maxResults: 20,
+      }),
+      calendar.events.list({
+        calendarId,
+        q: bookingId,
+        singleEvents: true,
+        showDeleted: false,
+        maxResults: 20,
+      }),
+    ]);
+    const seen = new Set<string>();
+    const events = [...(byProperty.data.items || []), ...(byText.data.items || [])].filter((event) => {
+      if (!event.id || seen.has(event.id) || event.id === keepEventId) return false;
+      if (!eventBelongsToBooking(event, bookingId)) return false;
+      seen.add(event.id);
+      return true;
+    });
+    for (const event of events) {
+      await calendar.events.delete({ calendarId, eventId: event.id!, sendUpdates: "none" });
+    }
+    return { removed: events.length, error: null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { removed: 0, error: message };
   }
 }
 
@@ -465,7 +570,7 @@ export async function checkCalendarAccess(
   }
 
   try {
-    await calendar.calendars.get({ calendarId });
+    await calendar.events.list({ calendarId, maxResults: 1 });
     return { accessible: true, error: null };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);

@@ -3,6 +3,8 @@ import { join } from "path";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_HEALTH_CHECK_STEPS,
+  advanceCompletedOnboarding,
+  attachVisits,
   inferHealthCheckSteps,
   isHealthCheckEnrolment,
   parseCareJourneyDraft,
@@ -89,7 +91,7 @@ describe("health-check journey", () => {
     );
     expect(stepAction({ stepType: "MEET_DOCTOR", state: "CURRENT" }, false)).toEqual({
       href: "/dashboard/care-team",
-      label: "Book or reschedule",
+      label: "Book",
     });
     expect(stepAction({ stepType: "ONBOARDING", state: "CURRENT" }, false).href).toBe(
       "/dashboard/settings?tab=health"
@@ -140,6 +142,79 @@ describe("health-check journey", () => {
     );
   });
 
+  it("closes onboarding once the health background is complete", () => {
+    const open = inferHealthCheckSteps(EMPTY);
+    expect(advanceCompletedOnboarding(open, false)[0]?.state).toBe("CURRENT");
+    const closed = advanceCompletedOnboarding(open, true);
+    expect(closed.map((step) => step.state).slice(0, 2)).toEqual(["DONE", "CURRENT"]);
+    const skipped = open.map((step, index) => (index === 0 ? { ...step, state: "SKIPPED" as const } : step));
+    expect(advanceCompletedOnboarding(skipped, true)[0]?.state).toBe("SKIPPED");
+  });
+
+  it("shows the booked doctor visit on the meet your doctor step", () => {
+    const steps = inferHealthCheckSteps({ ...EMPTY, onboardingComplete: true }).map((step, index) =>
+      toStepView({ ...step, id: String(index), position: index }, false)
+    );
+    const withVisit = attachVisits(
+      steps,
+      [
+        {
+          bookingId: "booked-visit",
+          scheduledAt: new Date("2026-12-16T22:30:00.000Z"),
+          duration: 30,
+          appointmentType: "PHONE_CONSULT",
+        },
+      ],
+      new Date("2026-12-15T00:00:00.000Z")
+    );
+    const meet = withVisit.find((step) => step.stepType === "MEET_DOCTOR");
+    expect(meet?.visit).toEqual({
+      bookingId: "booked-visit",
+      scheduledAt: "2026-12-16T22:30:00.000Z",
+      when: "Thu 17 Dec 2026, 9:30 am",
+      detail: "Video consult · 30 min",
+      video: null,
+    });
+    expect(meet?.action).toEqual({ href: null, label: "Reschedule" });
+    const waiting = attachVisits(steps, [
+      {
+        bookingId: "booked-visit",
+        scheduledAt: new Date("2026-12-16T22:30:00.000Z"),
+        duration: 30,
+        appointmentType: "PHONE_CONSULT",
+        meetUrl: "https://meet.google.com/example",
+        doctorStartedAt: null,
+      },
+    ]);
+    expect(waiting.find((step) => step.stepType === "MEET_DOCTOR")?.visit?.video).toBe("waiting");
+    const ready = attachVisits(steps, [
+      {
+        bookingId: "booked-visit",
+        scheduledAt: new Date("2026-12-16T22:30:00.000Z"),
+        duration: 30,
+        appointmentType: "PHONE_CONSULT",
+        meetUrl: "https://meet.google.com/example",
+        doctorStartedAt: new Date("2026-12-17T00:00:00.000Z"),
+      },
+    ]);
+    expect(ready.find((step) => step.stepType === "MEET_DOCTOR")?.visit?.video).toBe("ready");
+    expect(ready.find((step) => step.stepType === "MEET_DOCTOR")?.visit?.detail).toContain("Video consult");
+    expect(withVisit.filter((step) => step.visit).length).toBe(1);
+    const past = attachVisits(
+      steps,
+      [
+        {
+          bookingId: "old-visit",
+          scheduledAt: new Date("2026-09-11T08:30:00.000Z"),
+          duration: 30,
+          appointmentType: "PHONE_CONSULT",
+        },
+      ],
+      new Date("2026-12-15T00:00:00.000Z")
+    );
+    expect(past.every((step) => step.visit === null)).toBe(true);
+  });
+
   it("turns the due plan step into a task the member can start", () => {
     const fresh = inferHealthCheckSteps(EMPTY).map((step, index) =>
       toStepView({ ...step, id: String(index), position: index }, false)
@@ -181,6 +256,14 @@ describe("health-check journey", () => {
     expect(service).not.toContain("biomarkerResult.update");
     expect(read("src/app/api/public/membership-checkout/quiz/route.ts")).toContain("ensurePublishedCareJourney");
     expect(read("src/app/api/portal/biomarkers-checkout/confirm/route.ts")).toContain("ensurePublishedCareJourney");
+    expect(service).toContain("advanceCompletedOnboarding");
+    expect(service).toContain("consultationBooking");
+    expect(read("src/components/portal/journey/JourneyRail.tsx")).toContain("step.visit");
+    expect(read("src/components/portal/journey/JourneyRail.tsx")).toContain("RescheduleVisitButton");
+    expect(read("src/app/api/portal/bookings/reschedule/route.ts")).toContain("rescheduleConsultationBooking");
+    expect(read("src/components/admin/RescheduleBookingDialog.tsx")).toContain('audience === "member"');
+    expect(read("src/components/admin/RescheduleBookingDialog.tsx")).not.toContain("rescheduleConsultationBooking");
+    expect(read("src/lib/portal/health-background-service.ts")).toContain("syncPublishedOnboarding");
     const rail = read("src/components/portal/timeline/TimelineView.tsx");
     expect(rail).toContain("JourneyRail");
     expect(read("src/components/portal/journey/JourneyRail.tsx")).toContain("JourneyStepFrame");
@@ -194,7 +277,7 @@ describe("health-check journey", () => {
     expect(overview).toContain("/api/portal/journey");
     expect(overview).toContain("Next step");
     expect(overview).toContain("planTasks");
-    expect(overview).toContain("What to do next");
+    expect(overview).toContain("Coming up");
     expect(overview).toContain("items-stretch");
     expect(overview).toContain("md:justify-evenly");
     expect(overview).toContain("GeorgeMascot");

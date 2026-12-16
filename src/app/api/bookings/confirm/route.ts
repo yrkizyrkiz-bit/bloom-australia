@@ -897,6 +897,7 @@ export async function POST(req: NextRequest) {
             selectedPlan: selectedPlan || booking.selectedPlan,
             holdExpiresAt: null,
             calendarEventId,
+            ...(calendarResult.meetUrl ? { meetUrl: calendarResult.meetUrl } : {}),
             doctorBriefUrl,
             ...(bookingUserId && !booking.userId ? { userId: bookingUserId } : {}),
           },

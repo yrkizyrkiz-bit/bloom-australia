@@ -45,7 +45,13 @@ export default function JourneyPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PortalPageHeader title="Your Journey" description="The steps in your health check." />
-      <JourneyRail steps={journey.steps} showPlanLink={false} showHeading={false} planHref="#action-plan" />
+      <JourneyRail
+        steps={journey.steps}
+        showPlanLink={false}
+        showHeading={false}
+        planHref="#action-plan"
+        onRescheduled={() => void refetch()}
+      />
       {hasServices ? (
         <ActionPlanPurchase
           services={journey.actionPlan.services}

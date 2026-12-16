@@ -1,3 +1,4 @@
+import { syncPublishedOnboarding } from "@/lib/portal/care-journey-service";
 import { prisma } from "@/lib/prisma";
 import {
   buildHealthBackgroundPrefill,
@@ -154,5 +155,6 @@ export async function saveHealthBackground(
     create: { userId, ...data, prefilledAt: now },
     update: data,
   });
+  if (saved.completedAt) await syncPublishedOnboarding(userId);
   return toRecord(saved);
 }

@@ -266,14 +266,55 @@ export type MembershipCheckoutPayment = {
   clientSecret: string | null;
 };
 
-function isMembershipSubscription(
-  subscription: Stripe.Subscription,
-  userId: string
-): boolean {
+export function isSanativeMembershipSubscription(subscription: {
+  metadata?: { purchaseType?: string | null; productSlug?: string | null } | null;
+}): boolean {
   return (
-    subscription.metadata?.purchaseType === "sanative_membership" &&
-    subscription.metadata?.userId === userId
+    subscription.metadata?.purchaseType === "sanative_membership" ||
+    subscription.metadata?.productSlug === "sanative_membership"
   );
+}
+
+const SUPERSEDED_MEMBERSHIP_STATUSES = [
+  "active",
+  "trialing",
+  "past_due",
+  "incomplete",
+  "unpaid",
+] as const;
+
+/**
+ * A repeat membership checkout used to leave the previous Stripe subscription
+ * active. The portal lists every active subscription, so the member saw
+ * several copies of the same annual plan. Keep the subscription just saved
+ * and cancel the others on that customer. No proration and no new invoice.
+ */
+export async function retireSupersededMembershipSubscriptions(params: {
+  customerId?: string | null;
+  keepSubscriptionId?: string | null;
+}): Promise<number> {
+  if (!params.customerId || !params.keepSubscriptionId) return 0;
+  const stripe = getStripe();
+  if (!stripe) return 0;
+
+  let retired = 0;
+  for (const status of SUPERSEDED_MEMBERSHIP_STATUSES) {
+    const list = await stripe.subscriptions.list({
+      customer: params.customerId,
+      status,
+      limit: 20,
+    });
+    for (const subscription of list.data) {
+      if (subscription.id === params.keepSubscriptionId) continue;
+      if (!isSanativeMembershipSubscription(subscription)) continue;
+      await stripe.subscriptions.cancel(subscription.id, {
+        prorate: false,
+        invoice_now: false,
+      });
+      retired += 1;
+    }
+  }
+  return retired;
 }
 
 async function paymentFromSubscription(
@@ -304,13 +345,15 @@ export async function resumeOrCreateMembershipCheckoutPayment(params: {
 }): Promise<MembershipCheckoutPayment> {
   const stripe = getStripe();
   if (!stripe) throw new Error("Stripe is not configured");
+  // The Stripe customer is already this member. Any membership on that customer counts.
+  void params.userId;
 
   const [active, incomplete] = await Promise.all([
     stripe.subscriptions.list({ customer: params.customerId, status: "active", limit: 20 }),
     stripe.subscriptions.list({ customer: params.customerId, status: "incomplete", limit: 20 }),
   ]);
 
-  const activeMembership = active.data.find((sub) => isMembershipSubscription(sub, params.userId));
+  const activeMembership = active.data.find((sub) => isSanativeMembershipSubscription(sub));
   if (activeMembership) {
     const payment = await paymentFromSubscription(stripe, activeMembership);
     return {
@@ -322,7 +365,7 @@ export async function resumeOrCreateMembershipCheckoutPayment(params: {
   }
 
   for (const subscription of incomplete.data.filter((sub) =>
-    isMembershipSubscription(sub, params.userId)
+    isSanativeMembershipSubscription(sub)
   )) {
     const payment = await paymentFromSubscription(stripe, subscription);
     if (!payment) continue;

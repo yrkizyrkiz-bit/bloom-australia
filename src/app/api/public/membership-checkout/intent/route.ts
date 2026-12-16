@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { resolveSanativeMembershipStripePriceId } from "@/lib/portal/sanative-membership";
-import { createIncompleteSubscription } from "@/lib/portal/stripe-subscription";
+import { resumeOrCreateMembershipCheckoutPayment } from "@/lib/portal/stripe-subscription";
 import {
   bindCheckoutEmail,
   verifyVerifiedContactToken,
@@ -159,13 +159,25 @@ export async function POST(req: NextRequest) {
       userId: identity.userId || "",
     };
 
-    const { subscriptionId, clientSecret, paymentIntentId } =
-      await createIncompleteSubscription({
-        customerId,
-        items: [{ priceId: stripePriceId }],
-        metadata,
-        description: `${pricing.productName}, annual membership (auto-renews)`,
-      });
+    const payment = await resumeOrCreateMembershipCheckoutPayment({
+      customerId,
+      userId: identity.userId || "",
+      stripePriceId,
+      metadata,
+      description: `${pricing.productName}, annual membership (auto-renews)`,
+    });
+
+    if (payment.alreadyPaid) {
+      return NextResponse.json(
+        {
+          error:
+            "Sanative Membership is already active on this account. Manage it from billing instead of starting another plan.",
+        },
+        { status: 409 }
+      );
+    }
+
+    const { subscriptionId, clientSecret, paymentIntentId } = payment;
 
     // Empty string clears a receipt email. Stripe emails a receipt and invoice PDF when one is set, even with Dashboard emails off.
     await stripe.paymentIntents

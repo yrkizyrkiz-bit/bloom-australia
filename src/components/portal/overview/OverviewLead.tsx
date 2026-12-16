@@ -12,6 +12,8 @@ import {
   type PlanTask,
 } from "@/lib/portal/care-journey";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+import { ConsultationVideo } from "@/components/portal/journey/ConsultationVideo";
+import { RescheduleVisitButton } from "@/components/portal/journey/RescheduleVisitButton";
 
 type OverviewLeadProps = {
   firstName: string;
@@ -31,7 +33,9 @@ export function OverviewLead({
   biologicalAge,
   chronologicalAge,
 }: OverviewLeadProps) {
-  const { data, isLoading: journeyLoading } = useApi<{ journey: MemberCareJourney | null }>("/api/portal/journey");
+  const { data, isLoading: journeyLoading, refetch } = useApi<{ journey: MemberCareJourney | null }>(
+    "/api/portal/journey"
+  );
   const steps = data?.journey?.steps ?? [];
   const due = steps.filter((step) => step.state === "CURRENT" || step.state === "UPCOMING");
   const plan = planTasks(journeyLoading ? [] : steps);
@@ -60,10 +64,32 @@ export function OverviewLead({
               {due.map((step) => {
                 const row = (
                   <>
-                    <span className="min-w-0 truncate text-sm font-medium text-white">{step.title}</span>
-                    <span className="shrink-0 text-xs text-white/75">
-                      {step.state === "CURRENT" ? step.action.label : stepStateLabel(step.state)}
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-white">{step.title}</span>
+                      {step.visit ? (
+                        <span className="mt-0.5 block truncate text-xs text-white/75">
+                          {step.visit.when} · {step.visit.detail}
+                        </span>
+                      ) : null}
                     </span>
+                    {step.visit?.bookingId && step.visit.video ? (
+                      <ConsultationVideo
+                        bookingId={step.visit.bookingId}
+                        video={step.visit.video}
+                        className="shrink-0 text-xs text-white/90"
+                      />
+                    ) : null}
+                    {step.visit?.bookingId ? (
+                      <RescheduleVisitButton
+                        visit={step.visit}
+                        onDone={() => void refetch()}
+                        className="shrink-0 text-xs font-medium text-white/90"
+                      />
+                    ) : (
+                      <span className="shrink-0 text-xs text-white/75">
+                        {step.state === "CURRENT" ? step.action.label : stepStateLabel(step.state)}
+                      </span>
+                    )}
                   </>
                 );
                 const className = stepRowClass(step.stepType, step.state === "CURRENT");
@@ -115,7 +141,7 @@ export function OverviewLead({
 
           <section className="flex flex-col rounded-[28px] bg-gradient-to-br from-[#5c7a52] to-[#3d4f38] p-4 text-white shadow-[0_18px_40px_-24px_rgba(26,26,26,0.55)] sm:p-5 md:min-h-0 md:flex-1">
             <span className="inline-flex w-fit rounded-full bg-black/15 px-3 py-1 text-[11px] font-medium tracking-wide text-white">
-              What to do next
+              Coming up
             </span>
             <div className="mt-3 flex items-center gap-3">
               <GeorgeMascot size="sm" cropFace />

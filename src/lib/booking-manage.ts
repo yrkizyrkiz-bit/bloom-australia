@@ -2,10 +2,13 @@ import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import {
   buildEventDescription,
+  createDoctorCalendarEvent,
   updateCalendarEvent,
   deleteCalendarEvent,
+  removeBookingCalendarEvents,
 } from "@/lib/google-calendar";
 import { CLINIC_TIMEZONE } from "@/lib/australia-timezone";
+import { attachConsultationMeet } from "@/lib/telehealth/meet-service";
 import { formatSydneyDate, formatSydneyTime } from "@/lib/sydney-time";
 
 const FALLBACK_CALENDAR_ID = process.env.GOOGLE_CALENDAR_FALLBACK_ID || "primary";
@@ -213,13 +216,8 @@ ${historyLines.length > 0 ? `## Schedule changes\n${historyLines.join("\n")}` : 
   }
 }
 
-async function resolveCalendarIdForDoctor(doctorId: string | null): Promise<string> {
-  if (!doctorId) return FALLBACK_CALENDAR_ID;
-  const doctor = await prisma.user.findUnique({
-    where: { id: doctorId },
-    select: { email: true },
-  });
-  return doctor?.email || FALLBACK_CALENDAR_ID;
+function resolveCalendarIdForDoctor(): string {
+  return FALLBACK_CALENDAR_ID;
 }
 
 async function syncCalendarEventForBooking(
@@ -233,12 +231,10 @@ async function syncCalendarEventForBooking(
     },
   });
 
-  if (!booking?.calendarEventId) {
-    return { success: true };
-  }
+  if (!booking) return { success: false, error: "Booking not found" };
 
   const scheduledAt = options?.scheduledAt ?? booking.scheduledAt;
-  const calendarId = await resolveCalendarIdForDoctor(booking.doctorId);
+  const calendarId = resolveCalendarIdForDoctor();
   const endTime = new Date(scheduledAt.getTime() + booking.duration * 60 * 1000);
   const patientName = booking.user
     ? `${booking.user.firstName} ${booking.user.lastName}`.trim()
@@ -259,13 +255,55 @@ async function syncCalendarEventForBooking(
     currentAppointmentTime: formatConsultationTime(scheduledAt),
     scheduleHistory,
   });
-
-  return updateCalendarEvent(booking.calendarEventId, calendarId, {
+  const eventPatch = {
     summary: `Sanative Consultation, ${patientName}`,
     description,
     start: { dateTime: scheduledAt.toISOString(), timeZone: CLINIC_TIMEZONE },
     end: { dateTime: endTime.toISOString(), timeZone: CLINIC_TIMEZONE },
+  };
+  const storedEventId = booking.calendarEventId?.startsWith("placeholder_") ? null : booking.calendarEventId;
+
+  if (storedEventId) {
+    const moved = await updateCalendarEvent(storedEventId, calendarId, eventPatch);
+    if (moved.success) {
+      await removeBookingCalendarEvents(booking.id, calendarId, storedEventId);
+      return moved;
+    }
+  }
+
+  await removeBookingCalendarEvents(booking.id, calendarId);
+  if (storedEventId) await deleteCalendarEvent(storedEventId, calendarId, "none");
+
+  const created = await createDoctorCalendarEvent({
+    doctorId: booking.doctorId,
+    doctorEmail: calendarId,
+    title: `Sanative Consultation, ${patientName}`,
+    description,
+    startTime: scheduledAt,
+    endTime,
+    patientName,
+    patientPhone: booking.patientPhone || booking.user?.phone || null,
+    patientEmail: null,
+    selectedPlan: booking.selectedPlan,
+    appointmentType: booking.appointmentType,
+    doctorBriefUrl: booking.doctorBriefUrl,
+    paymentStatus: booking.paymentIntentId ? "PAID" : "PENDING",
+    intakeId: booking.intakeId,
+    riskFlags: booking.riskFlags,
+    patientBmi: booking.patientBmi,
+    bookingId: booking.id,
   });
+  if (!created.success || !created.eventId || created.eventId.startsWith("placeholder_")) {
+    return { success: false, error: created.error };
+  }
+  await prisma.consultationBooking.update({
+    where: { id: booking.id },
+    data: {
+      calendarEventId: created.eventId,
+      ...(created.meetUrl ? { meetUrl: created.meetUrl } : {}),
+    },
+  });
+  return { success: true, error: null };
 }
 
 async function syncCalendarOnCancel(
@@ -273,16 +311,7 @@ async function syncCalendarOnCancel(
 ): Promise<void> {
   if (!booking.calendarEventId) return;
 
-  let calendarId = FALLBACK_CALENDAR_ID;
-  if (booking.doctorId) {
-    const doctor = await prisma.user.findUnique({
-      where: { id: booking.doctorId },
-      select: { email: true },
-    });
-    if (doctor?.email) calendarId = doctor.email;
-  }
-
-  await deleteCalendarEvent(booking.calendarEventId, calendarId);
+  await deleteCalendarEvent(booking.calendarEventId, FALLBACK_CALENDAR_ID);
 }
 
 async function notifyMember(
@@ -345,6 +374,7 @@ export async function rescheduleConsultationBooking(
       data: {
         scheduledAt: newScheduledAt,
         status: "BOOKING_CONFIRMED",
+        appointmentType: "VIDEO_CONSULT",
         holdExpiresAt: null,
       },
     });
@@ -408,6 +438,9 @@ export async function rescheduleConsultationBooking(
   const calendarResult = await syncCalendarEventForBooking(bookingId, {
     scheduledAt: newScheduledAt,
   });
+  await attachConsultationMeet(bookingId).catch(() => {
+    console.error("[telehealth] The video consultation link was not added");
+  });
 
   await prisma.activityLog.create({
     data: {
@@ -427,16 +460,17 @@ export async function rescheduleConsultationBooking(
 
   if (options.notifyMember !== false && booking.user?.email) {
     const name = booking.user.firstName || "there";
+    const byMember = actor.role === "MEMBER";
     await notifyMember(
       booking.user.email,
       name,
       "Your Sanative consultation has been rescheduled",
       `<p>Hi ${name},</p>
-       <p>Your consultation has been rescheduled by our care team.</p>
+       <p>${byMember ? "You have rescheduled your consultation." : "Your consultation has been rescheduled by our care team."}</p>
        <p><strong>New time:</strong> ${formatConsultationTime(newScheduledAt)} (Sydney time)</p>
        <p><strong>Previous time:</strong> ${formatConsultationTime(previousAt)}</p>
-       ${options.reason ? `<p><strong>Note:</strong> ${options.reason}</p>` : ""}
-       <p>We'll call you at your appointment time. If you have questions, reply to this email or contact your care partner.</p>`
+       ${!byMember && options.reason ? `<p><strong>Note:</strong> ${options.reason}</p>` : ""}
+       <p>This is a video consultation. Your doctor starts it and admits you from the waiting room. If you have questions, reply to this email or contact your care partner.</p>`
     );
   }
 
@@ -805,8 +839,7 @@ export async function createStaffConsultationBooking(
   const bookingType = STAFF_BOOKING_TYPES.has(options.bookingType || "")
     ? options.bookingType!
     : "CONSULTATION";
-  const appointmentType =
-    options.appointmentType === "VIDEO_CONSULT" ? "VIDEO_CONSULT" : "PHONE_CONSULT";
+  const appointmentType = "VIDEO_CONSULT";
   const duration =
     options.duration && options.duration >= 15 && options.duration <= 120
       ? options.duration
@@ -867,6 +900,9 @@ export async function createStaffConsultationBooking(
     doctorName,
     doctorId,
   });
+  await attachConsultationMeet(booking.id).catch(() => {
+    console.error("[telehealth] The video consultation link was not added");
+  });
 
   if (options.notifyMember !== false && member.email) {
     const name = member.firstName || "there";
@@ -878,7 +914,7 @@ export async function createStaffConsultationBooking(
        <p>Our care team has booked a consultation for you.</p>
        <p><strong>Time:</strong> ${formatConsultationTime(scheduledAt)} (Sydney time)</p>
        ${doctorName ? `<p><strong>Doctor:</strong> ${doctorName}</p>` : ""}
-       <p>We'll call you at your appointment time. If you have questions, reply to this email or contact your care partner.</p>`
+       <p>This is a video consultation. Your doctor starts it and admits you from the waiting room. If you have questions, reply to this email or contact your care partner.</p>`
     );
   }
 

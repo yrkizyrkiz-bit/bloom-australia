@@ -37,6 +37,8 @@ interface RescheduleBookingDialogProps {
   patientName: string;
   currentScheduledAt: string;
   onSuccess: () => void;
+  /** Staff keeps the reason and email controls. Members use the same calendar and reschedule function. */
+  audience?: "staff" | "member";
 }
 
 function groupSlotsByDay(slots: UnifiedSlot[]): DaySlots[] {
@@ -59,6 +61,7 @@ export function RescheduleBookingDialog({
   patientName,
   currentScheduledAt,
   onSuccess,
+  audience = "staff",
 }: RescheduleBookingDialogProps) {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -78,7 +81,7 @@ export function RescheduleBookingDialog({
     setLoading(true);
     try {
       const res = await fetch(
-        `/api/bookings/availability?appointmentType=PHONE_CONSULT&days=14&dayOffset=${dayOffset}&windowDays=3&staffMode=true`
+        `/api/bookings/availability?appointmentType=PHONE_CONSULT&days=14&dayOffset=${dayOffset}&windowDays=3${audience === "staff" ? "&staffMode=true" : ""}`
       );
       if (!res.ok) throw new Error("Failed to load availability");
       const data = await res.json();
@@ -97,7 +100,7 @@ export function RescheduleBookingDialog({
     } finally {
       setLoading(false);
     }
-  }, [dayOffset]);
+  }, [audience, dayOffset]);
 
   useEffect(() => {
     if (open) {
@@ -117,24 +120,31 @@ export function RescheduleBookingDialog({
       toast.error("Please select a new time");
       return;
     }
-    if (!reason.trim()) {
+    if (audience === "staff" && !reason.trim()) {
       toast.error("Please provide a reason for the reschedule");
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/admin/bookings/${bookingId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "reschedule",
-          slotId: selectedSlot.slotId,
-          scheduledAt: selectedSlot.startTime,
-          reason: reason.trim(),
-          notifyMember,
-        }),
-      });
+      const res = await fetch(
+        audience === "member" ? "/api/portal/bookings/reschedule" : `/api/admin/bookings/${bookingId}`,
+        {
+          method: audience === "member" ? "POST" : "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            audience === "member"
+              ? { bookingId, slotId: selectedSlot.slotId, scheduledAt: selectedSlot.startTime }
+              : {
+                  action: "reschedule",
+                  slotId: selectedSlot.slotId,
+                  scheduledAt: selectedSlot.startTime,
+                  reason: reason.trim(),
+                  notifyMember,
+                }
+          ),
+        }
+      );
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Reschedule failed");
@@ -155,7 +165,8 @@ export function RescheduleBookingDialog({
         <DialogHeader>
           <DialogTitle>Reschedule consultation</DialogTitle>
           <DialogDescription>
-            Change the appointment time for {patientName}. Current time:{" "}
+            {audience === "member" ? "Choose a new time. " : `Change the appointment time for ${patientName}. `}
+            Current time:{" "}
             {formatSydneyDate(currentScheduledAt, {
               weekday: "short",
               day: "numeric",
@@ -266,27 +277,31 @@ export function RescheduleBookingDialog({
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="reschedule-reason">Reason for change *</Label>
-            <Textarea
-              id="reschedule-reason"
-              placeholder="e.g. Member requested different time, doctor unavailable..."
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={2}
-            />
-          </div>
+          {audience === "staff" ? (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="reschedule-reason">Reason for change *</Label>
+                <Textarea
+                  id="reschedule-reason"
+                  placeholder="e.g. Member requested different time, doctor unavailable..."
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  rows={2}
+                />
+              </div>
 
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="notify-member"
-              checked={notifyMember}
-              onCheckedChange={(v) => setNotifyMember(v === true)}
-            />
-            <Label htmlFor="notify-member" className="text-sm font-normal cursor-pointer">
-              Email member about the change
-            </Label>
-          </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="notify-member"
+                  checked={notifyMember}
+                  onCheckedChange={(v) => setNotifyMember(v === true)}
+                />
+                <Label htmlFor="notify-member" className="text-sm font-normal cursor-pointer">
+                  Email member about the change
+                </Label>
+              </div>
+            </>
+          ) : null}
         </div>
 
         <DialogFooter>

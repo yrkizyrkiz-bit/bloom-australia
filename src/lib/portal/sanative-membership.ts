@@ -17,7 +17,10 @@ import {
 } from "@/lib/portal/purchase-invoice";
 import { isGiftCardPaymentRef } from "@/lib/gift-cards";
 import { getStripe } from "@/lib/stripe";
-import { ensureStripePriceForBillingPrice } from "@/lib/portal/stripe-subscription";
+import {
+  ensureStripePriceForBillingPrice,
+  retireSupersededMembershipSubscriptions,
+} from "@/lib/portal/stripe-subscription";
 import { findEstablishedPhoneOwner } from "@/lib/auth/assert-phone-available";
 import {
   buildProtectedActivationProfileUpdate,
@@ -320,6 +323,18 @@ export async function activateSanativeMembership(
       planName: pricing.productName,
     },
   });
+
+  if (input.customerId && input.stripeSubscriptionId) {
+    await retireSupersededMembershipSubscriptions({
+      customerId: input.customerId,
+      keepSubscriptionId: input.stripeSubscriptionId,
+    }).catch((err) =>
+      console.error(
+        "[sanative_membership] could not retire earlier membership subscriptions:",
+        err
+      )
+    );
+  }
 
   await grantEntitlement({
     userId: user.id,

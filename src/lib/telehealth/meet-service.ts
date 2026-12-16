@@ -1,0 +1,160 @@
+import { prisma } from "@/lib/prisma";
+import { addMeetToCalendarEvent, createDoctorCalendarEvent } from "@/lib/google-calendar";
+
+const FALLBACK_CALENDAR_ID = process.env.GOOGLE_CALENDAR_FALLBACK_ID || "primary";
+
+function calendarIdFor(): string {
+  return FALLBACK_CALENDAR_ID;
+}
+
+async function note(userId: string, authorId: string, bookingId: string, content: string) {
+  await prisma.internalNote.create({
+    data: {
+      userId,
+      authorId,
+      title: "Telehealth consultation",
+      content,
+      category: "MEDICAL",
+      isPinned: false,
+    },
+  });
+  await prisma.activityLog.create({
+    data: {
+      userId,
+      action: "TELEHEALTH_CONSULTATION",
+      entity: "consultation_booking",
+      entityId: bookingId,
+      details: { content, authorId },
+    },
+  });
+}
+
+/** A booked consultation is a video consult. Create the Meet if it does not have one yet. */
+export async function attachConsultationMeet(bookingId: string): Promise<string> {
+  await prisma.consultationBooking.updateMany({
+    where: { id: bookingId, status: "BOOKING_CONFIRMED" },
+    data: { appointmentType: "VIDEO_CONSULT" },
+  });
+  return ensureMeet(bookingId);
+}
+
+/** Create the Meet if this booking does not have one yet. */
+async function ensureMeet(bookingId: string): Promise<string> {
+  const booking = await prisma.consultationBooking.findUnique({
+    where: { id: bookingId },
+    include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } },
+  });
+  if (!booking || booking.status !== "BOOKING_CONFIRMED") {
+    throw new Error("This consultation is not ready to start");
+  }
+  if (booking.meetUrl) return booking.meetUrl;
+
+  if (booking.calendarEventId) {
+    const calendarId = calendarIdFor();
+    const added = await addMeetToCalendarEvent(booking.calendarEventId, calendarId);
+    if (!added.meetUrl) throw new Error(added.error || "Google Meet could not be added to this consultation");
+    await prisma.consultationBooking.update({
+      where: { id: booking.id },
+      data: { meetUrl: added.meetUrl },
+    });
+    return added.meetUrl;
+  }
+
+  const patientName = booking.user
+    ? `${booking.user.firstName} ${booking.user.lastName}`.trim()
+    : "Member";
+  const end = new Date(booking.scheduledAt.getTime() + booking.duration * 60 * 1000);
+  const created = await createDoctorCalendarEvent({
+    doctorId: booking.doctorId,
+    doctorEmail: calendarIdFor(),
+    title: `Sanative video consult, ${patientName}`,
+    description: "",
+    startTime: booking.scheduledAt,
+    endTime: end,
+    patientName,
+    patientPhone: booking.patientPhone || booking.user?.phone || null,
+    patientEmail: booking.user?.email || null,
+    selectedPlan: booking.selectedPlan,
+    appointmentType: booking.appointmentType,
+    doctorBriefUrl: booking.doctorBriefUrl,
+    paymentStatus: booking.paymentIntentId ? "PAID" : "PENDING",
+    intakeId: booking.intakeId,
+    riskFlags: booking.riskFlags,
+    patientBmi: booking.patientBmi,
+    bookingId: booking.id,
+  });
+  if (!created.meetUrl || !created.eventId) {
+    throw new Error(created.error || "Google Meet could not be created");
+  }
+  await prisma.consultationBooking.update({
+    where: { id: booking.id },
+    data: { meetUrl: created.meetUrl, calendarEventId: created.eventId },
+  });
+  return created.meetUrl;
+}
+
+/** The doctor opens the consultation from their calendar and can then admit the member. */
+export async function startDoctorMeet(
+  bookingId: string,
+  actor: { userId: string; role: string },
+  options?: { record?: boolean }
+): Promise<string> {
+  const booking = await prisma.consultationBooking.findUnique({
+    where: { id: bookingId },
+    select: { id: true, userId: true, doctorId: true, doctorStartedAt: true, status: true },
+  });
+  if (!booking || booking.status !== "BOOKING_CONFIRMED") {
+    throw new Error("This consultation is not ready to start");
+  }
+  if (actor.role === "DOCTOR" && booking.doctorId && booking.doctorId !== actor.userId) {
+    throw new Error("This consultation is assigned to another doctor");
+  }
+  const meetUrl = await ensureMeet(bookingId);
+  if (!booking.doctorStartedAt) {
+    await prisma.consultationBooking.update({
+      where: { id: booking.id },
+      data: { doctorStartedAt: new Date(), ...(booking.doctorId ? {} : { doctorId: actor.userId }) },
+    });
+    if (booking.userId) {
+      await note(
+        booking.userId,
+        actor.userId,
+        booking.id,
+        "The doctor started the video consultation and can admit the member."
+      );
+    }
+  }
+  if (options?.record) {
+    if (!booking.userId) throw new Error("This consultation has no member record for a recording agreement");
+    await prisma.consultationBooking.update({
+      where: { id: booking.id },
+      data: { recordingConsentAt: new Date() },
+    });
+    await note(
+      booking.userId,
+      actor.userId,
+      booking.id,
+      "The member agreed to a recording of this video consultation. The host starts it in Google Meet."
+    );
+  }
+  return meetUrl;
+}
+
+/** The member opens the meeting only after the doctor has started it. */
+export async function openMemberMeet(bookingId: string, memberId: string): Promise<string> {
+  const booking = await prisma.consultationBooking.findFirst({
+    where: { id: bookingId, userId: memberId, status: "BOOKING_CONFIRMED" },
+    select: { id: true, meetUrl: true, doctorStartedAt: true, memberJoinedAt: true },
+  });
+  if (!booking?.meetUrl || !booking.doctorStartedAt) {
+    throw new Error("Your doctor has not started this consultation yet");
+  }
+  if (!booking.memberJoinedAt) {
+    await prisma.consultationBooking.update({
+      where: { id: booking.id },
+      data: { memberJoinedAt: new Date() },
+    });
+    await note(memberId, memberId, booking.id, "The member opened the video consultation.");
+  }
+  return booking.meetUrl;
+}

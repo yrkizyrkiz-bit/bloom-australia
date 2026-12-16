@@ -67,6 +67,7 @@ type HairPortalData = {
     journeyStatus: string | null;
     approvalStatus: string | null;
   };
+  isHairMember?: boolean;
   hairJourney?: {
     status: string;
     label: string;
@@ -171,6 +172,20 @@ export default function HairLossPage() {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-[#4a6243]" />
+      </div>
+    );
+  }
+
+  if (data && data.isHairMember === false) {
+    return (
+      <div className="mx-auto max-w-lg py-10">
+        <h1 className="font-serif text-2xl text-[#2c3628]">Men&apos;s health</h1>
+        <p className="mt-3 text-sm leading-6 text-[#5c6b57]">
+          This program has not been paid for. A health consult payment does not start Men&apos;s health.
+        </p>
+        <Link href="/dashboard" className="mt-6 inline-block text-sm font-medium text-[#3d4f38] underline">
+          Back to your health check
+        </Link>
       </div>
     );
   }

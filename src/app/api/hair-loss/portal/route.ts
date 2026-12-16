@@ -297,20 +297,12 @@ export async function GET() {
       hasActiveTreatment: isHairMember && hairTreatments.length > 0,
       hairOnly,
     });
-    const hairJourneyLabel = getHairJourneyStageDescription(hairJourneyStatus);
+    const hairJourneyLabel = isHairMember
+      ? getHairJourneyStageDescription(hairJourneyStatus)
+      : "Not paid";
 
-    const hasPaid = [
-      "CONSULTATION_PAID",
-      "PRE_TRIAGE_PENDING",
-      "PRE_TRIAGE_COMPLETE",
-      "AWAITING_DOCTOR_CALL",
-      "CONSULT_COMPLETED",
-      "AWAITING_DOCTOR_DECISION",
-      "APPROVED",
-      "ONBOARDING_PENDING",
-      "ONBOARDING_COMPLETE",
-      "ACTIVE",
-    ].includes(user.journeyStatus || "") || Boolean(programMember);
+    // A health-check consult sets journeyStatus to CONSULTATION_PAID. That is not a Hair payment.
+    const hasPaid = isHairMember;
 
     return NextResponse.json({
       user: {

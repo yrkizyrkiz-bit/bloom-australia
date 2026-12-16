@@ -53,6 +53,7 @@ import {
   Download,
   Mail,
   Flower2,
+  Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PathologyReferralDialog } from "@/components/admin/PathologyReferralDialog";
@@ -525,6 +526,31 @@ export default function DoctorDashboardPage() {
     fetchPatientBrief(consultation.patient.id, consultation.id);
   };
 
+  const [recordWithConsent, setRecordWithConsent] = useState(false);
+
+  const startConsultation = async (consultationId: string) => {
+    try {
+      const res = await fetch(`/api/admin/doctor/consultations/${consultationId}/meet`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ record: recordWithConsent }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.meetUrl) {
+        toast.error(data.error || "The video consultation could not be started");
+        return;
+      }
+      window.open(data.meetUrl, "_blank", "noopener,noreferrer");
+      toast.success(
+        recordWithConsent
+          ? "Consultation started. The member's agreement is on their record. In Meet, the host chooses Record meeting."
+          : "Consultation started. Admit the member from the waiting room."
+      );
+    } catch {
+      toast.error("The video consultation could not be started");
+    }
+  };
+
   const markCallCompleted = async (consultationId: string) => {
     try {
       const res = await fetch("/api/admin/doctor/consultations", {
@@ -922,6 +948,26 @@ export default function DoctorDashboardPage() {
                           <FlaskConical className="w-4 h-4 mr-2" />
                           Pathology Referral
                         </Button>
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href={`/doctor/present/${selectedConsultation.patient.id}`} target="_blank">
+                            <FileText className="w-4 h-4 mr-2" />
+                            Present results
+                          </Link>
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => void startConsultation(selectedConsultation.id)}
+                        >
+                          <Video className="w-4 h-4 mr-2" />
+                          Start consultation
+                        </Button>
+                        <label className="flex items-center gap-2 text-xs text-slate-600">
+                          <Checkbox
+                            checked={recordWithConsent}
+                            onCheckedChange={(checked) => setRecordWithConsent(checked === true)}
+                          />
+                          Record after the member agrees
+                        </label>
                         {selectedConsultation.patientPhone && (
                           <Button variant="outline" size="sm" asChild>
                             <a href={`tel:${selectedConsultation.patientPhone}`}>

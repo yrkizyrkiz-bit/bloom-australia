@@ -1,5 +1,7 @@
 import { serviceById } from "@/lib/portal/service-catalogue";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+import { dateKeyInZone, formatDateKey, formatTimeInZone } from "@/lib/portal/timeline";
+import { memberMeetState } from "@/lib/telehealth/access";
 
 /**
  * The health-check plan shown on Timeline.
@@ -35,10 +37,29 @@ export type CareJourneyStepAction = {
   label: string;
 };
 
+export type StepVisit = {
+  bookingId: string | null;
+  scheduledAt: string;
+  when: string;
+  detail: string;
+  /** waiting: the doctor has not started. ready: the member may ask to be admitted. */
+  video: "waiting" | "ready" | null;
+};
+
+export type VisitSource = {
+  bookingId: string | null;
+  scheduledAt: Date;
+  duration: number;
+  appointmentType: string | null;
+  meetUrl?: string | null;
+  doctorStartedAt?: Date | null;
+};
+
 export type CareJourneyStepView = CareJourneyStepDraft & {
   id: string;
   position: number;
   action: CareJourneyStepAction;
+  visit: StepVisit | null;
 };
 
 export type MemberCareJourney = {
@@ -146,6 +167,33 @@ export function inferHealthCheckSteps(signals: JourneySignals): CareJourneyStepD
   });
 }
 
+/**
+ * A finished health background closes onboarding on a plan that was already published.
+ * Custom titles and the other steps stay as staff left them.
+ */
+export function advanceCompletedOnboarding(
+  steps: readonly CareJourneyStepDraft[],
+  onboardingComplete: boolean
+): CareJourneyStepDraft[] {
+  const copy = steps.map((step) => ({ ...step, serviceIds: [...step.serviceIds] }));
+  if (!onboardingComplete) return copy;
+  const index = copy.findIndex((step) => step.stepType === "ONBOARDING");
+  const current = index >= 0 ? copy[index] : undefined;
+  if (!current || current.state === "DONE" || current.state === "SKIPPED") return copy;
+  const wasCurrent = current.state === "CURRENT";
+  current.state = "DONE";
+  current.note = null;
+  if (!wasCurrent) return copy;
+  const focus = copy.findIndex((step) => step.state !== "DONE" && step.state !== "SKIPPED");
+  if (focus < 0) return copy;
+  return copy.map((step, item) => {
+    if (step.state === "DONE" || step.state === "SKIPPED") return step;
+    if (item === focus) return { ...step, state: "CURRENT" };
+    if (step.state === "CURRENT") return { ...step, state: "UPCOMING" };
+    return step;
+  });
+}
+
 export function stepStateLabel(state: CareJourneyStepState): string {
   switch (state) {
     case "CURRENT":
@@ -172,12 +220,16 @@ export function stepAction(
         href: `${MEMBER_ROUTES.settings}?tab=health`,
         label: step.state === "DONE" ? "Review health background" : "Continue onboarding",
       };
-    case "MEET_DOCTOR":
     case "BLOOD_DRAW":
-    case "DOCTOR_CONSULT":
       return {
         href: MEMBER_ROUTES.careTeam,
         label: step.state === "DONE" ? "Message care team" : "Book or reschedule",
+      };
+    case "MEET_DOCTOR":
+    case "DOCTOR_CONSULT":
+      return {
+        href: MEMBER_ROUTES.careTeam,
+        label: step.state === "DONE" ? "Message care team" : "Book",
       };
     case "BIOMARKER_INSIGHTS":
       if (!resultsReady) return { href: null, label: "Waiting for results" };
@@ -248,7 +300,57 @@ export function toStepView(
   step: CareJourneyStepDraft & { id: string; position: number },
   resultsReady: boolean
 ): CareJourneyStepView {
-  return { ...step, action: stepAction(step, resultsReady) };
+  return { ...step, action: stepAction(step, resultsReady), visit: null };
+}
+
+const VISIT_ZONE = "Australia/Sydney";
+
+/** The next confirmed doctor visit, shown on the first open doctor step. */
+export function attachVisits<T extends { stepType: CareJourneyStepType; state: CareJourneyStepState }>(
+  steps: readonly T[],
+  sources: readonly VisitSource[],
+  now = new Date()
+): Array<T & { visit: StepVisit | null }> {
+  const cutoff = now.getTime() - 60 * 60 * 1000;
+  const next = sources
+    .filter((source) => source.scheduledAt.getTime() >= cutoff)
+    .sort((left, right) => left.scheduledAt.getTime() - right.scheduledAt.getTime())[0];
+  const target = steps.find(
+    (step) =>
+      (step.stepType === "MEET_DOCTOR" || step.stepType === "DOCTOR_CONSULT") &&
+      step.state !== "DONE" &&
+      step.state !== "SKIPPED"
+  );
+  return steps.map((step) => {
+    const chosen = Boolean(next && target && step.stepType === target.stepType);
+    const visit = chosen && next ? describeVisit(next) : null;
+    if (!visit || !("action" in step)) return { ...step, visit };
+    const action = (step as { action?: CareJourneyStepAction }).action;
+    if (!action || !visit.bookingId) return { ...step, visit };
+    return {
+      ...step,
+      visit,
+      action: { ...action, label: "Reschedule", href: null },
+    };
+  });
+}
+
+function describeVisit(source: VisitSource): StepVisit {
+  const day = formatDateKey(dateKeyInZone(source.scheduledAt, VISIT_ZONE));
+  const time = formatTimeInZone(source.scheduledAt, VISIT_ZONE);
+  const video = memberMeetState({
+    doctorStartedAt: source.doctorStartedAt ?? null,
+    meetUrl: source.meetUrl ?? null,
+  });
+  const kind = source.bookingId || video ? "Video consult" : "Doctor visit";
+  const length = source.duration > 0 ? `${source.duration} min` : null;
+  return {
+    bookingId: source.bookingId,
+    scheduledAt: source.scheduledAt.toISOString(),
+    when: time ? `${day}, ${time}` : day,
+    detail: [kind, length].filter(Boolean).join(" · "),
+    video,
+  };
 }
 
 export type PlanTask = {
@@ -291,7 +393,7 @@ export function planTasks(steps: readonly CareJourneyStepView[]): PlanTaskList {
 }
 
 function taskFor(step: CareJourneyStepView): PlanTask {
-  const booked = isBooked(step.note);
+  const booked = stepIsBooked(step);
   const copy = taskCopy(step, booked);
   return {
     id: step.id,
@@ -313,7 +415,9 @@ function taskCopy(step: CareJourneyStepView, booked: boolean): { title: string; 
       return booked
         ? {
             title: "Get ready for your doctor appointment",
-            detail: "Your visit is booked. Message your care team if the time needs to change.",
+            detail: step.visit
+              ? `${step.visit.when}. ${step.visit.detail}.`
+              : "Your visit is booked. Message your care team if the time needs to change.",
           }
         : {
             title: "Book your doctor visit",
@@ -369,11 +473,15 @@ function taskCopy(step: CareJourneyStepView, booked: boolean): { title: string; 
 
 function georgeAdvice(current: CareJourneyStepView, next: CareJourneyStepView | null): string {
   if (current.stepType === "ONBOARDING" && next?.stepType === "MEET_DOCTOR") {
-    return isBooked(next.note) ? "Onboarding, then your doctor appointment." : "Complete your onboarding first.";
+    return stepIsBooked(next) ? "Onboarding, then your doctor appointment." : "Complete your onboarding first.";
   }
   if (current.stepType === "ONBOARDING") return "Complete your onboarding.";
   if (current.stepType === "MEET_DOCTOR") {
-    return isBooked(current.note) ? "Your doctor visit is booked." : "Book your doctor visit.";
+    return stepIsBooked(current)
+      ? current.visit
+        ? `Your doctor visit is booked for ${current.visit.when}.`
+        : "Your doctor visit is booked."
+      : "Book your doctor visit.";
   }
   if (current.stepType === "BLOOD_DRAW") {
     return isBooked(current.note) ? "Your blood draw is booked." : "Book your blood draw.";
@@ -382,12 +490,16 @@ function georgeAdvice(current: CareJourneyStepView, next: CareJourneyStepView | 
     return current.action.href ? "Your results are ready to read." : "Your results are not on file yet.";
   }
   if (current.stepType === "DOCTOR_CONSULT") {
-    return isBooked(current.note) ? "Your consultation is booked." : "Book your doctor consultation.";
+    return stepIsBooked(current) ? "Your consultation is booked." : "Book your doctor consultation.";
   }
   if (current.stepType === "ACTION_PLAN") {
     return current.serviceIds.length > 0 ? "Your action plan is ready." : "Your action plan has no services yet.";
   }
   return current.title;
+}
+
+function stepIsBooked(step: { note: string | null; visit?: StepVisit | null }): boolean {
+  return Boolean(step.visit) || isBooked(step.note);
 }
 
 function isBooked(note: string | null): boolean {
