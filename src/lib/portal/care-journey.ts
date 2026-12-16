@@ -42,7 +42,7 @@ export type StepVisit = {
   scheduledAt: string;
   when: string;
   detail: string;
-  /** waiting: the doctor has not started. ready: the member may ask to be admitted. */
+  /** ready: the member can open the consultation from this step. */
   video: "waiting" | "ready" | null;
 };
 

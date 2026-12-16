@@ -480,7 +480,7 @@ export async function rescheduleConsultationBooking(
        <p><strong>New time:</strong> ${formatConsultationTime(newScheduledAt)} (Sydney time)</p>
        <p><strong>Previous time:</strong> ${formatConsultationTime(previousAt)}</p>
        ${!byMember && options.reason ? `<p><strong>Note:</strong> ${options.reason}</p>` : ""}
-       <p>This is a video consultation. Your doctor starts it and admits you from the waiting room. If you have questions, reply to this email or contact your care partner.</p>`
+       <p>This is a video consultation. Open Meet your doctor in your Sanative account and use Join consultation. Meet will ask you to enter your name. If you have questions, reply to this email or contact your care partner.</p>`
     );
   }
 
@@ -924,7 +924,7 @@ export async function createStaffConsultationBooking(
        <p>Our care team has booked a consultation for you.</p>
        <p><strong>Time:</strong> ${formatConsultationTime(scheduledAt)} (Sydney time)</p>
        ${doctorName ? `<p><strong>Doctor:</strong> ${doctorName}</p>` : ""}
-       <p>This is a video consultation. Your doctor starts it and admits you from the waiting room. If you have questions, reply to this email or contact your care partner.</p>`
+       <p>This is a video consultation. Open Meet your doctor in your Sanative account and use Join consultation. Meet will ask you to enter your name. If you have questions, reply to this email or contact your care partner.</p>`
     );
   }
 

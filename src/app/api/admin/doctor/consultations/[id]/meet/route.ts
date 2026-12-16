@@ -11,8 +11,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const body = await request.json().catch(() => null);
   const record = body?.record === true;
   try {
-    const meetUrl = await startDoctorMeet(id, { userId: auth.userId, role: auth.role }, { record });
-    return NextResponse.json({ meetUrl, recording: record });
+    const meeting = await startDoctorMeet(id, { userId: auth.userId, role: auth.role }, { record });
+    return NextResponse.json({ ...meeting, recording: record });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The consultation could not be started";
     return NextResponse.json({ error: message }, { status: 400 });

@@ -186,7 +186,7 @@ describe("health-check journey", () => {
         doctorStartedAt: null,
       },
     ]);
-    expect(waiting.find((step) => step.stepType === "MEET_DOCTOR")?.visit?.video).toBe("waiting");
+    expect(waiting.find((step) => step.stepType === "MEET_DOCTOR")?.visit?.video).toBe("ready");
     const ready = attachVisits(steps, [
       {
         bookingId: "booked-visit",

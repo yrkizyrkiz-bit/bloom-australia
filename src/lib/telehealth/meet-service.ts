@@ -4,6 +4,14 @@ import {
   createDoctorCalendarEvent,
   inviteDoctorOntoConsultation,
 } from "@/lib/google-calendar";
+import { configureOpenMeet, personMeetName } from "@/lib/telehealth/meet-space";
+
+export type MeetJoin = {
+  meetUrl: string;
+  displayName: string;
+  opened: boolean;
+  notice: string | null;
+};
 
 const FALLBACK_CALENDAR_ID = process.env.GOOGLE_CALENDAR_FALLBACK_ID || "primary";
 
@@ -104,12 +112,12 @@ async function ensureMeet(bookingId: string): Promise<string> {
   return created.meetUrl;
 }
 
-/** The doctor opens the consultation from their calendar and can then admit the member. */
+/** The doctor opens the consultation. The Meet link lets either person join by typing their name. */
 export async function startDoctorMeet(
   bookingId: string,
   actor: { userId: string; role: string },
   options?: { record?: boolean }
-): Promise<string> {
+): Promise<MeetJoin> {
   const booking = await prisma.consultationBooking.findUnique({
     where: { id: bookingId },
     select: { id: true, userId: true, doctorId: true, doctorStartedAt: true, status: true },
@@ -149,7 +157,7 @@ export async function startDoctorMeet(
         booking.userId,
         actor.userId,
         booking.id,
-        "The doctor started the video consultation and can admit the member."
+        "The doctor started the video consultation. The member can join from their account."
       );
     }
   }
@@ -163,20 +171,36 @@ export async function startDoctorMeet(
       booking.userId,
       actor.userId,
       booking.id,
-      "The member agreed to a recording of this video consultation. The host starts it in Google Meet."
+      "The member agreed to a recording of this video consultation. Google starts it when the clinic account joins."
     );
   }
-  return meetUrl;
+  const actorUser = await prisma.user.findUnique({
+    where: { id: actor.userId },
+    select: { firstName: true, lastName: true },
+  });
+  const opened = await configureOpenMeet(meetUrl, { autoRecord: options?.record === true });
+  if (!opened.ok) console.error("[Google Meet] The consultation link was not opened:", opened.error);
+  return {
+    meetUrl,
+    displayName: personMeetName(actorUser ?? {}, actor.role === "DOCTOR" ? "doctor" : "member"),
+    opened: opened.ok,
+    notice: opened.error,
+  };
 }
 
-/** The member opens the meeting only after the doctor has started it. */
-export async function openMemberMeet(bookingId: string, memberId: string): Promise<string> {
+/** The member opens the meeting from Meet your doctor. */
+export async function openMemberMeet(bookingId: string, memberId: string): Promise<MeetJoin> {
   const booking = await prisma.consultationBooking.findFirst({
     where: { id: bookingId, userId: memberId, status: "BOOKING_CONFIRMED" },
-    select: { id: true, meetUrl: true, doctorStartedAt: true, memberJoinedAt: true },
+    select: {
+      id: true,
+      meetUrl: true,
+      memberJoinedAt: true,
+      user: { select: { firstName: true, lastName: true } },
+    },
   });
-  if (!booking?.meetUrl || !booking.doctorStartedAt) {
-    throw new Error("Your doctor has not started this consultation yet");
+  if (!booking?.meetUrl) {
+    throw new Error("Your consultation link is not ready yet");
   }
   if (!booking.memberJoinedAt) {
     await prisma.consultationBooking.update({
@@ -185,5 +209,10 @@ export async function openMemberMeet(bookingId: string, memberId: string): Promi
     });
     await note(memberId, memberId, booking.id, "The member opened the video consultation.");
   }
-  return booking.meetUrl;
+  return {
+    meetUrl: booking.meetUrl,
+    displayName: personMeetName(booking.user ?? {}, "member"),
+    opened: true,
+    notice: null,
+  };
 }

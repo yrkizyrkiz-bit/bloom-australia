@@ -16,8 +16,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Choose a consultation" }, { status: 400, headers: NO_STORE });
   }
   try {
-    const meetUrl = await openMemberMeet(bookingId, member.id);
-    return NextResponse.json({ meetUrl }, { headers: NO_STORE });
+    const meeting = await openMemberMeet(bookingId, member.id);
+    return NextResponse.json(meeting, { headers: NO_STORE });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The consultation is not open";
     return NextResponse.json({ error: message }, { status: 400, headers: NO_STORE });

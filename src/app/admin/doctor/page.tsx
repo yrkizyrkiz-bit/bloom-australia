@@ -540,11 +540,19 @@ export default function DoctorDashboardPage() {
         toast.error(data.error || "The video consultation could not be started");
         return;
       }
+      if (typeof data.displayName === "string" && data.displayName) {
+        await navigator.clipboard.writeText(data.displayName).catch(() => undefined);
+      }
       window.open(data.meetUrl, "_blank", "noopener,noreferrer");
+      const name = typeof data.displayName === "string" && data.displayName ? data.displayName : "your name";
+      if (data.opened === false) {
+        toast.error(data.notice || "Google has not opened this link yet. You may still be asked to sign in.");
+        return;
+      }
       toast.success(
         recordWithConsent
-          ? "Consultation started. The member's agreement is on their record. In Meet, the host chooses Record meeting."
-          : "Consultation started. Admit the member from the waiting room."
+          ? `Consultation started. Paste ${name} when Meet asks. Recording starts once the clinic Google account joins.`
+          : `Consultation started. Paste ${name} when Meet asks. The member can join from their account.`
       );
     } catch {
       toast.error("The video consultation could not be started");

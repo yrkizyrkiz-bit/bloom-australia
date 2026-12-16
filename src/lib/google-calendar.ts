@@ -13,6 +13,7 @@
  */
 
 import { google, calendar_v3 } from "googleapis";
+import { configureOpenMeet } from "@/lib/telehealth/meet-space";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -222,12 +223,17 @@ export async function createDoctorCalendarEvent(
 
     if (created?.id) {
       console.log(`[Google Calendar] Event created: ${created.id}`);
+      const meetUrl = meetUrlFromEvent(created);
+      if (meetUrl) {
+        const opened = await configureOpenMeet(meetUrl, { autoRecord: true });
+        if (!opened.ok) console.error("[Google Meet] The consultation link was not opened:", opened.error);
+      }
       return {
         success: true,
         eventId: created.id,
         calendarId: FALLBACK_CALENDAR_ID,
         htmlLink: created.htmlLink || null,
-        meetUrl: meetUrlFromEvent(created),
+        meetUrl,
         error: null,
         requiresManualCreation: false,
       };
@@ -365,7 +371,12 @@ export async function addMeetToCalendarEvent(
         },
       },
     });
-    return { meetUrl: meetUrlFromEvent(response.data), error: null };
+    const meetUrl = meetUrlFromEvent(response.data);
+    if (meetUrl) {
+      const opened = await configureOpenMeet(meetUrl, { autoRecord: true });
+      if (!opened.ok) console.error("[Google Meet] The consultation link was not opened:", opened.error);
+    }
+    return { meetUrl, error: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { meetUrl: null, error: message };
@@ -400,9 +411,8 @@ export function buildEventDescription(data: {
 }): string {
   const lines = [
     `VIDEO CONSULTATION`,
-    `Open this event from your calendar and start Google Meet.`,
-    `Admit the member from the waiting room.`,
-    `Record only after the member agrees. The host starts recording in Google Meet.`,
+    `Open this consultation from Sanative. Anyone with the link joins by entering their name.`,
+    `Recording is armed only after the member agrees. Google starts it when the clinic account joins.`,
     `Confirm who the member is and where they are before you begin.`,
     `If they need emergency care, direct them to call 000.`,
     ``,
