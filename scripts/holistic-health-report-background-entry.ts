@@ -1,60 +1,48 @@
 /**
  * Source for the Netlify background function.
- * Bundled at build time into netlify/functions/holistic-health-report-background.js
- * so @/ path aliases resolve and the job can run up to ~15 minutes.
+ * Bundled at build time into netlify/functions/holistic-health-report-background.mjs.
+ *
+ * This is a modern Netlify function (Request in, Response out), not an AWS Lambda
+ * handler. Lambda compatibility mode rejects a deploy when the site's environment
+ * variables exceed 4KB, which the Google Calendar key does.
  */
 import {
   getHolisticJobSecret,
   runHolisticHealthReportJob,
 } from "../src/lib/holistic-health-report";
 
-type HandlerEvent = {
-  headers?: Record<string, string | undefined>;
-  body?: string | null;
-};
+export const config = { background: true };
 
-function header(event: HandlerEvent, name: string) {
-  const headers = event.headers || {};
-  const lower = name.toLowerCase();
-  for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() === lower) return value;
-  }
-  return undefined;
-}
-
-export async function handler(event: HandlerEvent) {
+export default async function holisticHealthReportBackground(request: Request) {
   const secret = getHolisticJobSecret();
-  const provided = header(event, "x-holistic-job-secret");
+  const provided = request.headers.get("x-holistic-job-secret");
   if (!secret || provided !== secret) {
-    return { statusCode: 401, body: "Unauthorized" };
+    return new Response("Unauthorized", { status: 401 });
   }
 
   let userId = "";
   try {
-    const payload = JSON.parse(event.body || "{}") as { userId?: string };
+    const payload = (await request.json()) as { userId?: string };
     userId = payload.userId || "";
   } catch {
-    return { statusCode: 400, body: "Invalid JSON body" };
+    return new Response("Invalid JSON body", { status: 400 });
   }
 
   if (!userId) {
-    return { statusCode: 400, body: "userId is required" };
+    return new Response("userId is required", { status: 400 });
   }
 
   try {
     await runHolisticHealthReportJob(userId);
-    return { statusCode: 200, body: JSON.stringify({ ok: true, userId }) };
+    return Response.json({ ok: true, userId });
   } catch (error) {
     console.error("[holistic-health-report-background]", error);
     // Persist error state inside runHolisticHealthReportJob; still return 200 so Netlify
     // does not retry a deterministic failure (e.g. missing API key).
-    return {
-      statusCode: 200,
-      body: JSON.stringify({
-        ok: false,
-        userId,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    };
+    return Response.json({
+      ok: false,
+      userId,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
