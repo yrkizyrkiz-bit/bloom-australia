@@ -23,6 +23,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import type { CombinedFoodMeal } from "@/components/weight-management/FoodSearchDialog";
 import { getMealImage, getRandomMotivation } from "@/data/mealImages";
+import { RECIPE_CATALOG } from "@/lib/weight-management/recipe-catalog";
 import { useFavoriteMeals } from "@/hooks/useFavoriteMeals";
 import { readRingWeekCache, readWmHomeCache } from "@/lib/weight-management/wm-client-cache";
 import type { SlimPlannedMeal } from "@/lib/weight-management/meal-plan-week";
@@ -911,14 +912,20 @@ export default function MealsPage() {
           <CardContent className="flex flex-1 flex-col space-y-4">
             <div className="space-y-3">
               <div className="grid grid-cols-4 gap-2">
-                {[0, 1, 2, 3].map((index) => (
+                {RECIPE_CATALOG.slice(0, 4).map((meal) => (
                   <button
-                    key={index}
+                    key={meal.id}
                     type="button"
-                    className="aspect-square overflow-hidden rounded-lg bg-gradient-to-br from-amber-100/80 to-orange-100/60 transition-opacity hover:opacity-80 dark:from-amber-950/40 dark:to-orange-950/30"
+                    className="aspect-square overflow-hidden rounded-lg transition-opacity hover:opacity-80"
                     onClick={() => setShowGallery(true)}
-                    aria-label="Browse meals collection"
-                  />
+                    aria-label={`Browse meals collection, ${meal.title}`}
+                  >
+                    <img
+                      src={meal.imageUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
                 ))}
               </div>
               <Button type="button" variant="outline" className="w-full" onClick={() => setShowGallery(true)}>

@@ -94,7 +94,7 @@ function WeightManagementLayoutInner({
   return (
     <NavigationProvider>
       <CareTeamChatHost>
-      <div className="min-h-screen pb-20 md:pb-0 md:pl-56">
+      <div className="wm-portal min-h-screen pb-20 md:pb-0 md:pl-56">
         <div className="w-full">
           <PageTransition>
             <WeightManagementPortalShell>{children}</WeightManagementPortalShell>

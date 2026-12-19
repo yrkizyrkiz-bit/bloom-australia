@@ -21,12 +21,8 @@ import {
   visibleProgramEssentialPanels,
   type ProgramEssentialSlug,
 } from "@/lib/program-essential-panels";
-import {
-  WOMENS_HEALTH_SUBCATEGORIES,
-  type WomensHealthSubcategory,
-} from "@/lib/womens-health-biomarker-subcategories";
 import { shouldShowPortalMarkerCard } from "@/lib/biomarkers/panel-biomarker-display";
-import { Info, User } from "lucide-react";
+import { User } from "lucide-react";
 
 type BiomarkerRow = {
   category: BloodPanelCategoryKey;
@@ -41,7 +37,6 @@ interface BiomarkerProgramEssentialViewProps {
   onProgramChange: (program: ProgramEssentialSlug) => void;
   rows: BiomarkerRow[];
   gender: Gender;
-  womensHealthSubcategory?: WomensHealthSubcategory;
   onBiomarkerClick: (
     biomarkerDef: BiomarkerDefinition | undefined,
     result: BiomarkerResult | null,
@@ -54,7 +49,6 @@ export function BiomarkerProgramEssentialView({
   onProgramChange,
   rows,
   gender,
-  womensHealthSubcategory,
   onBiomarkerClick,
 }: BiomarkerProgramEssentialViewProps) {
   const panelMeta = getProgramEssentialPanel(program);
@@ -64,22 +58,13 @@ export function BiomarkerProgramEssentialView({
     [program, gender]
   );
 
-  const subcategoryIds = useMemo(
-    () =>
-      program === "WOMENS_HEALTH" && womensHealthSubcategory
-        ? new Set(womensHealthSubcategory.markerIds)
-        : null,
-    [program, womensHealthSubcategory]
-  );
-
   const programRows = useMemo(() => {
     return rows.filter((row) => {
       if (!essentialIds.has(row.biomarker.id)) return false;
       if (!shouldShowPortalMarkerCard(row.biomarker.id, row.result !== null)) return false;
-      if (subcategoryIds && !subcategoryIds.has(row.biomarker.id)) return false;
       return true;
     });
-  }, [rows, essentialIds, subcategoryIds]);
+  }, [rows, essentialIds]);
 
   const grouped = useMemo(() => {
     const groups: Partial<Record<BloodPanelCategoryKey, BiomarkerRow[]>> = {};
@@ -131,7 +116,7 @@ export function BiomarkerProgramEssentialView({
               <TabsTrigger
                 key={p.slug}
                 value={p.slug}
-                className="text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+                className="text-xs sm:text-sm"
               >
                 {p.shortLabel}
               </TabsTrigger>
@@ -146,16 +131,10 @@ export function BiomarkerProgramEssentialView({
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
             <div>
               <h2 className="text-lg font-medium text-foreground">
-                {womensHealthSubcategory
-                  ? womensHealthSubcategory.label
-                  : `${panelMeta.label}, Essential panel`}
+                {`${panelMeta.label}, Essential panel`}
               </h2>
               <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-                {womensHealthSubcategory?.description || panelMeta.description}
-              </p>
-              <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
-                <Info className="w-3 h-3 shrink-0" />
-                Includes measured portal markers and any relevant derived/calculated markers.
+                {panelMeta.description}
               </p>
             </div>
             <div className="flex flex-wrap gap-2 shrink-0">
@@ -173,43 +152,8 @@ export function BiomarkerProgramEssentialView({
               {program === "HAIR_LOSS" ? " · panel tailored to sex" : ""}
             </span>
           </div>
-          {program === "WOMENS_HEALTH" && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              <a
-                href="/dashboard/health/biomarkers?view=program&program=WOMENS_HEALTH"
-                className={!womensHealthSubcategory ? "pointer-events-none" : undefined}
-              >
-                <Badge variant={!womensHealthSubcategory ? "default" : "outline"}>
-                  All Women&apos;s Health
-                </Badge>
-              </a>
-              {WOMENS_HEALTH_SUBCATEGORIES.map((item) => (
-                <a
-                  key={item.slug}
-                  href={`/dashboard/health/biomarkers?view=program&program=WOMENS_HEALTH&subcategory=${item.slug}`}
-                  className={womensHealthSubcategory?.slug === item.slug ? "pointer-events-none" : undefined}
-                >
-                  <Badge
-                    variant={womensHealthSubcategory?.slug === item.slug ? "default" : "outline"}
-                  >
-                    {item.label}
-                  </Badge>
-                </a>
-              ))}
-            </div>
-          )}
         </CardContent>
       </Card>
-
-      {/* Coverage bar */}
-      <p className="text-xs text-muted-foreground">
-        Program panel coverage: {counts.tested} of {counts.total} essential markers tested
-        {counts.total > 0
-          ? ` (${Math.round((counts.tested / counts.total) * 100)}%)`
-          : ""}
-        {counts.optimal > 0 && ` · ${counts.optimal} optimal`}
-        {counts.attention > 0 && ` · ${counts.attention} out of range`}
-      </p>
 
       {/* Grouped markers */}
       <div className="space-y-8">

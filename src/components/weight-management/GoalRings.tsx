@@ -270,7 +270,7 @@ export function GoalRings({ week }: { week: RingWeekScore }) {
   const meds = medsCopy(Boolean(today.meds), Boolean(today.medsDue));
 
   return (
-    <div className="rounded-2xl border border-[#cdd8c6] bg-[#f8f4ec] p-5">
+    <div className="wm-daily-rings rounded-2xl border border-[#cdd8c6] bg-[#f8f4ec] p-5">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-[#2c3628]">This week</p>

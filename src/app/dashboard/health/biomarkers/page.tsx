@@ -2,7 +2,6 @@
 
 import { Suspense, useCallback, useState, useMemo, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { useBiomarkerResults } from "@/hooks/useApi";
 import { BiomarkerCard } from "@/components/dashboard/BiomarkerCard";
@@ -42,9 +41,8 @@ import {
   isProgramEssentialSlug,
   type ProgramEssentialSlug,
 } from "@/lib/program-essential-panels";
-import { getWomensHealthSubcategory } from "@/lib/womens-health-biomarker-subcategories";
 import { buildEvaluatedHistory, type EvaluatedHistoryPoint } from "@/lib/biomarkers/history";
-import { Search, Filter, X, Loader2, Info, User, BookOpen, LayoutGrid, List, Stethoscope } from "lucide-react";
+import { Search, Filter, X, Loader2, Info, User, LayoutGrid, List, Stethoscope } from "lucide-react";
 
 type FilterStatus = "all" | "optimal" | "suboptimal" | "out_of_range" | "not_tested";
 
@@ -75,7 +73,6 @@ function BiomarkersPageContent() {
   const initialView: BiomarkerViewMode =
     viewParam === "program" ? "program" : "categories";
   const programParam = searchParams?.get("program");
-  const womensHealthSubcategory = getWomensHealthSubcategory(searchParams?.get("subcategory"));
   const requestedProgram: ProgramEssentialSlug =
     programParam && isProgramEssentialSlug(programParam)
       ? programParam
@@ -445,36 +442,18 @@ function BiomarkersPageContent() {
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-serif text-foreground">
-            Biomarkers
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            {viewMode === "program"
-              ? gender === "female"
-                ? "Essential monitoring panels by clinical program — Weight, Hair, or Women's"
-                : "Essential monitoring panels by clinical program — Weight, Hair, or Men's"
-              : `View and explore ${counts.totalInPanel} biomarkers across ${visibleCategories.length} health categories`}
-          </p>
-        </div>
-        <Link
-          href="/dashboard/health/biomarkers/learn"
-          className="hidden sm:flex items-center gap-2 px-4 py-2 bg-primary/5 border border-primary/20 rounded-lg text-sm font-medium text-primary hover:bg-primary/10 transition-colors flex-shrink-0"
-        >
-          <BookOpen className="w-4 h-4" />
-          Learn about Biomarkers
-        </Link>
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-serif text-foreground">
+          Biomarkers
+        </h1>
+        <p className="text-muted-foreground mt-1">
+          {viewMode === "program"
+            ? gender === "female"
+              ? "Essential monitoring panels by clinical program — Weight, Hair, or Women's"
+              : "Essential monitoring panels by clinical program — Weight, Hair, or Men's"
+            : `View and explore ${counts.totalInPanel} biomarkers across ${visibleCategories.length} health categories`}
+        </p>
       </div>
-
-      {/* Mobile Learn Link */}
-      <Link
-        href="/dashboard/health/biomarkers/learn"
-        className="sm:hidden flex items-center justify-center gap-2 px-4 py-3 bg-primary/5 border border-primary/20 rounded-xl text-sm font-medium text-primary hover:bg-primary/10 transition-colors"
-      >
-        <BookOpen className="w-4 h-4" />
-        Learn about Biomarkers
-      </Link>
 
       {/* View mode: full catalog vs program essential panels */}
       <Tabs
@@ -500,9 +479,6 @@ function BiomarkersPageContent() {
           onProgramChange={setSelectedProgram}
           rows={allBiomarkersWithResults}
           gender={gender}
-          womensHealthSubcategory={
-            selectedProgram === "WOMENS_HEALTH" ? womensHealthSubcategory : undefined
-          }
           onBiomarkerClick={handleBiomarkerClick}
         />
       ) : (

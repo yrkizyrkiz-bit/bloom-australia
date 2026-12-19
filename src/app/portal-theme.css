@@ -70,6 +70,14 @@ html[data-portal-style="dark"] .bg-\[\#f4f7f2\] { background-color:#161616 !impo
 html[data-portal-style="dark"] .bg-\[\#f7faf6\] { background-color:#161616 !important; }
 html[data-portal-style="dark"] .bg-\[\#f8f4ec\] { background-color:#161616 !important; }
 html[data-portal-style="dark"] .bg-\[\#fafafa\] { background-color:#161616 !important; }
+html[data-portal-style="dark"] .bg-\[\#fafbf9\] {
+  background-color: #181818 !important;
+  border-color: rgb(255 255 255 / 0.16) !important;
+}
+html[data-portal-style="dark"] .bg-\[\#fafbf9\] .text-\[\#5c7a52\],
+html[data-portal-style="dark"] .bg-\[\#fafbf9\] a {
+  color: #f5f5f5 !important;
+}
 html[data-portal-style="dark"] .bg-\[\#fdfbf7\] { background-color:#161616 !important; }
 html[data-portal-style="dark"] .border-\[\#1D9E75\] { border-color:#3DDBC8 !important; }
 html[data-portal-style="dark"] .border-\[\#34412f\] { border-color:#e10600 !important; }
@@ -405,6 +413,10 @@ html[data-portal-style="dark"] .border-\[\#5c7a52\]\/30 { border-color:rgb(255 2
 html[data-portal-style="dark"] .ring-\[\#5c7a52\]\/40 { --tw-ring-color:#e10600 !important; }
 html[data-portal-style="dark"] .from-\[\#1D9E75\]\/20 { --tw-gradient-from: rgb(225 6 0 / 0.2) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
 html[data-portal-style="dark"] .data-\[state\=active\]\:text-\[\#3a4c2c\][data-state="active"] { color:#f5f5f5 !important; }
+html[data-portal-style="dark"] .data-\[state\=active\]\:bg-white[data-state="active"] {
+  background-color: hsl(var(--background)) !important;
+  color: hsl(var(--foreground)) !important;
+}
 
 /* Light journey cards remap onto the same dark as the rail. Use dark red so they read. */
 html[data-portal-style="dark"] .journey-step-card--light,
@@ -540,3 +552,298 @@ html[data-portal-style="dark"] .hhr-muted { color: #cfcfcf !important; }
 html[data-portal-style="dark"] .hhr-section-btn__label { color: #cfcfcf; }
 html[data-portal-style="dark"] .hhr-risk-moderate,
 html[data-portal-style="dark"] .hhr-risk-low { color: #141414 !important; }
+
+/* Weight Management: remapped cream/sage cards sat on the same charcoal as the page. */
+html[data-portal-style="dark"] .wm-portal aside {
+  background-color: #161616 !important;
+  border-color: rgb(255 255 255 / 0.12) !important;
+}
+html[data-portal-style="dark"] .wm-portal .bg-\[\#f8f4ec\],
+html[data-portal-style="dark"] .wm-portal .bg-\[\#f0e8d8\],
+html[data-portal-style="dark"] .wm-portal .bg-\[\#e6ebe3\],
+html[data-portal-style="dark"] .wm-portal .bg-\[\#fdfbf7\],
+html[data-portal-style="dark"] .wm-portal .bg-card {
+  background-color: #242424 !important;
+  background-image: none !important;
+  border-color: rgb(255 255 255 / 0.16) !important;
+}
+html[data-portal-style="dark"] .wm-portal .from-\[\#f8f4ec\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#f0e8d8\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#e6ebe3\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#cdd8c6\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#fdfbf7\] {
+  --tw-gradient-from: #2c2c2c !important;
+  --tw-gradient-to: rgb(44 44 44 / 0) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+html[data-portal-style="dark"] .wm-portal .to-\[\#e6ebe3\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#f0e8d8\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#e5d7bf\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#cdd8c6\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#a8bb9e\] {
+  --tw-gradient-to: #222222 !important;
+}
+html[data-portal-style="dark"] .wm-portal .from-\[\#f0e8d8\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#e6ebe3\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#cdd8c6\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#f8f4ec\] {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+html[data-portal-style="dark"] .wm-portal .bg-\[\#cdd8c6\],
+html[data-portal-style="dark"] .wm-portal .bg-muted\/50,
+html[data-portal-style="dark"] .wm-portal .bg-muted\/40,
+html[data-portal-style="dark"] .wm-portal .bg-muted\/30 {
+  background-color: #2f2f2f !important;
+}
+@media (min-width: 768px) {
+  html[data-portal-style="dark"] .wm-portal .md\:bg-\[\#f8f4ec\] {
+    background-color: #242424 !important;
+    border-color: rgb(255 255 255 / 0.16) !important;
+  }
+  html[data-portal-style="dark"] .wm-portal .md\:from-\[\#e6ebe3\] {
+    --tw-gradient-from: #2c2c2c !important;
+    --tw-gradient-to: rgb(44 44 44 / 0) !important;
+    --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+  }
+  html[data-portal-style="dark"] .wm-portal .md\:to-\[\#cdd8c6\] {
+    --tw-gradient-to: #222222 !important;
+  }
+}
+html[data-portal-style="dark"] .wm-portal svg [fill="#f1f5f0"],
+html[data-portal-style="dark"] .wm-portal svg [fill="#F1F5F0"] {
+  fill: #2f2f2f !important;
+}
+html[data-portal-style="dark"] .wm-portal svg [stroke="#5c7a52"] {
+  stroke: #3DDBC8 !important;
+}
+html[data-portal-style="dark"] .wm-portal svg [fill="#5c7a52"] {
+  fill: #3DDBC8 !important;
+}
+html[data-portal-style="dark"] .wm-portal svg [fill="#2c3628"] {
+  fill: #f5f5f5 !important;
+}
+
+/* Weight Management Dark: Virgin red, charcoal, teal, and white from the app. */
+html[data-portal-style="dark"] .wm-portal {
+  color: #f5f5f5;
+}
+html[data-portal-style="dark"] .wm-portal aside {
+  background-color: #141414 !important;
+}
+html[data-portal-style="dark"] .wm-portal .from-\[\#34412f\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#4a6243\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#5c7a52\] {
+  --tw-gradient-from: #e10600 !important;
+  --tw-gradient-to: rgb(225 6 0 / 0) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+html[data-portal-style="dark"] .wm-portal .via-\[\#3d4f38\] {
+  --tw-gradient-via: #c10500 !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-via), var(--tw-gradient-to) !important;
+}
+html[data-portal-style="dark"] .wm-portal .to-\[\#2c3628\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#34412f\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#3d4f38\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#5c7a52\] {
+  --tw-gradient-to: #b80500 !important;
+}
+html[data-portal-style="dark"] .wm-portal .bg-\[\#4a6243\],
+html[data-portal-style="dark"] .wm-portal .bg-\[\#5c7a52\],
+html[data-portal-style="dark"] .wm-portal .bg-\[\#34412f\] {
+  background-color: #e10600 !important;
+}
+html[data-portal-style="dark"] .wm-portal .hover\:bg-\[\#3d4f38\]:hover,
+html[data-portal-style="dark"] .wm-portal .hover\:bg-\[\#4a6343\]:hover {
+  background-color: #c10500 !important;
+}
+html[data-portal-style="dark"] .wm-portal .bg-\[\#f8f4ec\],
+html[data-portal-style="dark"] .wm-portal .bg-\[\#f0e8d8\],
+html[data-portal-style="dark"] .wm-portal .bg-\[\#e6ebe3\],
+html[data-portal-style="dark"] .wm-portal .bg-\[\#fdfbf7\],
+html[data-portal-style="dark"] .wm-portal .bg-card {
+  background-color: #181818 !important;
+  border-color: rgb(255 255 255 / 0.12) !important;
+}
+html[data-portal-style="dark"] .wm-portal .from-\[\#f8f4ec\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#f0e8d8\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#e6ebe3\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#cdd8c6\],
+html[data-portal-style="dark"] .wm-portal .from-\[\#fdfbf7\] {
+  --tw-gradient-from: #1c1c1c !important;
+  --tw-gradient-to: rgb(28 28 28 / 0) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+html[data-portal-style="dark"] .wm-portal .to-\[\#e6ebe3\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#f0e8d8\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#e5d7bf\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#cdd8c6\],
+html[data-portal-style="dark"] .wm-portal .to-\[\#a8bb9e\] {
+  --tw-gradient-to: #141414 !important;
+}
+html[data-portal-style="dark"] .wm-portal .bg-\[\#cdd8c6\],
+html[data-portal-style="dark"] .wm-portal .bg-muted\/50,
+html[data-portal-style="dark"] .wm-portal .bg-muted\/40,
+html[data-portal-style="dark"] .wm-portal .bg-muted\/30 {
+  background-color: #222222 !important;
+}
+html[data-portal-style="dark"] .wm-portal .text-\[\#cdd8c6\] {
+  color: rgb(255 255 255 / 0.88) !important;
+}
+html[data-portal-style="dark"] .wm-portal .text-\[\#a8bb9e\],
+html[data-portal-style="dark"] .wm-portal .text-\[\#5c7a52\],
+html[data-portal-style="dark"] .wm-portal .text-\[\#7e9a72\],
+html[data-portal-style="dark"] .wm-portal .text-\[\#8a9b82\] {
+  color: #cfcfcf !important;
+}
+html[data-portal-style="dark"] .wm-portal .text-\[\#4a6243\],
+html[data-portal-style="dark"] .wm-portal .text-\[\#3d4f38\],
+html[data-portal-style="dark"] .wm-portal .text-\[\#2c3628\],
+html[data-portal-style="dark"] .wm-portal .text-\[\#34412f\] {
+  color: #f5f5f5 !important;
+}
+html[data-portal-style="dark"] .wm-portal .bg-\[\#cdd8c6\]\/20,
+html[data-portal-style="dark"] .wm-portal .bg-\[\#cdd8c6\]\/40,
+html[data-portal-style="dark"] .wm-portal .bg-\[\#cdd8c6\]\/50,
+html[data-portal-style="dark"] .wm-portal .bg-\[\#7e9a72\]\/25,
+html[data-portal-style="dark"] .wm-portal .bg-\[\#7e9a72\]\/30,
+html[data-portal-style="dark"] .wm-portal .bg-\[\#5c7a52\]\/10,
+html[data-portal-style="dark"] .wm-portal .bg-\[\#5c7a52\]\/15,
+html[data-portal-style="dark"] .wm-portal .bg-\[\#5c7a52\]\/20 {
+  background-color: rgb(61 219 200 / 0.16) !important;
+}
+html[data-portal-style="dark"] .wm-portal .bg-emerald-50,
+html[data-portal-style="dark"] .wm-portal .bg-emerald-50\/30,
+html[data-portal-style="dark"] .wm-portal .bg-emerald-50\/80 {
+  background-color: rgb(225 6 0 / 0.18) !important;
+}
+html[data-portal-style="dark"] .wm-portal .text-emerald-700,
+html[data-portal-style="dark"] .wm-portal .text-emerald-800 {
+  color: #e10600 !important;
+}
+html[data-portal-style="dark"] .wm-portal [role="progressbar"] {
+  background-color: #2a2a2a !important;
+}
+html[data-portal-style="dark"] .wm-portal [role="progressbar"] > div {
+  background-color: #3DDBC8 !important;
+}
+@media (min-width: 768px) {
+  html[data-portal-style="dark"] .wm-portal .md\:bg-\[\#f8f4ec\] {
+    background-color: #181818 !important;
+  }
+  html[data-portal-style="dark"] .wm-portal .md\:from-\[\#e6ebe3\] {
+    --tw-gradient-from: #1c1c1c !important;
+    --tw-gradient-to: rgb(28 28 28 / 0) !important;
+    --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+  }
+  html[data-portal-style="dark"] .wm-portal .md\:to-\[\#cdd8c6\] {
+    --tw-gradient-to: #141414 !important;
+  }
+}
+html[data-portal-style="dark"] .wm-portal .from-slate-900 {
+  --tw-gradient-from: #181818 !important;
+  --tw-gradient-to: rgb(24 24 24 / 0) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-via, var(--tw-gradient-to)), var(--tw-gradient-to) !important;
+}
+html[data-portal-style="dark"] .wm-portal .via-slate-800 {
+  --tw-gradient-via: #141414 !important;
+}
+html[data-portal-style="dark"] .wm-portal .to-slate-900 {
+  --tw-gradient-to: #111111 !important;
+}
+html[data-portal-style="dark"] .wm-portal .from-emerald-900,
+html[data-portal-style="dark"] .wm-portal .from-emerald-800 {
+  --tw-gradient-from: #181818 !important;
+  --tw-gradient-to: rgb(24 24 24 / 0) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-via, var(--tw-gradient-to)), var(--tw-gradient-to) !important;
+}
+html[data-portal-style="dark"] .wm-portal .via-emerald-900 {
+  --tw-gradient-via: #161616 !important;
+}
+html[data-portal-style="dark"] .wm-portal .to-emerald-950,
+html[data-portal-style="dark"] .wm-portal .to-teal-900 {
+  --tw-gradient-to: #141414 !important;
+}
+html[data-portal-style="dark"] .wm-portal .from-blue-500,
+html[data-portal-style="dark"] .wm-portal .from-violet-500,
+html[data-portal-style="dark"] .wm-portal .from-emerald-500 {
+  --tw-gradient-from: #e10600 !important;
+  --tw-gradient-to: rgb(225 6 0 / 0) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+html[data-portal-style="dark"] .wm-portal .to-indigo-600,
+html[data-portal-style="dark"] .wm-portal .to-purple-600,
+html[data-portal-style="dark"] .wm-portal .to-teal-600,
+html[data-portal-style="dark"] .wm-portal .to-cyan-500,
+html[data-portal-style="dark"] .wm-portal .to-purple-500,
+html[data-portal-style="dark"] .wm-portal .to-teal-500 {
+  --tw-gradient-to: #b80500 !important;
+}
+html[data-portal-style="dark"] .wm-portal .text-emerald-200,
+html[data-portal-style="dark"] .wm-portal .text-emerald-200\/60,
+html[data-portal-style="dark"] .wm-portal .text-emerald-300,
+html[data-portal-style="dark"] .wm-portal .text-emerald-300\/70,
+html[data-portal-style="dark"] .wm-portal .text-emerald-400,
+html[data-portal-style="dark"] .wm-portal .text-emerald-400\/60,
+html[data-portal-style="dark"] .wm-portal .text-green-600,
+html[data-portal-style="dark"] .wm-portal .text-blue-600,
+html[data-portal-style="dark"] .wm-portal .text-violet-400 {
+  color: #3DDBC8 !important;
+}
+html[data-portal-style="dark"] .wm-portal .bg-emerald-500\/20,
+html[data-portal-style="dark"] .wm-portal .bg-emerald-500\/10,
+html[data-portal-style="dark"] .wm-portal .bg-emerald-400 {
+  background-color: rgb(61 219 200 / 0.16) !important;
+}
+html[data-portal-style="dark"] .wm-portal .border-emerald-500\/20,
+html[data-portal-style="dark"] .wm-portal .border-emerald-700\/30,
+html[data-portal-style="dark"] .wm-portal .border-emerald-700\/50 {
+  border-color: rgb(61 219 200 / 0.28) !important;
+}
+html[data-portal-style="dark"] .wm-portal .bg-emerald-800\/50,
+html[data-portal-style="dark"] .wm-portal .hover\:bg-emerald-800\/70:hover {
+  background-color: #222222 !important;
+}
+html[data-portal-style="dark"] .wm-portal .text-emerald-100 {
+  color: #f5f5f5 !important;
+}
+html[data-portal-style="dark"] .wm-portal svg [stroke="#a78bfa"] { stroke: #3DDBC8 !important; }
+html[data-portal-style="dark"] .wm-portal svg [fill="#a78bfa"] { fill: #3DDBC8 !important; }
+html[data-portal-style="dark"] .wm-portal svg [fill="#c4b5fd"] { fill: #3DDBC8 !important; }
+html[data-portal-style="dark"] .wm-portal .bg-blue-50,
+html[data-portal-style="dark"] .wm-portal .bg-blue-100,
+html[data-portal-style="dark"] .wm-portal .dark\:bg-blue-950\/20,
+html[data-portal-style="dark"] .wm-portal .dark\:bg-blue-900\/30,
+html[data-portal-style="dark"] .wm-portal .dark\:bg-blue-900\/50 {
+  background-color: #181818 !important;
+}
+html[data-portal-style="dark"] .wm-portal .border-blue-200 {
+  border-color: rgb(61 219 200 / 0.28) !important;
+}
+html[data-portal-style="dark"] .wm-portal .text-blue-900,
+html[data-portal-style="dark"] .wm-portal .text-blue-800,
+html[data-portal-style="dark"] .wm-portal .text-blue-700,
+html[data-portal-style="dark"] .wm-portal .text-blue-600,
+html[data-portal-style="dark"] .wm-portal .text-blue-500,
+html[data-portal-style="dark"] .wm-portal .text-blue-300,
+html[data-portal-style="dark"] .wm-portal .dark\:text-blue-100,
+html[data-portal-style="dark"] .wm-portal .dark\:text-blue-200,
+html[data-portal-style="dark"] .wm-portal .dark\:text-blue-300 {
+  color: #3DDBC8 !important;
+}
+html[data-portal-style="dark"] .wm-portal .text-emerald-600,
+html[data-portal-style="dark"] .wm-portal .text-emerald-500,
+html[data-portal-style="dark"] .wm-portal .dark\:text-emerald-400 {
+  color: #3DDBC8 !important;
+}
+html[data-portal-style="dark"] .wm-portal .bg-emerald-600 {
+  background-color: #e10600 !important;
+}
+
+/* Keep the daily activity rings on their original orange, teal, and green. */
+html[data-portal-style="dark"] .wm-daily-rings svg circle[stroke="#F97316"] { stroke: #F97316 !important; }
+html[data-portal-style="dark"] .wm-daily-rings svg circle[stroke="#0D9488"] { stroke: #0D9488 !important; }
+html[data-portal-style="dark"] .wm-daily-rings svg circle[stroke="#059669"] { stroke: #059669 !important; }
+html[data-portal-style="dark"] .wm-daily-rings svg circle[stroke="#F87171"] { stroke: #F87171 !important; }
+html[data-portal-style="dark"] .wm-daily-rings svg circle[fill="#F87171"] { fill: #F87171 !important; }
+html[data-portal-style="dark"] .wm-daily-rings svg circle[fill="white"] { fill: #ffffff !important; }
