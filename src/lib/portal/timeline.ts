@@ -6,6 +6,24 @@
  * cancelled) and where it sits (Now or Past). Nothing here writes anything.
  */
 
+import {
+  DEXA_BOOK_HREF,
+  DEXA_BOOK_SUBTITLE,
+  DEXA_FULFILMENT_MARKER,
+  dexaScanBelongsToAppointment,
+  isDexaAppointmentTitle,
+  isDexaNeedsBookingReminder,
+  isDexaReminderText,
+} from "@/lib/dexa/fulfilment-shared";
+import {
+  VO2_BOOK_HREF,
+  VO2_BOOK_SUBTITLE,
+  VO2_FULFILMENT_MARKER,
+  isVo2AppointmentTitle,
+  isVo2NeedsBookingReminder,
+  isVo2ReminderText,
+  vo2TestBelongsToAppointment,
+} from "@/lib/vo2/fulfilment-shared";
 import { dayKeyLabel, monthYearLabel, parseDayKey } from "./date-labels";
 import { MEMBER_ROUTES } from "./navigation";
 
@@ -73,6 +91,9 @@ export interface TimelineEvent {
   hrefLabel: string | null;
   /** The link goes into Health, which needs results access. */
   hrefNeedsHealth: boolean;
+  /** Extra action, e.g. booking & referral beside View scans. */
+  secondaryHref: string | null;
+  secondaryHrefLabel: string | null;
 }
 
 export interface TimelineMonth {
@@ -113,6 +134,7 @@ export interface TimelineAppointmentInput {
   type: string;
   title?: string | null;
   scheduledAt: DateInput;
+  createdAt?: DateInput | null;
   duration?: number | null;
   status: string;
   location?: string | null;
@@ -153,6 +175,12 @@ export interface TimelineInput {
   reminders?: readonly TimelineReminderInput[];
   goals?: readonly TimelineGoalInput[];
   panels?: readonly TimelinePanelInput[];
+  /** Latest uploaded DEXA scan date (ISO). Used to clear “awaiting report”. */
+  latestDexaScanAt?: string | null;
+  /** When the latest DEXA scan was imported. Used to match a scan to a visit. */
+  latestDexaScanCreatedAt?: string | null;
+  /** When the latest VO2 test was imported. Used to match a test to a visit. */
+  latestVo2TestCreatedAt?: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -297,6 +325,8 @@ interface Draft {
   href?: string | null;
   hrefLabel?: string | null;
   hrefNeedsHealth?: boolean;
+  secondaryHref?: string | null;
+  secondaryHrefLabel?: string | null;
 }
 
 function finish(draft: Draft, timezone: string): TimelineEvent {
@@ -322,6 +352,8 @@ function finish(draft: Draft, timezone: string): TimelineEvent {
     href: draft.href ?? null,
     hrefLabel: draft.href ? (draft.hrefLabel ?? null) : null,
     hrefNeedsHealth: Boolean(draft.href && draft.hrefNeedsHealth),
+    secondaryHref: draft.secondaryHref ?? null,
+    secondaryHrefLabel: draft.secondaryHref ? (draft.secondaryHrefLabel ?? null) : null,
   };
 }
 
@@ -392,16 +424,32 @@ const APPOINTMENT_TITLE: Record<string, string> = {
   GENERAL: "Appointment",
 };
 
+function clinicRecordLink(title: string | null | undefined): {
+  href?: string;
+  hrefLabel?: string;
+} {
+  if (isDexaAppointmentTitle(title)) return { href: DEXA_BOOK_HREF, hrefLabel: "View" };
+  if (isVo2AppointmentTitle(title)) return { href: VO2_BOOK_HREF, hrefLabel: "View" };
+  return {};
+}
+
 function appointmentDraft(
   appointment: TimelineAppointmentInput,
   now: Date,
   timezone: string,
-  latestPanelKey: string | null
+  latestPanelKey: string | null,
+  latestDexaScanAt: string | null,
+  latestDexaScanCreatedAt: string | null,
+  latestVo2TestCreatedAt: string | null
 ): Draft | null {
   const at = toDate(appointment.scheduledAt);
   if (!at) return null;
 
   const bloodTest = appointment.type === "BLOOD_TEST";
+  const dexa = isDexaAppointmentTitle(appointment.title);
+  const vo2 = isVo2AppointmentTitle(appointment.title);
+  const clinicBook = dexa || vo2;
+  const clinicHref = dexa ? DEXA_BOOK_HREF : vo2 ? VO2_BOOK_HREF : MEMBER_ROUTES.careTeam;
   const duration = minutes(appointment.duration);
   const end = at.getTime() + (duration ?? 0) * 60_000;
   const future = end >= now.getTime();
@@ -411,15 +459,24 @@ function appointmentDraft(
   const base = {
     id: `${bloodTest ? "blood_test" : "appointment"}:${appointment.id}`,
     kind: bloodTest ? ("blood_test" as const) : ("appointment" as const),
-    title: typeTitle,
-    subtitle: customTitle && customTitle.toLowerCase() !== typeTitle.toLowerCase() ? customTitle : null,
+    title: clinicBook && customTitle ? customTitle : typeTitle,
+    subtitle: clinicBook
+      ? location
+      : customTitle && customTitle.toLowerCase() !== typeTitle.toLowerCase()
+        ? customTitle
+        : null,
     at,
     allDay: false,
     durationMinutes: duration,
   };
+  const record = clinicRecordLink(appointment.title);
 
-  if (appointment.status === "CANCELLED") return { ...base, state: "cancelled", section: "past" };
-  if (appointment.status === "NO_SHOW") return { ...base, state: "missed", section: "past" };
+  if (appointment.status === "CANCELLED") {
+    return { ...base, state: "cancelled", section: "past", ...record };
+  }
+  if (appointment.status === "NO_SHOW") {
+    return { ...base, state: "missed", section: "past", ...record };
+  }
 
   const open = APPOINTMENT_OPEN.has(appointment.status);
   if (!open && appointment.status !== "COMPLETED") return null;
@@ -430,8 +487,8 @@ function appointmentDraft(
       state: "booked",
       section: "upcoming",
       details: [location ? `Where: ${location}` : null, durationLine(duration), CHANGE_HELP],
-      href: MEMBER_ROUTES.careTeam,
-      hrefLabel: "Message care team",
+      href: clinicBook ? clinicHref : MEMBER_ROUTES.careTeam,
+      hrefLabel: clinicBook ? "View" : "Message care team",
     };
   }
 
@@ -453,46 +510,144 @@ function appointmentDraft(
     return { ...base, state: "completed", section: "past" };
   }
 
-  if (appointment.status === "COMPLETED") return { ...base, state: "completed", section: "past" };
-  return { ...base, state: "past", section: "past" };
+  if (appointment.status === "COMPLETED") {
+    if (dexa) {
+      // Clinical scanDate can predate the booking. Match the import to this visit.
+      const reportIn =
+        appointment.createdAt && latestDexaScanCreatedAt
+          ? dexaScanBelongsToAppointment(latestDexaScanCreatedAt, appointment.createdAt)
+          : Boolean(latestDexaScanAt && toDate(latestDexaScanAt));
+      const recent = now.getTime() - at.getTime() <= AWAITING_RESULTS_WINDOW_DAYS * 86_400_000;
+      if (!reportIn && recent) {
+        return {
+          ...base,
+          state: "awaiting_results",
+          section: "action",
+          details: [
+            "Your scan is complete. Open your record for the referral and progress — results appear once your care team uploads the report.",
+          ],
+          href: DEXA_BOOK_HREF,
+          hrefLabel: "View",
+        };
+      }
+      // Timeline keeps the chronological appointment. Drawer offers scans + booking/referral.
+      return {
+        ...base,
+        state: "completed",
+        section: "past",
+        href: MEMBER_ROUTES.dexa,
+        hrefLabel: "View scans",
+        hrefNeedsHealth: true,
+        secondaryHref: DEXA_BOOK_HREF,
+        secondaryHrefLabel: "Booking & referral",
+      };
+    }
+    if (vo2) {
+      const reportIn =
+        appointment.createdAt && latestVo2TestCreatedAt
+          ? vo2TestBelongsToAppointment(latestVo2TestCreatedAt, appointment.createdAt)
+          : Boolean(latestVo2TestCreatedAt);
+      const recent = now.getTime() - at.getTime() <= AWAITING_RESULTS_WINDOW_DAYS * 86_400_000;
+      if (!reportIn && recent) {
+        return {
+          ...base,
+          state: "awaiting_results",
+          section: "action",
+          details: [
+            "Your assessment is complete. Results appear once your care team uploads the report.",
+          ],
+          href: VO2_BOOK_HREF,
+          hrefLabel: "View",
+        };
+      }
+      return {
+        ...base,
+        state: "completed",
+        section: "past",
+        href: MEMBER_ROUTES.vo2,
+        hrefLabel: "View VO2",
+        hrefNeedsHealth: true,
+        secondaryHref: VO2_BOOK_HREF,
+        secondaryHrefLabel: "Booking details",
+      };
+    }
+    return { ...base, state: "completed", section: "past" };
+  }
+
+  // Open booking whose slot has already ended (not yet marked complete).
+  return {
+    ...base,
+    state: "past",
+    section: "past",
+    details: [location ? `Where: ${location}` : null, durationLine(duration)],
+    href: clinicBook ? clinicHref : MEMBER_ROUTES.careTeam,
+    hrefLabel: clinicBook ? "View" : "Message care team",
+  };
 }
 
 function reminderDraft(reminder: TimelineReminderInput, now: Date, timezone: string): Draft | null {
   const due = toDate(reminder.dueDate);
   if (!due) return null;
   const title = cleanText(reminder.title, 100) ?? "Reminder";
-  const description = cleanText(reminder.description, 240);
-  const base = { id: `reminder:${reminder.id}`, kind: "reminder" as const, title, allDay: true };
+  const description = cleanText(
+    (reminder.description ?? "")
+      .replace(DEXA_FULFILMENT_MARKER, "")
+      .replace(VO2_FULFILMENT_MARKER, "")
+      .trim(),
+    240
+  );
+  const dexa = isDexaReminderText(title, reminder.description);
+  const vo2 = !dexa && isVo2ReminderText(title, reminder.description);
+  const clinicBook = dexa || vo2;
+  const clinicNeedsBooking = dexa
+    ? isDexaNeedsBookingReminder(title, reminder.description)
+    : vo2 && isVo2NeedsBookingReminder(title, reminder.description);
 
-  if (reminder.isCompleted) {
-    const done = toDate(reminder.completedAt) ?? due;
-    return {
-      ...base,
-      at: done,
-      state: "completed",
-      stateLabel: "Done",
-      section: "past",
-      details: [description],
-    };
-  }
-  if (!reminder.isActive) return null;
+  // Booked visits already appear as the appointment. Closed reminders are the
+  // reschedule trail, so Timeline keeps the service rather than each nudge.
+  if (reminder.isCompleted || !reminder.isActive) return null;
+  if (clinicBook && !clinicNeedsBooking) return null;
 
   const bookable = reminder.type === "TEST" || reminder.type === "APPOINTMENT";
   const overdue = dateKeyInZone(due, timezone) < dateKeyInZone(now, timezone);
+  const href = dexa
+    ? DEXA_BOOK_HREF
+    : vo2
+      ? VO2_BOOK_HREF
+      : bookable
+        ? reminder.type === "TEST"
+          ? MEMBER_ROUTES.services
+          : MEMBER_ROUTES.careTeam
+        : null;
+  const hrefLabel = clinicBook
+    ? "Book"
+    : bookable
+      ? reminder.type === "TEST"
+        ? "See testing options"
+        : "Message care team"
+      : null;
   return {
-    ...base,
+    id: `reminder:${reminder.id}`,
+    kind: "reminder",
+    title: clinicBook
+      ? dexa
+        ? "DEXA Body Composition and Bone Mineral Density"
+        : "VO2 Max & Physical Assessment"
+      : title,
+    allDay: true,
     at: due,
     state: "to_book",
-    stateLabel: bookable ? TIMELINE_STATE_LABEL.to_book : "To do",
+    stateLabel: bookable || clinicBook ? TIMELINE_STATE_LABEL.to_book : "To do",
     section: "action",
     overdue,
+    subtitle: dexa
+      ? DEXA_BOOK_SUBTITLE
+      : vo2
+        ? VO2_BOOK_SUBTITLE
+        : undefined,
     details: [description],
-    href: bookable
-      ? reminder.type === "TEST"
-        ? MEMBER_ROUTES.services
-        : MEMBER_ROUTES.careTeam
-      : null,
-    hrefLabel: bookable ? (reminder.type === "TEST" ? "See testing options" : "Message care team") : null,
+    href,
+    hrefLabel,
   };
 }
 
@@ -592,10 +747,22 @@ export function buildMemberTimeline(input: TimelineInput): MemberTimeline {
     .sort();
   const latestPanelKey = panelKeys.length ? panelKeys[panelKeys.length - 1] : null;
 
+  const latestDexaScanAt = input.latestDexaScanAt ?? null;
+  const latestDexaScanCreatedAt = input.latestDexaScanCreatedAt ?? null;
+  const latestVo2TestCreatedAt = input.latestVo2TestCreatedAt ?? null;
+
   const drafts: Array<Draft | null> = [
     ...(input.bookings ?? []).map((booking) => bookingDraft(booking, now)),
     ...(input.appointments ?? []).map((appointment) =>
-      appointmentDraft(appointment, now, timezone, latestPanelKey)
+      appointmentDraft(
+        appointment,
+        now,
+        timezone,
+        latestPanelKey,
+        latestDexaScanAt,
+        latestDexaScanCreatedAt,
+        latestVo2TestCreatedAt
+      )
     ),
     ...(input.reminders ?? []).map((reminder) => reminderDraft(reminder, now, timezone)),
     ...(input.goals ?? []).map((goal) => goalDraft(goal, now, timezone)),

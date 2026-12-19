@@ -62,6 +62,7 @@ const REQUIRED_PRISMA_MODELS = [
   "emailProcessConfig",
   "toProcess",
   "giftCard",
+  "gymLocation",
 ] as const;
 
 function hasCurrentPrismaSchema(client: PrismaClient): boolean {

@@ -286,6 +286,9 @@ describe("health-check journey", () => {
     expect(overview).toContain("md:grid-cols-2");
     expect(overview).toContain("#e10600");
     expect(overview).toContain("#c17a58");
+    expect(overview).toContain("#3DDBC8");
+    expect(overview).toContain("#141414");
+    expect(overview).toContain("useOverviewStyle");
     expect(overview).not.toMatch(/everlab/i);
   });
 });

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Bone, Search, Stethoscope } from "lucide-react";
+import { Activity, Bone, HeartPulse, Search, Stethoscope } from "lucide-react";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import {
   SERVICE_CATALOGUE,
@@ -12,12 +12,16 @@ import {
   serviceById,
   serviceIdFromPath,
   servicePath,
+  servicePriceAud,
+  serviceSavingAud,
   type ServiceFilter,
   type ServiceOffering,
 } from "@/lib/portal/service-catalogue";
+import { usePortalContext } from "@/hooks/usePortalContext";
 import { cn } from "@/lib/utils";
 import { CatalogueIcon, CatalogueRow } from "@/components/portal/services/CatalogueRow";
 import { MembershipRows } from "@/components/portal/services/MembershipRows";
+import { PastPurchasesTable } from "@/components/portal/services/PastPurchasesTable";
 import { ServicePanel } from "@/components/portal/services/ServicePanel";
 
 export function ServiceCatalogue() {
@@ -26,6 +30,8 @@ export function ServiceCatalogue() {
   const pendingScroll = useRef<number | null>(null);
   const [category, setCategory] = useState<ServiceFilter>("all");
   const [query, setQuery] = useState("");
+  const { data: portal } = usePortalContext();
+  const virginActiveMember = Boolean(portal?.virginActiveMember);
   const openId = serviceIdFromPath(pathname);
   const openService = serviceById(openId);
   const visible = filterServices(SERVICE_CATALOGUE, category, query);
@@ -51,7 +57,7 @@ export function ServiceCatalogue() {
       <h1 id="services-heading" className="font-serif text-2xl text-[#2c3628] sm:text-3xl">
         Services
       </h1>
-      <p className="mt-2 text-[#5c7a52]">Consults, scans, nutrition sessions and membership programs.</p>
+      <p className="mt-2 text-[#5c7a52]">Health packages, consults, scans, nutrition sessions and membership programs.</p>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter services">
@@ -91,7 +97,12 @@ export function ServiceCatalogue() {
       {visible.length > 0 ? (
         <ul className="mt-6 space-y-4">
           {visible.map((service) => (
-            <ServiceCard key={service.id} service={service} onRememberScroll={rememberScroll} />
+            <ServiceCard
+              key={service.id}
+              service={service}
+              virginActiveMember={virginActiveMember}
+              onRememberScroll={rememberScroll}
+            />
           ))}
         </ul>
       ) : null}
@@ -102,7 +113,15 @@ export function ServiceCatalogue() {
         <p className="mt-8 text-sm text-muted-foreground">No services match that search.</p>
       ) : null}
 
-      {openService ? <ServicePanel service={openService} onClose={closePanel} /> : null}
+      <PastPurchasesTable />
+
+      {openService ? (
+        <ServicePanel
+          service={openService}
+          virginActiveMember={virginActiveMember}
+          onClose={closePanel}
+        />
+      ) : null}
     </section>
   );
 }
@@ -110,14 +129,29 @@ export function ServiceCatalogue() {
 function servicePlaceholderIcon(id: string) {
   if (id === "dexa-scan") return Bone;
   if (id === "vo2-max") return Activity;
+  if (id === "health-check" || id === "sanative-360") return HeartPulse;
   return Stethoscope;
+}
+
+function cataloguePriceLabel(service: ServiceOffering, virginActiveMember: boolean): string {
+  const price = formatServicePrice(servicePriceAud(service, virginActiveMember));
+  const saving = serviceSavingAud(service);
+  if (virginActiveMember && saving) {
+    return `${price} Virgin Active · Save ${formatServicePrice(saving)}`;
+  }
+  if (saving) {
+    return `${price} · Virgin Active ${formatServicePrice(service.virginActivePriceAud ?? 0)}`;
+  }
+  return price;
 }
 
 function ServiceCard({
   service,
+  virginActiveMember,
   onRememberScroll,
 }: {
   service: ServiceOffering;
+  virginActiveMember: boolean;
   onRememberScroll: () => void;
 }) {
   return (
@@ -139,7 +173,7 @@ function ServiceCard({
       title={service.name}
       description={service.cardDescription}
       tag={service.categoryLabel}
-      price={formatServicePrice(service.priceAud)}
+      price={cataloguePriceLabel(service, virginActiveMember)}
       action="Purchase"
     />
   );

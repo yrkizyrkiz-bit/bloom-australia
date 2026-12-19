@@ -10,7 +10,8 @@
     { "from": "/dashboard/thyroid-test", "to": "/dashboard/health/organs/thyroid" },
     { "from": "/dashboard/hormone-test", "to": "/dashboard/health/organs/hormones" },
     { "from": "/dashboard/metabolic-panel", "to": "/dashboard/health/organs/metabolic" },
-    { "from": "/dashboard/trends", "to": "/dashboard/health/trends" },
+    { "from": "/dashboard/trends", "to": "/dashboard/reports/trends" },
+    { "from": "/dashboard/health/trends", "to": "/dashboard/reports/trends" },
     { "from": "/dashboard/goals", "to": "/dashboard/plans" },
     { "from": "/dashboard/programs", "to": "/dashboard/services" },
     { "from": "/dashboard/explore", "to": "/dashboard/services" }

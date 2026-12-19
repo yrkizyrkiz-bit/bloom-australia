@@ -38,6 +38,7 @@ import {
   type HealthBackgroundTab,
 } from "@/lib/portal/health-background";
 import { HealthBackgroundPanel } from "@/components/portal/settings/HealthBackgroundPanel";
+import { OverviewStyleCard } from "@/components/portal/settings/OverviewStyleCard";
 import type { MembershipSummary } from "@/lib/membership-display";
 import type { MemberBillingOverview } from "@/lib/billing/member-billing-summary";
 
@@ -654,6 +655,8 @@ function SettingsPageContent() {
       )}
 
       {tab === "preferences" && (
+      <>
+      <OverviewStyleCard />
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
@@ -705,6 +708,7 @@ function SettingsPageContent() {
           </div>
         </CardContent>
       </Card>
+      </>
       )}
     </div>
   );

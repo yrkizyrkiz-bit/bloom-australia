@@ -10,6 +10,7 @@ import {
   ORGAN_PAGES,
   PROFILE_ITEMS,
   PROGRAM_SHELLS,
+  REPORTS_TABS,
   SECONDARY_ITEMS,
   SIDEBAR_ITEMS,
   biomarkerRoute,
@@ -24,7 +25,9 @@ import {
   resolveHomeHref,
   resolveLegacyRoute,
   resolveMobileNav,
+  resolveReportsTab,
   visibleHealthTabs,
+  visibleReportsTabs,
   visibleSecondaryItems,
   visibleSidebarItems,
 } from "@/lib/portal/navigation";
@@ -79,6 +82,7 @@ describe("sidebar destinations", () => {
       ...SECONDARY_ITEMS.map((item) => item.href),
       ...PROFILE_ITEMS.map((item) => item.href),
       ...HEALTH_TABS.map((tab) => tab.href),
+      ...REPORTS_TABS.map((tab) => tab.href),
       ...ORGAN_PAGES.map((organ) => organRoute(organ.slug)),
       ...Object.values(MEMBER_ROUTES).filter((route) => route !== MEMBER_ROUTES.programIntake),
     ];
@@ -161,10 +165,12 @@ describe("active section", () => {
     ["/dashboard/health/biomarkers/learn", "health"],
     ["/dashboard/health/organs", "health"],
     ["/dashboard/health/organs/liver", "health"],
-    ["/dashboard/health/trends", "health"],
     ["/dashboard/blood-panel", "health"],
     ["/dashboard/results", "health"],
     ["/dashboard/reports", "reports"],
+    ["/dashboard/reports/trends", "reports"],
+    // The old address of Trends belongs to its new home.
+    ["/dashboard/health/trends", "reports"],
     ["/dashboard/plans", "plans"],
     ["/dashboard/services", "services"],
     ["/dashboard/programs/weight_management", "services"],
@@ -308,8 +314,8 @@ describe("breadcrumbs", () => {
       "/dashboard/health",
       "/dashboard/health/biomarkers",
       "/dashboard/health/organs",
-      "/dashboard/health/trends",
       "/dashboard/reports",
+      "/dashboard/reports/trends",
       "/dashboard/plans",
       "/dashboard/services",
       "/dashboard/care-team",
@@ -372,14 +378,16 @@ describe("breadcrumbs", () => {
 });
 
 describe("Health tabs", () => {
-  it("has Biomarkers, Organs, Trends and Records, each with a page", () => {
+  it("has Biomarkers, Organs, DEXA, VO2, VALD and Records, each with a page", () => {
     expect(HEALTH_TABS.map((tab) => tab.label)).toEqual([
       "Biomarkers",
       "Organs",
-      "Trends and compare",
+      "DEXA",
+      "VO2",
+      "VALD",
       "Records",
     ]);
-    expect(visibleHealthTabs(WITH_RESULTS)).toHaveLength(4);
+    expect(visibleHealthTabs(WITH_RESULTS)).toHaveLength(6);
     expect(visibleHealthTabs(WITHOUT_RESULTS)).toEqual([]);
   });
 
@@ -389,7 +397,12 @@ describe("Health tabs", () => {
     expect(resolveHealthTab("/dashboard/health/biomarkers?marker=tsh")).toBe("biomarkers");
     expect(resolveHealthTab("/dashboard/health/organs")).toBe("organs");
     expect(resolveHealthTab("/dashboard/health/organs/kidney")).toBe("organs");
-    expect(resolveHealthTab("/dashboard/health/trends")).toBe("trends");
+    // Trends moved to Reports, so it is no longer a Health tab.
+    expect(resolveHealthTab("/dashboard/health/trends")).toBeNull();
+    expect(resolveHealthTab("/dashboard/reports/trends")).toBeNull();
+    expect(resolveHealthTab("/dashboard/health/dexa")).toBe("dexa");
+    expect(resolveHealthTab("/dashboard/health/vo2")).toBe("vo2");
+    expect(resolveHealthTab("/dashboard/health/vald")).toBe("vald");
     expect(resolveHealthTab("/dashboard/health/records")).toBe("records");
     expect(resolveHealthTab("/dashboard/health/records/2026-11-02")).toBe("records");
     expect(resolveHealthTab("/dashboard/health")).toBeNull();
@@ -434,7 +447,8 @@ describe("old routes", () => {
     expect(resolveLegacyRoute("/dashboard/metabolic-panel")).toBe("/dashboard/health/organs/metabolic");
     expect(resolveLegacyRoute("/dashboard/biomarkers")).toBe("/dashboard/health/biomarkers");
     expect(resolveLegacyRoute("/dashboard/organ-care")).toBe("/dashboard/health/organs");
-    expect(resolveLegacyRoute("/dashboard/trends")).toBe("/dashboard/health/trends");
+    expect(resolveLegacyRoute("/dashboard/trends")).toBe("/dashboard/reports/trends");
+    expect(resolveLegacyRoute("/dashboard/health/trends")).toBe("/dashboard/reports/trends");
   });
 
   it("keeps the query string and hash", () => {
@@ -619,9 +633,49 @@ describe("member shell", () => {
 });
 
 describe("Reports and Trends", () => {
-  it("Reports shows the doctor-reviewed reports; history and trends sit under Health", () => {
+  it("Reports has tabs for the doctor-reviewed reports, the Whole health report, the DEXA report, the VO2 report and trends", () => {
+    expect(REPORTS_TABS.map((tab) => [tab.label, tab.href])).toEqual([
+      ["Reports", "/dashboard/reports"],
+      ["Whole health report", "/dashboard/reports/whole-health"],
+      ["DEXA report", "/dashboard/reports/dexa"],
+      ["VO2 report", "/dashboard/reports/vo2"],
+      ["Trends and compare", "/dashboard/reports/trends"],
+    ]);
+    expect(read("src/app/dashboard/reports/whole-health/page.tsx")).toContain("<WholeHealthReportPanel />");
+    expect(read("src/app/dashboard/reports/dexa/page.tsx")).toContain("<DexaReferenceReport />");
+    expect(read("src/app/dashboard/reports/vo2/page.tsx")).toContain("<Vo2MemberReport />");
     expect(read("src/app/dashboard/reports/page.tsx")).toContain('sections={["reports"]}');
-    expect(read("src/app/dashboard/health/trends/page.tsx")).toContain('sections={["history", "trends"]}');
+    expect(read("src/app/dashboard/reports/trends/page.tsx")).toContain('sections={["history", "trends"]}');
+    expect(read("src/app/dashboard/reports/layout.tsx")).toContain("<ReportsTabs />");
+  });
+
+  it("keeps the right Reports tab active", () => {
+    expect(resolveReportsTab("/dashboard/reports")).toBe("reports");
+    expect(resolveReportsTab("/dashboard/reports?report=abc")).toBe("reports");
+    expect(resolveReportsTab("/dashboard/reports/trends")).toBe("trends");
+    expect(resolveReportsTab("/dashboard/reports/trends/")).toBe("trends");
+    expect(resolveReportsTab("/dashboard/reports/dexa")).toBe("dexa");
+    expect(resolveReportsTab("/dashboard/reports/vo2")).toBe("vo2");
+    // The old addresses of Trends light up its new tab.
+    expect(resolveReportsTab("/dashboard/health/trends")).toBe("trends");
+    expect(resolveReportsTab("/dashboard/trends")).toBe("trends");
+    expect(resolveReportsTab("/dashboard/health/biomarkers")).toBeNull();
+    expect(resolveReportsTab("/dashboard")).toBeNull();
+  });
+
+  it("offers Trends only to a member with results, the Whole health report to everyone, and no tab row for one tab", () => {
+    expect(visibleReportsTabs(WITH_RESULTS).map((tab) => tab.id)).toEqual(["reports", "whole-health", "dexa", "vo2", "trends"]);
+    // A scan or fitness test is enough for a Whole health report, and the DEXA and VO2 reports do not wait for blood results.
+    expect(visibleReportsTabs(WITHOUT_RESULTS).map((tab) => tab.id)).toEqual(["reports", "whole-health", "dexa", "vo2"]);
+    const tabs = read("src/components/portal/shell/ReportsTabs.tsx");
+    expect(tabs).toContain("if (tabs.length < 2) return null;");
+    // A member who is on Trends always has the way back to Reports.
+    expect(tabs).toContain("allowed.some((tab) => tab.id === activeTab) ? allowed : REPORTS_TABS");
+  });
+
+  it("Health and Reports draw their tabs with the same row", () => {
+    expect(read("src/components/portal/shell/HealthTabs.tsx")).toContain("<SectionTabs label=\"Health\"");
+    expect(read("src/components/portal/shell/ReportsTabs.tsx")).toContain("<SectionTabs label=\"Reports\"");
   });
 
   it("the shared view still shows all three parts when not told otherwise", () => {

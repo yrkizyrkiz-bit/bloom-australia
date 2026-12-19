@@ -107,6 +107,8 @@ export async function getUnifiedAvailability(query: UnifiedAvailabilityQuery = {
         }),
         prisma.doctorAvailability.findMany({
           where: {
+            // Consult booking uses the doctor roster only — not the DEXA clinician calendar.
+            staffType: "DOCTOR",
             status: { in: ["AVAILABLE", "LIMITED"] },
             OR: [{ isRecurring: true }, { specificDate: { gte: now } }],
           },

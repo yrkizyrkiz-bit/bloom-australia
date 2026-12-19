@@ -1,0 +1,75 @@
+import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+
+export const VO2_SERVICE_ID = "vo2-max";
+export const VO2_FULFILMENT_MARKER = "[vo2-max]";
+export const VO2_REMINDER_TITLE = "VO2 Max & Physical Assessment";
+export const VO2_APPOINTMENT_TITLE = "VO2 Max & Physical Assessment";
+export const VO2_BOOK_HREF = MEMBER_ROUTES.vo2Book;
+export const VO2_DEFAULT_DURATION_MINUTES = 90;
+
+export const VO2_BOOK_SUBTITLE =
+  "Book your 90-minute assessment at one of our clinic locations near you.";
+
+export type Vo2FulfilmentAppointment = {
+  id: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  location: string | null;
+  status: string;
+  title: string;
+};
+
+export type Vo2FulfilmentStatus = {
+  purchased: boolean;
+  needsBooking: boolean;
+  /** True once care staff marked the assessment completed. */
+  assessmentCompleted: boolean;
+  /** True once a VO2 test report is on the member’s file. */
+  reportReady: boolean;
+  reminderId: string | null;
+  appointment: Vo2FulfilmentAppointment | null;
+  bookHref: string;
+  reportHref: string;
+  title: string;
+};
+
+export function isVo2ServiceId(id: string | null | undefined): boolean {
+  return id === VO2_SERVICE_ID;
+}
+
+export function serviceIdsIncludeVo2(serviceIds: readonly string[]): boolean {
+  return serviceIds.some((id) => isVo2ServiceId(id) || id === "sanative-360");
+}
+
+export function isVo2ReminderText(title: string, description?: string | null): boolean {
+  if (description?.includes(VO2_FULFILMENT_MARKER)) return true;
+  return /\bvo2\b/i.test(title) || /physical assessment/i.test(title);
+}
+
+/** True when the reminder is still asking the member to book (not a post-booking nudge). */
+export function isVo2NeedsBookingReminder(title: string, description?: string | null): boolean {
+  if (!isVo2ReminderText(title, description)) return false;
+  const blob = `${title}\n${description ?? ""}`;
+  if (/coming up/i.test(blob) || /assessment reminder/i.test(title)) return false;
+  return true;
+}
+
+export function isVo2AppointmentTitle(title: string | null | undefined): boolean {
+  const value = title ?? "";
+  return /\bvo2\b/i.test(value) || /physical assessment/i.test(value);
+}
+
+/**
+ * A VO2 report belongs to this visit when it was imported on or after the appointment
+ * was created.
+ */
+export function vo2TestBelongsToAppointment(
+  testCreatedAt: Date | string | null | undefined,
+  appointmentCreatedAt: Date | string | null | undefined
+): boolean {
+  if (!testCreatedAt || !appointmentCreatedAt) return false;
+  const test = new Date(testCreatedAt).getTime();
+  const appointment = new Date(appointmentCreatedAt).getTime();
+  if (Number.isNaN(test) || Number.isNaN(appointment)) return false;
+  return test >= appointment;
+}

@@ -8,6 +8,7 @@ import { NotificationProvider } from "@/contexts/NotificationContext";
 import { PortalContextProvider } from "@/contexts/PortalContextProvider";
 import { BiomarkerSummaryProvider } from "@/contexts/BiomarkerSummaryProvider";
 import { FaceIdEnrollPrompt } from "@/components/account/FaceIdEnrollPrompt";
+import { PortalThemeSync } from "@/components/portal/PortalThemeSync";
 import { MemberShell } from "@/components/portal/shell/MemberShell";
 import { ReferralClaim } from "@/components/portal/referral/ReferralClaim";
 import { PushNotificationDeepLink } from "@/components/notifications/PushNotificationDeepLink";
@@ -99,37 +100,40 @@ export default function DashboardLayoutClient({
     };
   }, [user, isLoading, router, pathname, searchSuffix]);
 
-  if (isLoading || !user || user.role === "admin") {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#fdfbf7] via-white to-[#f0f7f4]">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1D9E75] to-[#178a64] flex items-center justify-center shadow-lg">
-            <Heart className="w-8 h-8 text-white animate-pulse" />
-          </div>
-          <div className="text-center">
-            <p className="font-serif text-xl text-[#34412f]">sanative</p>
-            <p className="text-[#5c7a52] text-sm mt-1">Loading your health data...</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const loading = isLoading || !user || user.role === "admin";
 
   return (
-    <PortalContextProvider>
-      <NotificationProvider>
-        <BiomarkerSummaryProvider>
-          <MemberShell
-            initialSidebarCollapsed={initialSidebarCollapsed}
-            wearablesEnabled={wearablesEnabled}
-          >
-            {children}
-          </MemberShell>
-          <ReferralClaim />
-          <FaceIdEnrollPrompt />
-          <PushNotificationDeepLink />
-        </BiomarkerSummaryProvider>
-      </NotificationProvider>
-    </PortalContextProvider>
+    <>
+      <PortalThemeSync />
+      {loading ? (
+        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#fdfbf7] via-white to-[#f0f7f4]">
+          <div className="flex flex-col items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1D9E75] to-[#178a64] flex items-center justify-center shadow-lg">
+              <Heart className="w-8 h-8 text-white animate-pulse" />
+            </div>
+            <div className="text-center">
+              <p className="font-serif text-xl text-[#34412f]">sanative</p>
+              <p className="text-[#5c7a52] text-sm mt-1">Loading your health data...</p>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <PortalContextProvider>
+          <NotificationProvider>
+            <BiomarkerSummaryProvider>
+              <MemberShell
+                initialSidebarCollapsed={initialSidebarCollapsed}
+                wearablesEnabled={wearablesEnabled}
+              >
+                {children}
+              </MemberShell>
+              <ReferralClaim />
+              <FaceIdEnrollPrompt />
+              <PushNotificationDeepLink />
+            </BiomarkerSummaryProvider>
+          </NotificationProvider>
+        </PortalContextProvider>
+      )}
+    </>
   );
 }

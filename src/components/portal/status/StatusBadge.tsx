@@ -24,14 +24,16 @@ const STATUS_ICON: Record<MemberStatus, LucideIcon> = {
 interface StatusBadgeProps {
   /** Pass null for a marker with no result. */
   status: MemberStatus | null;
+  /** Replaces the standard status word. The colour and icon still follow `status`. */
+  label?: string;
   size?: "sm" | "md";
   className?: string;
 }
 
 /** The only status badge in the member portal. */
-export function StatusBadge({ status, size = "sm", className }: StatusBadgeProps) {
+export function StatusBadge({ status, label, size = "sm", className }: StatusBadgeProps) {
   const Icon = status ? STATUS_ICON[status] : CircleDashed;
-  const label = status ? STATUS_LABEL[status] : NOT_TESTED_LABEL;
+  const text = label ?? (status ? STATUS_LABEL[status] : NOT_TESTED_LABEL);
 
   return (
     <span
@@ -44,7 +46,7 @@ export function StatusBadge({ status, size = "sm", className }: StatusBadgeProps
       )}
     >
       <Icon className={size === "sm" ? "h-3 w-3" : "h-3.5 w-3.5"} aria-hidden="true" />
-      {label}
+      {text}
     </span>
   );
 }

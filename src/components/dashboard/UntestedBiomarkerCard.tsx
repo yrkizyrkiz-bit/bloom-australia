@@ -11,7 +11,6 @@ import {
 import { getMedicareEligibility } from "@/lib/biomarker-medicare-eligibility";
 import { cn } from "@/lib/utils";
 import { Calculator, User } from "lucide-react";
-import { MedicareEligibilityBadge } from "@/components/dashboard/MedicareEligibilityBadge";
 
 interface UntestedBiomarkerCardProps {
   biomarker: BloodPanelBiomarker;
@@ -61,26 +60,20 @@ export function UntestedBiomarkerCard({
         </div>
         <Badge
           variant="outline"
-          className={cn(
-            "text-[10px] shrink-0",
-            isDerived
-              ? "border-violet-200 bg-violet-50 text-violet-700"
-              : "border-muted-foreground/30 text-muted-foreground"
-          )}
+          className="text-[10px] shrink-0 border-muted-foreground/30 text-muted-foreground"
         >
-          {isDerived ? "Calculated" : "Not tested"}
+          Not tested
         </Badge>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 mb-3">
-        <MedicareEligibilityBadge biomarkerId={biomarker.id} />
-        {isDerived && (
+      {isDerived && (
+        <div className="flex flex-wrap items-center gap-1.5 mb-3">
           <Badge variant="outline" className="text-[10px] border-violet-200/60 text-violet-600 gap-1">
             <Calculator className="w-3 h-3" />
             Auto-derived
           </Badge>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="flex items-baseline gap-2 mb-3">
         <span className="text-2xl font-serif font-bold text-muted-foreground/60">—</span>

@@ -7,6 +7,7 @@
  */
 import {
   HEALTH_TABS,
+  MEMBER_ROUTES,
   ORGAN_PAGES,
   PROFILE_ITEMS,
   biomarkerRoute,
@@ -14,6 +15,7 @@ import {
   organRoute,
   SECONDARY_ITEMS,
   SIDEBAR_ITEMS,
+  visibleReportsTabs,
   type NavAccess,
 } from "./navigation";
 
@@ -104,11 +106,9 @@ export function buildSearchIndex(input: SearchIndexInput): SearchEntry[] {
         subtitle: "Health",
         href: tab.href,
         keywords:
-          tab.id === "trends"
-            ? ["history", "test history", "compare tests"]
-            : tab.id === "records"
-              ? ["test records", "lab results", "pathology", "download", "upload"]
-              : undefined,
+          tab.id === "records"
+            ? ["test records", "lab results", "pathology", "download", "upload"]
+            : undefined,
       });
     }
     for (const organ of ORGAN_PAGES) {
@@ -123,6 +123,28 @@ export function buildSearchIndex(input: SearchIndexInput): SearchEntry[] {
     }
   }
 
+  for (const tab of visibleReportsTabs(access)) {
+    // The Reports page itself is already listed with the sidebar destinations.
+    if (tab.href === MEMBER_ROUTES.reports) continue;
+    entries.push({
+      id: `page:reports-${tab.id}`,
+      group: "pages",
+      title: tab.label,
+      subtitle: "Reports",
+      href: tab.href,
+      keywords:
+        tab.id === "trends"
+          ? ["history", "test history", "compare tests"]
+          : tab.id === "whole-health"
+            ? ["holistic", "george", "insights", "overall health", "health areas", "pillars"]
+            : tab.id === "dexa"
+              ? ["body composition", "dexa", "fat mass", "visceral fat", "bone density", "muscle"]
+              : tab.id === "vo2"
+                ? ["vo2 max", "vo2", "fitness", "thresholds", "training zones", "physical assessment"]
+                : undefined,
+    });
+  }
+
   for (const item of PROFILE_ITEMS) {
     entries.push({
       id: `page:profile-${item.id}`,
@@ -131,7 +153,7 @@ export function buildSearchIndex(input: SearchIndexInput): SearchEntry[] {
       href: item.href,
       keywords:
         item.id === "settings"
-          ? ["profile", "password", "preferences", "notifications"]
+          ? ["profile", "password", "preferences", "notifications", "overview", "portal", "light", "dark"]
           : item.id === "billing"
             ? ["payment", "invoice", "membership", "card"]
             : ["inbox", "chat"],

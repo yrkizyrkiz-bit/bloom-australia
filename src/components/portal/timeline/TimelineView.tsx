@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CalendarClock, CalendarPlus, ChevronRight, History } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
   const { data: journeyData, refetch: refetchJourney } = useApi<{ journey: MemberCareJourney | null }>(
     "/api/portal/journey"
   );
+  const router = useRouter();
   const { data: portal } = usePortalContext();
   const hasHealth = hasPortalFeature(portal, "biomarkerResults");
   const { openId, open, close } = useQueryDrawer(EVENT_PARAM);
@@ -56,6 +58,19 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
   const events = useMemo(() => (timeline ? flattenTimeline(timeline) : []), [timeline]);
   const openEventId = parseEventParam(openId);
   const openEvent = openEventId ? (events.find((event) => event.id === openEventId) ?? null) : null;
+
+  function openEventOrPage(id: string) {
+    const event = events.find((item) => item.id === id);
+    if (event?.href && (event.hrefLabel === "Book" || event.hrefLabel === "View")) {
+      if (event.hrefNeedsHealth && !hasHealth) {
+        open(id);
+        return;
+      }
+      router.push(event.href);
+      return;
+    }
+    open(id);
+  }
 
   if (isLoading && !timeline) return <ListPageSkeleton label="Loading your timeline" />;
 
@@ -91,9 +106,9 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
       </nav>
 
       {view === "now" ? (
-        <NowView timeline={timeline} onOpen={open} />
+        <NowView timeline={timeline} onOpen={openEventOrPage} />
       ) : (
-        <PastView timeline={timeline} onOpen={open} />
+        <PastView timeline={timeline} onOpen={openEventOrPage} />
       )}
 
       {timeline.timezonePlace && (nowCount > 0 || timeline.counts.past > 0) && (
@@ -298,17 +313,26 @@ function StateChip({ event, className }: { event: TimelineEvent; className?: str
 function EventRow({ event, onOpen }: { event: TimelineEvent; onOpen: (id: string) => void }) {
   const Icon = TIMELINE_KIND_ICON[event.kind];
   const struck = event.state === "cancelled";
+  const bookCta = event.hrefLabel === "Book";
   return (
     <button
       type="button"
       onClick={() => onOpen(event.id)}
-      aria-haspopup="dialog"
+      aria-haspopup={bookCta ? undefined : "dialog"}
       className={cn(
-        "group flex w-full items-center gap-3 rounded-xl border border-border bg-card p-3 text-left outline-none transition-colors sm:gap-4 sm:p-4",
+        "group flex w-full items-center gap-3 rounded-[20px] border border-border bg-card p-3 text-left outline-none transition-colors sm:gap-4 sm:p-4",
+        "shadow-[0_12px_28px_-24px_rgba(26,26,26,0.45)]",
         "hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:ring-2 focus-visible:ring-ring"
       )}
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+      <span
+        className={cn(
+          "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-muted-foreground",
+          bookCta
+            ? "bg-gradient-to-br from-[#e6ebe3] to-[#cdd8c6] text-[#34412f]"
+            : "bg-muted"
+        )}
+      >
         <Icon className="h-5 w-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
@@ -323,19 +347,29 @@ function EventRow({ event, onOpen }: { event: TimelineEvent; onOpen: (id: string
           </span>
           <StateChip event={event} />
         </span>
-        <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+        <span className="mt-0.5 block text-sm text-muted-foreground sm:truncate">
           {event.overdue ? (
             <span className="font-medium text-amber-700">Was due {event.dateLabel}</span>
+          ) : bookCta && event.subtitle ? (
+            event.subtitle
           ) : (
-            whenLabel(event)
+            <>
+              {whenLabel(event)}
+              {event.subtitle ? ` · ${event.subtitle}` : ""}
+            </>
           )}
-          {event.subtitle ? ` · ${event.subtitle}` : ""}
         </span>
       </span>
-      <ChevronRight
-        className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
-        aria-hidden
-      />
+      {bookCta ? (
+        <span className="inline-flex h-9 shrink-0 items-center rounded-full bg-foreground px-4 text-sm font-medium text-background">
+          Book
+        </span>
+      ) : (
+        <ChevronRight
+          className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+          aria-hidden
+        />
+      )}
     </button>
   );
 }
@@ -406,7 +440,7 @@ function EventDrawer({
               </ul>
             )}
 
-            {(canAddToCalendar(event) || showLink) && (
+            {(canAddToCalendar(event) || showLink || event.secondaryHref) && (
               <div className="flex flex-col gap-2">
                 {canAddToCalendar(event) && (
                   <Button type="button" className="rounded-full" onClick={addToCalendar}>
@@ -415,8 +449,13 @@ function EventDrawer({
                   </Button>
                 )}
                 {showLink && event.href && (
-                  <Button asChild variant="outline" className="rounded-full">
+                  <Button asChild className="rounded-full">
                     <Link href={event.href}>{event.hrefLabel ?? "Open"}</Link>
+                  </Button>
+                )}
+                {event.secondaryHref && (
+                  <Button asChild variant="outline" className="rounded-full">
+                    <Link href={event.secondaryHref}>{event.secondaryHrefLabel ?? "Open"}</Link>
                   </Button>
                 )}
               </div>

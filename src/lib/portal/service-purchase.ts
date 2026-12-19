@@ -1,14 +1,47 @@
+import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
-import { quoteServices, formatServicePrice } from "@/lib/portal/service-catalogue";
+import {
+  expandPurchasedServiceIds,
+  quoteServices,
+  formatServicePrice,
+} from "@/lib/portal/service-catalogue";
 import { chargeMembershipCard } from "@/lib/portal/program-purchase";
 import { hasProcessedPortalPayment, recordPortalPaymentInvoice } from "@/lib/portal/purchase-invoice";
+import { ensureDexaFulfilmentAfterPurchase } from "@/lib/dexa/fulfilment";
+import { ensureVo2FulfilmentAfterPurchase } from "@/lib/vo2/fulfilment";
+import { ensurePackageFulfilmentAfterPurchase } from "@/lib/portal/package-fulfilment";
 
 const SOURCE = "portal_service";
 
+function parseServiceIds(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
+async function memberVirginActive(userId: string): Promise<boolean> {
+  const member = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { virginActiveMember: true },
+  });
+  return Boolean(member?.virginActiveMember);
+}
+
+async function fulfilPaidServices(userId: string, serviceIds: readonly string[]) {
+  const expanded = expandPurchasedServiceIds(serviceIds);
+  await ensurePackageFulfilmentAfterPurchase({ userId, serviceIds });
+  await ensureDexaFulfilmentAfterPurchase({ userId, serviceIds: expanded });
+  await ensureVo2FulfilmentAfterPurchase({ userId, serviceIds: expanded });
+}
+
 export async function payServicesWithSavedCard(input: { userId: string; serviceIds: string[] }) {
-  const quote = quoteServices(input.serviceIds);
+  const virginActiveMember = await memberVirginActive(input.userId);
+  const quote = quoteServices(input.serviceIds, { virginActiveMember });
   if (!quote) throw new Error("Choose a service to purchase");
 
+  const serviceIds = quote.services.map((service) => service.id);
   const charge = await chargeMembershipCard({
     userId: input.userId,
     amountCents: quote.amountCents,
@@ -16,8 +49,9 @@ export async function payServicesWithSavedCard(input: { userId: string; serviceI
     metadata: {
       source: SOURCE,
       userId: input.userId,
-      serviceIds: quote.services.map((service) => service.id).join(","),
+      serviceIds: serviceIds.join(","),
       priceLabel: formatServicePrice(quote.amountAud),
+      virginActiveMember: virginActiveMember ? "true" : "false",
     },
   });
 
@@ -29,6 +63,7 @@ export async function payServicesWithSavedCard(input: { userId: string; serviceI
       description: quote.description,
       paymentMethod: `${charge.card.brand} ${charge.card.last4}`,
     });
+    await fulfilPaidServices(input.userId, serviceIds);
   }
 
   return {
@@ -59,5 +94,7 @@ export async function confirmServicePayment(input: { userId: string; paymentInte
     description: intent.description || "Service",
     paymentMethod: null,
   });
+  const serviceIds = parseServiceIds(intent.metadata.serviceIds);
+  await fulfilPaidServices(input.userId, serviceIds);
   return { alreadyProcessed: false, priceLabel: formatServicePrice(amountAud) };
 }

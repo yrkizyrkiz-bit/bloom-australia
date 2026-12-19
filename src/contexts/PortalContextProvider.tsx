@@ -13,7 +13,7 @@ import {
 import type { PortalContextPayload } from "@/lib/portal-context";
 
 /** Bumped when awaiting-consult became a program-keyed list. */
-const CACHE_KEY = "sanative_portal_context_v3";
+const CACHE_KEY = "sanative_portal_context_v4";
 const CACHE_TTL_MS = 60_000;
 
 type PortalContextValue = {

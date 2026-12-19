@@ -1,8 +1,11 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { GeorgeMascot } from "@/components/george/GeorgeMascot";
+import { useAuth } from "@/contexts/AuthContext";
 import { useApi } from "@/hooks/useApi";
+import { useOverviewStyle } from "@/hooks/useOverviewStyle";
 import { GEORGE_NAME } from "@/lib/george";
 import {
   planTasks,
@@ -11,9 +14,14 @@ import {
   type MemberCareJourney,
   type PlanTask,
 } from "@/lib/portal/care-journey";
+import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
+import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
+import { clinicComingUpAdvice, clinicComingUpTasks } from "@/lib/portal/clinic-coming-up";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+import type { OverviewStyle } from "@/lib/portal/overview-style";
 import { ConsultationVideo } from "@/components/portal/journey/ConsultationVideo";
 import { RescheduleVisitButton } from "@/components/portal/journey/RescheduleVisitButton";
+import { cn } from "@/lib/utils";
 
 type OverviewLeadProps = {
   firstName: string;
@@ -24,6 +32,10 @@ type OverviewLeadProps = {
   chronologicalAge: number | null;
 };
 
+const LIGHT_SHADOW = "shadow-[0_18px_40px_-24px_rgba(26,26,26,0.35)]";
+const DARK_SHADOW = "shadow-[0_28px_60px_-32px_rgba(0,0,0,0.55)]";
+const APP_TEAL = "#3DDBC8";
+
 /** Overview lead: the due journey step, then health score and biological age. */
 export function OverviewLead({
   firstName,
@@ -33,12 +45,31 @@ export function OverviewLead({
   biologicalAge,
   chronologicalAge,
 }: OverviewLeadProps) {
+  const { user } = useAuth();
+  const [style] = useOverviewStyle(user?.id);
+  const dark = style === "dark";
+  const cardShadow = dark ? DARK_SHADOW : LIGHT_SHADOW;
   const { data, isLoading: journeyLoading, refetch } = useApi<{ journey: MemberCareJourney | null }>(
     "/api/portal/journey"
   );
+  const { data: dexaData } = useApi<{ status: DexaFulfilmentStatus }>("/api/portal/dexa/fulfilment");
+  const { data: vo2Data } = useApi<{ status: Vo2FulfilmentStatus }>("/api/portal/vo2/fulfilment");
   const steps = data?.journey?.steps ?? [];
   const due = steps.filter((step) => step.state === "CURRENT" || step.state === "UPCOMING");
-  const plan = planTasks(journeyLoading ? [] : steps);
+  const plan = useMemo(() => {
+    const base = planTasks(journeyLoading ? [] : steps);
+    const dexa = dexaData?.status;
+    const vo2 = vo2Data?.status;
+    const clinicTasks = clinicComingUpTasks(dexa, vo2);
+
+    if (clinicTasks.length === 0) return base;
+
+    const tasks = [
+      ...clinicTasks,
+      ...base.tasks.filter((task) => !task.id.startsWith("dexa-") && !task.id.startsWith("vo2-")),
+    ].slice(0, 2);
+    return { advice: clinicComingUpAdvice(firstName, clinicTasks[0], dexa, vo2), tasks };
+  }, [dexaData?.status, firstName, journeyLoading, steps, vo2Data?.status]);
 
   const ageGap =
     biologicalAge != null && chronologicalAge != null
@@ -50,24 +81,62 @@ export function OverviewLead({
       <h1 className="font-serif text-3xl tracking-tight text-[#34412f] sm:text-4xl">Hello, {firstName}</h1>
 
       <div className="grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
-        <section className="flex h-full flex-col rounded-[28px] border border-white/10 border-t-[3px] border-t-[#e10600] bg-gradient-to-br from-[#2c3628] via-[#1a1a1a] to-[#4a120e] p-4 text-white shadow-[0_22px_50px_-28px_rgba(26,26,26,0.7)] sm:p-5">
-          <span className="inline-flex w-fit rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-[#f8f4ec]">
+        <section
+          className={cn(
+            "relative flex h-full flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
+            cardShadow,
+            dark
+              ? "border border-white/10 bg-[#141414] text-white"
+              : "border border-[#e6ebe3] border-t-[3px] border-t-[#c17a58] bg-gradient-to-br from-[#f8f4ec] to-[#f0e8d8] text-[#34412f]"
+          )}
+        >
+          {dark ? (
+            <>
+              <span
+                aria-hidden
+                className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[#e10600]/35 blur-3xl"
+              />
+              <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-[#e10600]" />
+            </>
+          ) : null}
+          <span
+            className={cn(
+              "relative inline-flex w-fit rounded-full px-3 py-1 text-xs font-medium",
+              dark ? "bg-[#e10600] text-white" : "bg-[#c17a58]/15 text-[#5c4a3d]"
+            )}
+          >
             Next step
           </span>
-          <h2 className="mt-3 font-serif text-2xl leading-tight tracking-tight">{firstName}&apos;s health check</h2>
+          <h2
+            className={cn(
+              "relative mt-3 font-serif text-2xl leading-tight tracking-tight",
+              dark ? "text-white" : "text-[#2c3628]"
+            )}
+          >
+            {firstName}&apos;s health check
+          </h2>
           {due.length === 0 ? (
-            <p className="mt-4 rounded-2xl bg-white/10 px-4 py-3 text-sm text-[#e6ebe3] md:my-auto">
+            <p
+              className={cn(
+                "relative mt-4 rounded-2xl px-4 py-3 text-sm md:my-auto",
+                dark
+                  ? "border border-white/10 bg-white/5 text-white/70"
+                  : "border border-[#e6ebe3] bg-white/70 text-[#5c7a52]"
+              )}
+            >
               Your health check steps will show here once your plan is published.
             </p>
           ) : (
-            <ul className="mt-4 flex flex-col gap-1.5 md:flex-1 md:justify-evenly">
+            <ul className="relative mt-4 flex flex-col gap-1.5 md:flex-1 md:justify-evenly">
               {due.map((step) => {
                 const row = (
                   <>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-white">{step.title}</span>
+                      <span className={cn("block truncate text-sm font-medium", dark ? "text-white" : "text-[#2c3628]")}>
+                        {step.title}
+                      </span>
                       {step.visit ? (
-                        <span className="mt-0.5 block truncate text-xs text-white/75">
+                        <span className={cn("mt-0.5 block truncate text-xs", dark ? "text-white/60" : "text-[#5c7a52]")}>
                           {step.visit.when} · {step.visit.detail}
                         </span>
                       ) : null}
@@ -76,23 +145,32 @@ export function OverviewLead({
                       <ConsultationVideo
                         bookingId={step.visit.bookingId}
                         video={step.visit.video}
-                        className="shrink-0 text-xs text-white/90"
+                        className={cn("shrink-0 text-xs", dark ? "text-white" : "text-[#34412f]")}
                       />
                     ) : null}
                     {step.visit?.bookingId ? (
                       <RescheduleVisitButton
                         visit={step.visit}
                         onDone={() => void refetch()}
-                        className="shrink-0 text-xs font-medium text-white/90"
+                        className={cn("shrink-0 text-xs font-medium", dark ? "text-white" : "text-[#34412f]")}
                       />
                     ) : (
-                      <span className="shrink-0 text-xs text-white/75">
+                      <span
+                        className={cn(
+                          "shrink-0 text-xs",
+                          dark
+                            ? step.state === "CURRENT"
+                              ? "text-[#e10600]"
+                              : "text-white/55"
+                            : "text-[#5c7a52]"
+                        )}
+                      >
                         {step.state === "CURRENT" ? step.action.label : stepStateLabel(step.state)}
                       </span>
                     )}
                   </>
                 );
-                const className = stepRowClass(step.stepType, step.state === "CURRENT");
+                const className = stepRowClass(step.stepType, step.state === "CURRENT", style);
                 return (
                   <li key={step.id}>
                     {step.action.href ? (
@@ -109,7 +187,10 @@ export function OverviewLead({
           )}
           <Link
             href={MEMBER_ROUTES.journey}
-            className="mt-3 flex h-10 items-center justify-center text-sm font-medium text-[#f8f4ec] hover:text-white md:mt-4"
+            className={cn(
+              "relative mt-3 flex h-10 items-center justify-center text-sm font-medium md:mt-4",
+              dark ? "text-white/80 hover:text-white" : "text-[#34412f] hover:text-[#2c3628]"
+            )}
           >
             Open your journey
           </Link>
@@ -123,6 +204,7 @@ export function OverviewLead({
               caption={testedCount > 0 ? `${testedCount} biomarkers` : "Waiting for results"}
               fill={hasHealthScore && healthScore != null ? healthScore / 100 : 0}
               tone="score"
+              style={style}
             />
             <InsightTile
               label="Biological age"
@@ -136,18 +218,33 @@ export function OverviewLead({
               }
               fill={biologicalAge != null && chronologicalAge ? Math.min(1, biologicalAge / chronologicalAge) : 0}
               tone="ink"
+              style={style}
             />
           </div>
 
-          <section className="flex flex-col rounded-[28px] bg-gradient-to-br from-[#5c7a52] to-[#3d4f38] p-4 text-white shadow-[0_18px_40px_-24px_rgba(26,26,26,0.55)] sm:p-5 md:min-h-0 md:flex-1">
-            <span className="inline-flex w-fit rounded-full bg-black/15 px-3 py-1 text-[11px] font-medium tracking-wide text-white">
+          <section
+            className={cn(
+              "relative flex flex-col overflow-hidden rounded-[28px] p-4 sm:p-5 md:min-h-0 md:flex-1",
+              cardShadow,
+              dark
+                ? "border border-[#eadfdc] bg-[#fbf3f0] text-[#1a1a1a]"
+                : "border border-[#e6ebe3] bg-gradient-to-br from-[#e6ebe3] to-[#cdd8c6] text-[#34412f]"
+            )}
+          >
+            {dark ? <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-[#e10600]" /> : null}
+            <span
+              className={cn(
+                "inline-flex w-fit rounded-full px-3 py-1 text-[11px] font-medium tracking-wide",
+                dark ? "bg-[#e10600] text-white" : "bg-[#5c7a52]/20 text-[#2c3628]"
+              )}
+            >
               Coming up
             </span>
             <div className="mt-3 flex items-center gap-3">
               <GeorgeMascot size="sm" cropFace />
               <div className="min-w-0">
-                <p className="text-xs font-medium text-[#e6ebe3]">{GEORGE_NAME}</p>
-                <p className="text-sm leading-snug text-white">
+                <p className={cn("text-xs font-medium", dark ? "text-[#e10600]" : "text-[#5c7a52]")}>{GEORGE_NAME}</p>
+                <p className={cn("text-sm leading-snug", dark ? "text-[#1a1a1a]" : "text-[#2c3628]")}>
                   {journeyLoading ? "Checking your health check." : plan.advice}
                 </p>
               </div>
@@ -156,7 +253,7 @@ export function OverviewLead({
               <ul className="mt-3 flex flex-col gap-1.5 md:flex-1 md:justify-evenly">
                 {plan.tasks.slice(0, 2).map((task) => (
                   <li key={task.id}>
-                    <PlanTaskRow task={task} />
+                    <PlanTaskRow task={task} style={style} />
                   </li>
                 ))}
               </ul>
@@ -168,12 +265,23 @@ export function OverviewLead({
   );
 }
 
-function PlanTaskRow({ task }: { task: PlanTask }) {
-  const className = "flex items-center justify-between gap-3 rounded-2xl bg-white/15 px-3 py-2.5";
+function PlanTaskRow({ task, style }: { task: PlanTask; style: OverviewStyle }) {
+  const dark = style === "dark";
+  const className = dark
+    ? "flex items-center justify-between gap-3 rounded-2xl border border-[#eadfdc] bg-white px-3 py-2.5 shadow-[0_10px_24px_-20px_rgba(0,0,0,0.45)]"
+    : "flex items-center justify-between gap-3 rounded-2xl border border-[#e6ebe3]/80 bg-white/70 px-3 py-2.5";
+  const showWhen = task.id === "dexa-appointment" || task.id === "vo2-appointment";
   const body = (
     <>
-      <span className="min-w-0 text-sm font-medium text-white">{task.title}</span>
-      <span className="shrink-0 text-xs text-white/80">{task.actionLabel}</span>
+      <span className="min-w-0">
+        <span className={cn("block text-sm font-medium", dark ? "text-[#1a1a1a]" : "text-[#2c3628]")}>{task.title}</span>
+        {showWhen && task.detail ? (
+          <span className={cn("mt-0.5 block text-xs", dark ? "text-[#5c5c5c]" : "text-[#5c7a52]")}>{task.detail}</span>
+        ) : null}
+      </span>
+      <span className={cn("shrink-0 text-xs", dark ? "font-medium text-[#e10600]" : "text-[#5c7a52]")}>
+        {task.actionLabel}
+      </span>
     </>
   );
   return task.href ? (
@@ -185,22 +293,38 @@ function PlanTaskRow({ task }: { task: PlanTask }) {
   );
 }
 
-function stepRowClass(stepType: CareJourneyStepType, current: boolean) {
-  const tone =
-    stepType === "ONBOARDING"
-      ? "border-[#a8bb9e] bg-[#5c7a52]/35"
+function stepRowClass(stepType: CareJourneyStepType, current: boolean, style: OverviewStyle) {
+  const dark = style === "dark";
+  const tone = dark
+    ? stepType === "ONBOARDING"
+      ? "border-[#e10600] bg-white/10"
       : stepType === "MEET_DOCTOR"
-        ? "border-[#e6ebe3] bg-white/10"
+        ? "border-white/35 bg-white/[0.06]"
         : stepType === "BLOOD_DRAW"
-          ? "border-[#e10600] bg-[#e10600]/30"
+          ? "border-[#3DDBC8] bg-white/[0.06]"
           : stepType === "BIOMARKER_INSIGHTS"
-            ? "border-[#7e9a72] bg-[#4a6243]/55"
+            ? "border-[#3DDBC8]/70 bg-white/[0.06]"
             : stepType === "DOCTOR_CONSULT"
-              ? "border-[#c17a58] bg-[#c17a58]/30"
+              ? "border-[#e10600]/80 bg-[#e10600]/10"
               : stepType === "ACTION_PLAN"
-                ? "border-white bg-[#1a1a1a]/40"
-                : "border-[#cdd8c6] bg-white/10";
-  return `flex items-center justify-between gap-3 rounded-2xl border-l-[3px] px-3 py-2 ${tone} ${current ? "ring-1 ring-white/50" : ""}`;
+                ? "border-white/25 bg-white/[0.05]"
+                : "border-white/20 bg-white/[0.05]"
+    : stepType === "ONBOARDING"
+      ? "border-[#7e9a72] bg-[#cdd8c6]/55"
+      : stepType === "MEET_DOCTOR"
+        ? "border-[#a8bb9e] bg-white/75"
+        : stepType === "BLOOD_DRAW"
+          ? "border-[#c17a58] bg-[#c17a58]/15"
+          : stepType === "BIOMARKER_INSIGHTS"
+            ? "border-[#5c7a52] bg-[#a8bb9e]/40"
+            : stepType === "DOCTOR_CONSULT"
+              ? "border-[#c17a58] bg-[#c17a58]/20"
+              : stepType === "ACTION_PLAN"
+                ? "border-[#34412f] bg-[#34412f]/10"
+                : "border-[#cdd8c6] bg-white/70";
+  return `flex items-center justify-between gap-3 rounded-2xl border-l-[3px] px-3 py-2 ${tone} ${
+    current ? (dark ? "ring-1 ring-[#e10600]/50" : "ring-1 ring-[#5c7a52]/40") : ""
+  }`;
 }
 
 function InsightTile({
@@ -209,12 +333,14 @@ function InsightTile({
   caption,
   fill,
   tone,
+  style,
 }: {
   label: string;
   value: string | null;
   caption: string;
   fill: number;
   tone: "score" | "ink";
+  style: OverviewStyle;
 }) {
   const radius = 34;
   const circumference = 2 * Math.PI * radius;
@@ -222,17 +348,53 @@ function InsightTile({
   const shown = Math.max(0, Math.min(1, fill));
   const track = `${circumference * sweep} ${circumference}`;
   const dash = `${circumference * sweep * shown} ${circumference}`;
-  const arc = tone === "score" ? "#f8f4ec" : "#e6ebe3";
+  const score = tone === "score";
+  const dark = style === "dark";
+  const arc = dark ? (score ? APP_TEAL : "#ffffff") : score ? "#34412f" : "#cdd8c6";
+  const trackStroke = dark
+    ? score
+      ? "rgba(255,255,255,0.16)"
+      : "rgba(255,255,255,0.28)"
+    : score
+      ? "rgba(44,54,40,0.22)"
+      : "rgba(255,255,255,0.28)";
+
   return (
     <Link
-      href={tone === "score" ? MEMBER_ROUTES.biomarkers : MEMBER_ROUTES.biologicalAge}
-      className={`flex h-[13.25rem] flex-col items-center justify-between rounded-[28px] px-3 py-4 text-white shadow-[0_18px_40px_-24px_rgba(26,26,26,0.55)] ${
-        tone === "score"
-          ? "bg-gradient-to-br from-[#e10600] to-[#2c3628]"
-          : "bg-gradient-to-br from-[#2a2a2a] to-[#1a1a1a]"
-      }`}
+      href={score ? MEMBER_ROUTES.biomarkers : MEMBER_ROUTES.biologicalAge}
+      className={cn(
+        "relative flex h-[13.25rem] flex-col items-center justify-between overflow-hidden rounded-[28px] px-3 py-4",
+        dark ? DARK_SHADOW : LIGHT_SHADOW,
+        dark
+          ? score
+            ? "bg-[#161616] text-white"
+            : "bg-[#e10600] text-white"
+          : score
+            ? "bg-gradient-to-br from-[#cdd8c6] to-[#a8bb9e] text-[#2c3628]"
+            : "bg-gradient-to-br from-[#34412f] to-[#2c3628] text-white"
+      )}
     >
-      <span className="rounded-full bg-black/15 px-3 py-1 text-[11px] font-medium tracking-wide text-white">
+      {dark ? (
+        <span
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl",
+            score ? "bg-[#3DDBC8]/25" : "bg-white/20"
+          )}
+        />
+      ) : null}
+      <span
+        className={cn(
+          "relative rounded-full px-3 py-1 text-[11px] font-medium tracking-wide",
+          dark
+            ? score
+              ? "bg-white/10 text-white"
+              : "bg-white/15 text-white"
+            : score
+              ? "bg-[#4a6243]/20 text-[#2c3628]"
+              : "bg-white/10 text-[#e6ebe3]"
+        )}
+      >
         {label}
       </span>
       <span className="relative flex h-[6.5rem] w-[6.5rem] items-center justify-center">
@@ -242,8 +404,8 @@ function InsightTile({
             cy="50"
             r={radius}
             fill="none"
-            stroke="rgba(255,255,255,0.28)"
-            strokeWidth={tone === "score" ? 8 : 5}
+            stroke={trackStroke}
+            strokeWidth={score ? 8 : 5}
             strokeLinecap="round"
             strokeDasharray={track}
             transform="rotate(140 50 50)"
@@ -254,15 +416,22 @@ function InsightTile({
             r={radius}
             fill="none"
             stroke={arc}
-            strokeWidth={tone === "score" ? 8 : 5}
+            strokeWidth={score ? 8 : 5}
             strokeLinecap="round"
             strokeDasharray={dash}
             transform="rotate(140 50 50)"
           />
         </svg>
-        <span className="font-serif text-4xl leading-none">{value ?? "—"}</span>
+        <span className="relative font-serif text-4xl leading-none">{value ?? "—"}</span>
       </span>
-      <span className="text-center text-xs text-white/85">{caption}</span>
+      <span
+        className={cn(
+          "relative text-center text-xs",
+          dark ? "text-white/85" : score ? "text-[#4a6243]" : "text-white/85"
+        )}
+      >
+        {caption}
+      </span>
     </Link>
   );
 }

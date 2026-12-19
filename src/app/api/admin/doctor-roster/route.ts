@@ -2,25 +2,57 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  DOCTOR_ROSTER_STAFF_TYPE,
+  isClinicRosterStaffType,
+  isRosterStaffType,
+  rosterUserRole,
+  type RosterStaffType,
+  DEXA_DEFAULT_CLINIC_LOCATION,
+} from "@/lib/dexa/roster";
+import { isActiveGymLocationId, listGymLocations } from "@/lib/dexa/gym-locations";
 
-const READ_ROLES = ["ADMIN", "SUPER_ADMIN", "CARE_PARTNER", "DOCTOR"];
-const WRITE_ROLES = ["ADMIN", "SUPER_ADMIN"];
+const READ_ROLES = new Set([
+  "ADMIN",
+  "SUPER_ADMIN",
+  "CARE_PARTNER",
+  "DOCTOR",
+  "DEXA_CLINICIAN",
+  "admin",
+]);
+const WRITE_ROLES = new Set(["ADMIN", "SUPER_ADMIN", "admin"]);
+
+function canReadRoster(role: string | undefined | null): boolean {
+  if (!role) return false;
+  return READ_ROLES.has(role) || READ_ROLES.has(role.toUpperCase());
+}
+
+function canWriteRoster(role: string | undefined | null): boolean {
+  if (!role) return false;
+  return WRITE_ROLES.has(role) || WRITE_ROLES.has(role.toUpperCase());
+}
 
 // GET /api/admin/doctor-roster - List all doctor availability schedules
 export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id || !READ_ROLES.includes(session.user.role)) {
+    if (!session?.user?.id || !canReadRoster(session.user.role)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { searchParams } = new URL(req.url);
     const doctorId = searchParams.get("doctorId");
     const includeBlocked = searchParams.get("includeBlocked") === "true";
+    const staffTypeParam = searchParams.get("staffType");
+    const staffType: RosterStaffType = isRosterStaffType(staffTypeParam)
+      ? staffTypeParam
+      : DOCTOR_ROSTER_STAFF_TYPE;
 
-    // Fetch all doctors
+    // Doctors tab: consult doctors. DEXA tab: DEXA clinicians. VO2 tab: care partners.
     const doctors = await prisma.user.findMany({
-      where: { role: "DOCTOR" },
+      where: {
+        role: rosterUserRole(staffType),
+      },
       select: {
         id: true,
         firstName: true,
@@ -31,7 +63,7 @@ export async function GET(req: NextRequest) {
     });
 
     // Build where clause for availability
-    const availabilityWhere: Record<string, unknown> = {};
+    const availabilityWhere: Record<string, unknown> = { staffType };
     if (doctorId) {
       availabilityWhere.doctorId = doctorId;
     }
@@ -77,7 +109,10 @@ export async function GET(req: NextRequest) {
       return {
         doctor: {
           id: doctor.id,
-          name: `Dr. ${doctor.firstName} ${doctor.lastName}`,
+          name:
+            staffType === "DOCTOR"
+              ? `Dr. ${doctor.firstName} ${doctor.lastName}`
+              : `${doctor.firstName} ${doctor.lastName}`,
           email: doctor.email,
         },
         availability: doctorAvailability.map((a) => ({
@@ -91,6 +126,8 @@ export async function GET(req: NextRequest) {
           specificDate: a.specificDate?.toISOString() || null,
           maxBookings: a.maxBookings,
           status: a.status,
+          staffType: a.staffType,
+          clinicLocation: a.clinicLocation,
           notes: a.notes,
         })),
         blockedDates: doctorBlockedDates.map((b) => ({
@@ -102,22 +139,37 @@ export async function GET(req: NextRequest) {
       };
     });
 
+    const [doctorSlotCount, dexaSlotCount, vo2SlotCount] = await Promise.all([
+      prisma.doctorAvailability.count({ where: { staffType: "DOCTOR" } }),
+      prisma.doctorAvailability.count({ where: { staffType: "DEXA_CLINICIAN" } }),
+      prisma.doctorAvailability.count({ where: { staffType: "CARE_PARTNER" } }),
+    ]);
+
     // Stats
     const stats = {
       totalDoctors: doctors.length,
       doctorsWithSchedule: doctorSchedules.filter((d) => d.hasSchedule).length,
       totalAvailabilitySlots: availability.length,
       upcomingBlockedDates: blockedDates.length,
+      staffType,
+      doctorSlotCount,
+      dexaSlotCount,
+      vo2SlotCount,
     };
+
+    const locations = await listGymLocations();
 
     return NextResponse.json({
       doctors: doctorSchedules,
       stats,
+      staffType,
+      locations,
     });
   } catch (error) {
     console.error("Error fetching doctor roster:", error);
+    const details = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json(
-      { error: "Failed to fetch doctor roster" },
+      { error: "Failed to fetch doctor roster", details },
       { status: 500 }
     );
   }
@@ -127,7 +179,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id || !WRITE_ROLES.includes(session.user.role)) {
+    if (!session?.user?.id || !canWriteRoster(session.user.role)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -147,7 +199,12 @@ export async function POST(req: NextRequest) {
           maxBookings = 1,
           status = "AVAILABLE",
           notes,
+          staffType: staffTypeRaw,
+          clinicLocation: clinicLocationRaw,
         } = body;
+        const staffType: RosterStaffType = isRosterStaffType(staffTypeRaw)
+          ? staffTypeRaw
+          : DOCTOR_ROSTER_STAFF_TYPE;
 
         // Validate required fields
         if (!doctorId) {
@@ -160,18 +217,40 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "Start and end time are required" }, { status: 400 });
         }
 
+        if (isClinicRosterStaffType(staffType) && clinicLocationRaw && !(await isActiveGymLocationId(clinicLocationRaw))) {
+          return NextResponse.json({ error: "Choose a valid clinic location" }, { status: 400 });
+        }
+        const clinicLocation = isClinicRosterStaffType(staffType)
+          ? (await isActiveGymLocationId(clinicLocationRaw))
+            ? clinicLocationRaw
+            : DEXA_DEFAULT_CLINIC_LOCATION
+          : null;
+
         // Validate time format
         const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
         if (!timeRegex.test(startTime) || !timeRegex.test(endTime)) {
           return NextResponse.json({ error: "Time must be in HH:MM format (24hr)" }, { status: 400 });
         }
 
-        // Check doctor exists
+        // Check staff exists for this calendar type
         const doctor = await prisma.user.findFirst({
-          where: { id: doctorId, role: "DOCTOR" },
+          where: {
+            id: doctorId,
+            role: rosterUserRole(staffType),
+          },
         });
         if (!doctor) {
-          return NextResponse.json({ error: "Doctor not found" }, { status: 404 });
+          return NextResponse.json(
+            {
+              error:
+                staffType === "DEXA_CLINICIAN"
+                  ? "DEXA clinician not found. Create them under Staff Management first."
+                  : staffType === "CARE_PARTNER"
+                    ? "Care partner not found. Create them under Staff Management first."
+                    : "Doctor not found",
+            },
+            { status: 404 }
+          );
         }
 
         // Check for overlapping availability
@@ -180,6 +259,7 @@ export async function POST(req: NextRequest) {
             doctorId,
             dayOfWeek,
             isRecurring,
+            staffType,
             OR: [
               {
                 AND: [
@@ -216,6 +296,8 @@ export async function POST(req: NextRequest) {
             specificDate: specificDate ? new Date(specificDate) : null,
             maxBookings,
             status,
+            staffType,
+            clinicLocation,
             notes,
           },
         });
@@ -248,7 +330,7 @@ export async function POST(req: NextRequest) {
             slotDuration: availability.slotDuration,
             status: availability.status,
           },
-          message: `Availability created for Dr. ${doctor.firstName} ${doctor.lastName} on ${getDayName(dayOfWeek)}`,
+          message: `Availability created for ${doctor.firstName} ${doctor.lastName} on ${getDayName(dayOfWeek)}`,
         });
       }
 
@@ -262,12 +344,12 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        // Check doctor exists
+        // Check staff exists (doctor or DEXA clinician)
         const doctor = await prisma.user.findFirst({
-          where: { id: doctorId, role: "DOCTOR" },
+          where: { id: doctorId, role: { in: ["DOCTOR", "DEXA_CLINICIAN", "CARE_PARTNER"] } },
         });
         if (!doctor) {
-          return NextResponse.json({ error: "Doctor not found" }, { status: 404 });
+          return NextResponse.json({ error: "Staff member not found" }, { status: 404 });
         }
 
         // Check for existing blocked date
@@ -405,7 +487,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id || !WRITE_ROLES.includes(session.user.role)) {
+    if (!session?.user?.id || !canWriteRoster(session.user.role)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -430,6 +512,7 @@ export async function PATCH(req: NextRequest) {
         "maxBookings",
         "status",
         "notes",
+        "clinicLocation",
       ];
 
       const updatePayload: Record<string, unknown> = {};
@@ -437,6 +520,11 @@ export async function PATCH(req: NextRequest) {
         if (updateData[field] !== undefined) {
           if (field === "specificDate") {
             updatePayload[field] = updateData[field] ? new Date(updateData[field]) : null;
+          } else if (field === "clinicLocation") {
+            if (updateData[field] != null && !(await isActiveGymLocationId(String(updateData[field])))) {
+              return NextResponse.json({ error: "Choose a valid clinic location" }, { status: 400 });
+            }
+            updatePayload[field] = updateData[field] ?? null;
           } else {
             updatePayload[field] = updateData[field];
           }
@@ -493,7 +581,7 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id || !WRITE_ROLES.includes(session.user.role)) {
+    if (!session?.user?.id || !canWriteRoster(session.user.role)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

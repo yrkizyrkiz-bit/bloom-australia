@@ -400,7 +400,11 @@ function taskFor(step: CareJourneyStepView): PlanTask {
     title: copy.title,
     detail: copy.detail,
     href: step.action.href,
-    actionLabel: step.action.label,
+    actionLabel: booked
+      ? step.action.label === "Book" || step.action.label === "Book or reschedule"
+        ? "View"
+        : step.action.label
+      : step.action.label,
   };
 }
 

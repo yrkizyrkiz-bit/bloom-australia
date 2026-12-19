@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { DEXA_DEFAULT_CLINIC_LOCATION } from "@/lib/dexa/roster";
 import {
   Calendar,
   Clock,
@@ -39,6 +40,7 @@ interface DoctorSchedule {
     maxBookings: number;
     status: string;
     notes: string | null;
+    clinicLocation: string | null;
   }>;
   blockedDates: Array<{
     id: string;
@@ -53,6 +55,9 @@ interface Stats {
   doctorsWithSchedule: number;
   totalAvailabilitySlots: number;
   upcomingBlockedDates: number;
+  doctorSlotCount?: number;
+  dexaSlotCount?: number;
+  vo2SlotCount?: number;
 }
 
 const DAYS_OF_WEEK = [
@@ -69,11 +74,15 @@ const STATUS_OPTIONS = ["AVAILABLE", "LIMITED", "UNAVAILABLE"];
 
 const MANAGE_ROLES = ["ADMIN", "SUPER_ADMIN"];
 
+type StaffTypeTab = "DOCTOR" | "DEXA_CLINICIAN" | "CARE_PARTNER";
+
 export default function DoctorRosterPage() {
   const { user } = useAuth();
   const canManageRoster = MANAGE_ROLES.includes(user?.role || "");
+  const [staffType, setStaffType] = useState<StaffTypeTab>("DOCTOR");
   const [doctors, setDoctors] = useState<DoctorSchedule[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [gymLocations, setGymLocations] = useState<Array<{ id: string; label: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [expandedDoctors, setExpandedDoctors] = useState<Set<string>>(new Set());
   const [showAddModal, setShowAddModal] = useState(false);
@@ -81,6 +90,9 @@ export default function DoctorRosterPage() {
   const [selectedDoctor, setSelectedDoctor] = useState<string | null>(null);
   const [editingSlot, setEditingSlot] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
+  const isDexaCalendar = staffType === "DEXA_CLINICIAN";
+  const isVo2Calendar = staffType === "CARE_PARTNER";
+  const isClinicCalendar = isDexaCalendar || isVo2Calendar;
 
   // Form state for new availability
   const [newSlot, setNewSlot] = useState({
@@ -90,6 +102,7 @@ export default function DoctorRosterPage() {
     slotDuration: 30,
     status: "AVAILABLE",
     notes: "",
+    clinicLocation: DEXA_DEFAULT_CLINIC_LOCATION as string,
   });
 
   // Form state for blocked date
@@ -101,21 +114,29 @@ export default function DoctorRosterPage() {
   const fetchRoster = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/admin/doctor-roster?includeBlocked=true");
+      const response = await fetch(
+        `/api/admin/doctor-roster?includeBlocked=true&staffType=${staffType}`
+      );
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || "Failed to fetch roster");
       }
       const data = await response.json();
-      setDoctors(data.doctors || []);
+      const nextDoctors: DoctorSchedule[] = data.doctors || [];
+      setDoctors(nextDoctors);
       setStats(data.stats || null);
+      setGymLocations(Array.isArray(data.locations) ? data.locations : []);
+      // Open doctors who already have hours so the existing roster is visible.
+      setExpandedDoctors(
+        new Set(nextDoctors.filter((doc) => doc.hasSchedule).map((doc) => doc.doctor.id))
+      );
     } catch (error) {
       console.error("Error fetching roster:", error);
       toast.error(error instanceof Error ? error.message : "Failed to load doctor roster");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [staffType]);
 
   useEffect(() => {
     fetchRoster();
@@ -171,6 +192,7 @@ export default function DoctorRosterPage() {
         body: JSON.stringify({
           action: "CREATE_AVAILABILITY",
           doctorId: selectedDoctor,
+          staffType,
           ...newSlot,
         }),
       });
@@ -183,9 +205,10 @@ export default function DoctorRosterPage() {
           dayOfWeek: 4,
           startTime: "09:00",
           endTime: "17:00",
-          slotDuration: 30,
+          slotDuration: staffType === "CARE_PARTNER" ? 90 : staffType === "DEXA_CLINICIAN" ? 15 : 30,
           status: "AVAILABLE",
           notes: "",
+          clinicLocation: DEXA_DEFAULT_CLINIC_LOCATION,
         });
         fetchRoster();
       } else {
@@ -288,10 +311,14 @@ export default function DoctorRosterPage() {
             <div>
               <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
                 <Calendar className="w-7 h-7 text-emerald-600" />
-                Doctor Roster Management
+                Roster Management
               </h1>
               <p className="mt-1 text-sm text-gray-500">
-                Manage doctor availability schedules and blocked dates
+                {isDexaCalendar
+                  ? "Manage DEXA clinician calendar slots used for member DEXA booking"
+                  : isVo2Calendar
+                    ? "Manage care partner calendar slots used for VO2 Max & Physical Assessment booking"
+                    : "Manage doctor availability schedules and blocked dates"}
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -302,7 +329,7 @@ export default function DoctorRosterPage() {
                 <RefreshCw className="w-4 h-4" />
                 Refresh
               </button>
-              {canManageRoster && (
+              {canManageRoster && staffType === "DOCTOR" && (
                 <button
                   onClick={handleSeedAll}
                   disabled={seeding}
@@ -318,6 +345,39 @@ export default function DoctorRosterPage() {
               )}
             </div>
           </div>
+          <div className="mt-4 flex gap-2 border-b border-gray-200">
+            {(
+              [
+                ["DOCTOR", "Doctors", stats?.doctorSlotCount ?? null],
+                ["DEXA_CLINICIAN", "DEXA clinician calendar", stats?.dexaSlotCount ?? null],
+                ["CARE_PARTNER", "VO2 Max & Physical Assessment", stats?.vo2SlotCount ?? null],
+              ] as const
+            ).map(([id, label, count]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setStaffType(id);
+                  setNewSlot((prev) => ({
+                    ...prev,
+                    slotDuration: id === "CARE_PARTNER" ? 90 : id === "DEXA_CLINICIAN" ? 15 : 30,
+                  }));
+                }}
+                className={`-mb-px border-b-2 px-3 pb-3 text-sm font-medium transition-colors ${
+                  staffType === id
+                    ? "border-emerald-600 text-emerald-700"
+                    : "border-transparent text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                {label}
+                {count != null ? (
+                  <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-normal text-gray-600">
+                    {count}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -332,7 +392,9 @@ export default function DoctorRosterPage() {
                 </div>
                 <div>
                   <p className="text-2xl font-bold text-gray-900">{stats.totalDoctors}</p>
-                  <p className="text-sm text-gray-500">Total Doctors</p>
+                  <p className="text-sm text-gray-500">
+                    {isDexaCalendar ? "Clinicians" : isVo2Calendar ? "Care partners" : "Total Doctors"}
+                  </p>
                 </div>
               </div>
             </div>
@@ -343,7 +405,13 @@ export default function DoctorRosterPage() {
                 </div>
                 <div>
                   <p className="text-2xl font-bold text-gray-900">{stats.doctorsWithSchedule}</p>
-                  <p className="text-sm text-gray-500">With Schedules</p>
+                  <p className="text-sm text-gray-500">
+                    {isDexaCalendar
+                      ? "With DEXA calendar"
+                      : isVo2Calendar
+                        ? "With assessment calendar"
+                        : "With Schedules"}
+                  </p>
                 </div>
               </div>
             </div>
@@ -375,12 +443,34 @@ export default function DoctorRosterPage() {
 
       {/* Doctor List */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12">
+        {isDexaCalendar ? (
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            This tab is only for <strong>DEXA scan booking times</strong>. Your existing doctor
+            consult roster is unchanged — open the <strong>Doctors</strong> tab to see it.
+          </div>
+        ) : null}
+        {isVo2Calendar ? (
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            This tab is only for <strong>VO2 Max & Physical Assessment booking times</strong>. Add care
+            partner hours here, using 90-minute slots.
+          </div>
+        ) : null}
         {doctors.length === 0 ? (
           <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">
             <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">No Doctors Found</h3>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">
+              {isDexaCalendar
+                ? "No DEXA clinicians found"
+                : isVo2Calendar
+                  ? "No care partners found"
+                  : "No Doctors Found"}
+            </h3>
             <p className="text-gray-500">
-              Create doctor users with role "DOCTOR" to manage their schedules.
+              {isDexaCalendar
+                ? 'Create staff with type "DEXA" under Staff Management, then add their calendar hours here.'
+                : isVo2Calendar
+                  ? 'Create staff with type "Care Partner" under Staff Management, then add their calendar hours here.'
+                  : 'Create doctor users with role "DOCTOR" to manage their schedules.'}
             </p>
           </div>
         ) : (
@@ -404,11 +494,16 @@ export default function DoctorRosterPage() {
                   <div className="flex items-center gap-4">
                     {doc.hasSchedule ? (
                       <span className="px-3 py-1 bg-emerald-100 text-emerald-700 text-sm font-medium rounded-full">
-                        {doc.availability.length} slots
+                        {doc.availability.length}{" "}
+                        {isDexaCalendar ? "DEXA slots" : isVo2Calendar ? "assessment slots" : "slots"}
                       </span>
                     ) : (
                       <span className="px-3 py-1 bg-amber-100 text-amber-700 text-sm font-medium rounded-full">
-                        No schedule
+                        {isDexaCalendar
+                          ? "No DEXA calendar yet"
+                          : isVo2Calendar
+                            ? "No assessment calendar yet"
+                            : "No schedule"}
                       </span>
                     )}
                     {doc.blockedDates.length > 0 && (
@@ -470,6 +565,9 @@ export default function DoctorRosterPage() {
                             <thead>
                               <tr className="bg-gray-50">
                                 <th className="px-4 py-2 text-left font-medium text-gray-600">Day</th>
+                                {isClinicCalendar ? (
+                                  <th className="px-4 py-2 text-left font-medium text-gray-600">Clinic location</th>
+                                ) : null}
                                 <th className="px-4 py-2 text-left font-medium text-gray-600">Hours</th>
                                 <th className="px-4 py-2 text-left font-medium text-gray-600">Slot Duration</th>
                                 <th className="px-4 py-2 text-left font-medium text-gray-600">Status</th>
@@ -484,6 +582,13 @@ export default function DoctorRosterPage() {
                                 .map((slot) => (
                                   <tr key={slot.id} className="hover:bg-gray-50">
                                     <td className="px-4 py-3 font-medium text-gray-900">{slot.dayName}</td>
+                                    {isClinicCalendar ? (
+                                      <td className="px-4 py-3 text-gray-600">
+                                        {gymLocations.find((location) => location.id === slot.clinicLocation)?.label
+                                          ?? gymLocations[0]?.label
+                                          ?? "Syd - Bondi Junction"}
+                                      </td>
+                                    ) : null}
                                     <td className="px-4 py-3 text-gray-600">
                                       {slot.startTime} - {slot.endTime}
                                     </td>
@@ -575,6 +680,22 @@ export default function DoctorRosterPage() {
               </button>
             </div>
             <div className="p-6 space-y-4">
+              {isClinicCalendar ? (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Clinic location</label>
+                  <select
+                    value={newSlot.clinicLocation}
+                    onChange={(e) => setNewSlot({ ...newSlot, clinicLocation: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                  >
+                    {gymLocations.map((location) => (
+                      <option key={location.id} value={location.id}>
+                        {location.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Day of Week</label>
                 <select
@@ -621,6 +742,7 @@ export default function DoctorRosterPage() {
                     <option value={30}>30 minutes</option>
                     <option value={45}>45 minutes</option>
                     <option value={60}>60 minutes</option>
+                    <option value={90}>90 minutes</option>
                   </select>
                 </div>
                 <div>

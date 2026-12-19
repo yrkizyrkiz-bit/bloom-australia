@@ -11,6 +11,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { ensurePrePaymentConsentRecorded } from "@/lib/legal/ensure-pre-payment-consent";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import { servicePath } from "@/lib/portal/service-catalogue";
+import { serviceIdsIncludeDexa } from "@/lib/dexa/fulfilment-shared";
+import { serviceIdsIncludeVo2 } from "@/lib/vo2/fulfilment-shared";
 
 type PlanService = { id: string; name: string; priceLabel: string };
 
@@ -78,6 +80,14 @@ export function ActionPlanPurchase({
         return;
       }
       setPaid(true);
+      if (serviceIdsIncludeDexa(serviceIds)) {
+        router.push(MEMBER_ROUTES.dexaBook);
+        return;
+      }
+      if (serviceIdsIncludeVo2(serviceIds)) {
+        router.push(MEMBER_ROUTES.vo2Book);
+        return;
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not complete the purchase");
     } finally {
@@ -149,6 +159,11 @@ export function ActionPlanPurchase({
               if (!response.ok) throw new Error(data?.error || "Could not confirm payment");
               setChallenge(null);
               setPaid(true);
+              if (serviceIdsIncludeDexa(serviceIds)) {
+                router.push(MEMBER_ROUTES.dexaBook);
+              } else if (serviceIdsIncludeVo2(serviceIds)) {
+                router.push(MEMBER_ROUTES.vo2Book);
+              }
             }}
           />
         </div>

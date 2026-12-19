@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import prisma from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
 import { resolveAustralianTimezone } from "@/lib/australia-timezone";
+import { isActiveGymLocationId } from "@/lib/dexa/gym-locations";
 
 // GET /api/users/[id]
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -36,6 +37,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         role: true, subscriptionStatus: true, subscriptionTier: true, image: true, createdAt: true, updatedAt: true,
         timezone: true,
         marketingOptIn: true,
+        virginActiveMember: true,
+        gymLocation: true,
         notificationFrequency: true,
         dailyTrackingPing: true,
         _count: { select: { biomarkerResults: true, healthGoals: true, labReports: true, appointments: true } },
@@ -75,6 +78,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       // Mailing address
       mailingAddressSameAsResidential, mailingAddress, mailingAddressLine1, mailingAddressLine2,
       mailingSuburb, mailingState, mailingPostcode, mailingCountry,
+      virginActiveMember,
+      gymLocation,
     } = body;
 
     // Only admins can change role/subscription (care partners and doctors cannot)
@@ -159,6 +164,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (mailingPostcode !== undefined) updateData.mailingPostcode = mailingPostcode;
     if (mailingCountry !== undefined) updateData.mailingCountry = mailingCountry;
 
+    if (isStaffEditor) {
+      if (virginActiveMember !== undefined) updateData.virginActiveMember = Boolean(virginActiveMember);
+      if (gymLocation !== undefined) {
+        if (gymLocation === null || String(gymLocation).trim() === "") {
+          updateData.gymLocation = null;
+        } else if (!(await isActiveGymLocationId(String(gymLocation)))) {
+          return NextResponse.json({ error: "Choose a valid gym location" }, { status: 400 });
+        } else {
+          updateData.gymLocation = String(gymLocation);
+        }
+      }
+    }
+
     if (marketingOptIn !== undefined && id === session.user.id) {
       updateData.marketingOptIn = Boolean(marketingOptIn);
     }
@@ -198,6 +216,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         // Other
         role: true, memberStatus: true, subscriptionStatus: true, subscriptionTier: true, image: true, updatedAt: true,
         notificationFrequency: true, dailyTrackingPing: true,
+        virginActiveMember: true, gymLocation: true,
       },
     });
 

@@ -92,6 +92,10 @@ model User {
   renewalDate                     DateTime?
   assignedCarePartnerId           String?
   marketingOptIn                  Boolean                 @default(false)
+  /// Virgin Active membership, used with gym location for DEXA booking defaults.
+  virginActiveMember              Boolean                 @default(false)
+  /// Preferred gym / DEXA clinic id, e.g. SYD_BONDI_JUNCTION. Empty defaults to Bondi Junction.
+  gymLocation                     String?
   notificationFrequency           NotificationFrequency  @default(STANDARD)
   dailyTrackingPing               Boolean                 @default(true)
   passkeysEnabled                 Boolean                 @default(true)
@@ -141,6 +145,9 @@ model User {
   healthBackground                MemberHealthBackground?
   medicalRecords                  MedicalRecord[]
   memberUploads                   MemberUpload[]
+  dexaScans                       DexaScan[]
+  vo2Tests                        Vo2Test[]
+  valdReports                     ValdReport[]
   careJourney                     CareJourney?
   conversations                   Conversation[]
   inboxItems                      InboxItem[]
@@ -311,6 +318,67 @@ model MemberUpload {
 
   @@index([userId])
   @@index([status])
+}
+
+/// One DEXA scan on a member's file. Staff import it from the provider's report
+/// and check the numbers before saving. The report holds no name or birth date.
+model DexaScan {
+  id               String   @id @default(cuid())
+  userId           String
+  scanDate         DateTime
+  provider         String?
+  device           String?
+  /// The numbers as the provider printed them: indices, regions, bone and earlier scans.
+  report           Json
+  /// The original PDFs and the scan pictures. The bytes live in Cloudflare R2.
+  files            Json?
+  importedByUserId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scanDate])
+  @@index([userId])
+}
+
+/// One VO2 max test on a member's file. Staff import it from the analyser's two export files
+/// and check the numbers before saving. The report holds no name or birth date.
+model Vo2Test {
+  id               String   @id @default(cuid())
+  userId           String
+  /// Clock time at the place of the test, stored as if it were UTC.
+  testedAt         DateTime
+  /// The test as exported: headline numbers, thresholds, zones and the averaged readings.
+  report           Json
+  /// The original export files, for staff. The bytes live in Cloudflare R2.
+  files            Json?
+  importedByUserId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, testedAt])
+  @@index([userId])
+}
+
+/// One VALD test report on a member's file. Staff import it from the provider's PDF report
+/// and check the numbers before saving. The report holds no name or birth date.
+model ValdReport {
+  id               String   @id @default(cuid())
+  userId           String
+  /// The date printed on the report, stored at midday UTC.
+  reportDate       DateTime
+  /// The report as printed: one tile for each test and measure.
+  report           Json
+  /// The original PDF. The bytes live in Cloudflare R2.
+  files            Json?
+  importedByUserId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reportDate])
+  @@index([userId])
 }
 
 /// A George conversation. Citing a member's results stays off until clinical review.
@@ -1935,6 +2003,10 @@ model DoctorAvailability {
   specificDate    DateTime?               // For non-recurring availability
   maxBookings     Int                     @default(1) // Per slot
   status          DoctorAvailabilityStatus @default(AVAILABLE)
+  /// Doctor consult roster vs DEXA clinician calendar vs care partner physical assessment calendar.
+  staffType       RosterStaffType         @default(DOCTOR)
+  /// Clinic site id when staffType is DEXA_CLINICIAN or CARE_PARTNER.
+  clinicLocation  String?
   notes           String?
   createdAt       DateTime                @default(now())
   updatedAt       DateTime                @updatedAt
@@ -1943,6 +2015,18 @@ model DoctorAvailability {
   @@index([dayOfWeek])
   @@index([status])
   @@index([specificDate])
+  @@index([staffType])
+  @@index([clinicLocation])
+}
+
+/// Shared gym / DEXA clinic sites for member gym location and clinician availability.
+model GymLocation {
+  id        String   @id
+  label     String   @unique
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // GAP-009: Blocked dates for doctors (holidays, leave, etc)
@@ -2070,6 +2154,13 @@ enum DoctorAvailabilityStatus {
   AVAILABLE
   LIMITED
   UNAVAILABLE
+}
+
+/// Roster calendars in Doctor Roster Management.
+enum RosterStaffType {
+  DOCTOR
+  DEXA_CLINICIAN
+  CARE_PARTNER
 }
 
 enum PreTriageTaskStatus {
@@ -2291,6 +2382,7 @@ enum UserRole {
   MEMBER
   CARE_PARTNER
   DOCTOR
+  DEXA_CLINICIAN
   ADMIN
   SUPER_ADMIN
 }

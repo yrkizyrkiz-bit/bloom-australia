@@ -2,8 +2,8 @@
 
 import { BiomarkerHistoryView } from "@/components/dashboard/BiomarkerHistoryView";
 
-/** Test history, trends and test-to-test comparison. */
-export default function HealthTrendsPage() {
+/** Reports, Trends and compare: test history, trends and test-to-test comparison. */
+export default function ReportsTrendsPage() {
   return (
     <div className="space-y-8">
       <BiomarkerHistoryView pageTitle="Trends and compare" sections={["history", "trends"]} />

@@ -294,6 +294,156 @@ describe("reminders and goals", () => {
     expect(event.details).toEqual(["Three months after your last one."]);
   });
 
+  it("routes a DEXA purchase reminder to the book screen with a Book CTA", () => {
+    const event = build({
+      reminders: [
+        reminder({
+          title: "DEXA Body Composition and Bone Mineral Density",
+          description: "Your referral is ready.\n[dexa-scan]",
+        }),
+      ],
+    }).action[0];
+    expect(event).toMatchObject({
+      title: "DEXA Body Composition and Bone Mineral Density",
+      state: "to_book",
+      href: "/dashboard/services/dexa-scan/book",
+      hrefLabel: "Book",
+      subtitle: "Your referral is ready. Book your scan at one of our partner clinics near you.",
+    });
+  });
+
+  it("leaves a booked DEXA visit on the appointment and drops the coming-up reminder", () => {
+    const timeline = build({
+      appointments: [
+        {
+          id: "dexa1",
+          type: "GENERAL",
+          title: "DEXA Body Composition and Bone Mineral Density",
+          scheduledAt: "2026-12-18T22:00:00.000Z",
+          duration: 15,
+          status: "SCHEDULED",
+          location: "Syd - Bondi Junction",
+        },
+      ],
+      reminders: [
+        reminder({
+          type: "APPOINTMENT",
+          title: "DEXA scan reminder",
+          description: "Your DEXA appointment is coming up.\n[dexa-scan]",
+        }),
+      ],
+    });
+    expect(timeline.action).toEqual([]);
+    expect(timeline.upcoming).toHaveLength(1);
+    expect(timeline.upcoming[0]).toMatchObject({
+      id: "appointment:dexa1",
+      title: "DEXA Body Composition and Bone Mineral Density",
+      subtitle: "Syd - Bondi Junction",
+      state: "booked",
+      href: "/dashboard/services/dexa-scan/book",
+      hrefLabel: "View",
+    });
+  });
+
+  it("keeps a completed DEXA appointment open with View while the report is pending", () => {
+    const event = build({
+      appointments: [
+        {
+          id: "dexa1",
+          type: "GENERAL",
+          title: "DEXA Body Composition and Bone Mineral Density",
+          scheduledAt: "2026-12-10T01:00:00.000Z",
+          duration: 15,
+          status: "COMPLETED",
+          location: "Partner clinic",
+        },
+      ],
+    }).action[0];
+    expect(event).toMatchObject({
+      id: "appointment:dexa1",
+      state: "awaiting_results",
+      href: "/dashboard/services/dexa-scan/book",
+      hrefLabel: "View",
+    });
+  });
+
+  it("moves a completed DEXA appointment to Past with View once a report is uploaded", () => {
+    const timeline = build({
+      appointments: [
+        {
+          id: "dexa1",
+          type: "GENERAL",
+          title: "DEXA Body Composition and Bone Mineral Density",
+          scheduledAt: "2026-12-10T01:00:00.000Z",
+          duration: 15,
+          status: "COMPLETED",
+          location: "Partner clinic",
+        },
+      ],
+      latestDexaScanAt: "2026-12-11T00:00:00.000Z",
+    });
+    expect(timeline.action).toEqual([]);
+    const past = timeline.past.flatMap((month) => month.events);
+    expect(find(past, "appointment:dexa1")).toMatchObject({
+      state: "completed",
+      href: "/dashboard/health/dexa",
+      hrefLabel: "View scans",
+      secondaryHref: "/dashboard/services/dexa-scan/book",
+      secondaryHrefLabel: "Booking & referral",
+    });
+  });
+
+  it("clears awaiting when a DEXA scan is on file even if its clinical date is before the booking", () => {
+    const timeline = build({
+      appointments: [
+        {
+          id: "dexa1",
+          type: "GENERAL",
+          title: "DEXA Body Composition and Bone Mineral Density",
+          scheduledAt: "2026-12-24T01:00:00.000Z",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          duration: 15,
+          status: "COMPLETED",
+          location: "Partner clinic",
+        },
+      ],
+      latestDexaScanAt: "2024-12-10T00:00:00.000Z",
+      latestDexaScanCreatedAt: "2026-12-19T00:00:00.000Z",
+    });
+    expect(timeline.action).toEqual([]);
+    const past = timeline.past.flatMap((month) => month.events);
+    expect(find(past, "appointment:dexa1")).toMatchObject({
+      state: "completed",
+      href: "/dashboard/health/dexa",
+      hrefLabel: "View scans",
+      secondaryHref: "/dashboard/services/dexa-scan/book",
+      secondaryHrefLabel: "Booking & referral",
+    });
+  });
+
+  it("keeps a later DEXA visit awaiting when the only scan was imported for an earlier visit", () => {
+    const event = build({
+      appointments: [
+        {
+          id: "dexa2",
+          type: "GENERAL",
+          title: "DEXA Body Composition and Bone Mineral Density",
+          scheduledAt: "2026-12-10T01:00:00.000Z",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          duration: 15,
+          status: "COMPLETED",
+          location: "Partner clinic",
+        },
+      ],
+      latestDexaScanAt: "2024-12-10T00:00:00.000Z",
+      latestDexaScanCreatedAt: "2026-11-01T00:00:00.000Z",
+    }).action[0];
+    expect(event).toMatchObject({
+      id: "appointment:dexa2",
+      state: "awaiting_results",
+    });
+  });
+
   it("flags a reminder whose date has passed", () => {
     const event = build({ reminders: [reminder({ dueDate: "2026-12-01T00:00:00.000Z" })] }).action[0];
     expect(event.overdue).toBe(true);
@@ -311,17 +461,72 @@ describe("reminders and goals", () => {
     expect(event.hrefLabel).toBeNull();
   });
 
-  it("moves a finished reminder to Past and drops a switched-off one", () => {
+  it("drops finished and switched-off reminders so Past lists the service itself", () => {
     const timeline = build({
       reminders: [
         reminder({ id: "done", isCompleted: true, completedAt: "2026-12-05T02:00:00.000Z" }),
         reminder({ id: "off", isActive: false }),
+        reminder({
+          id: "vo2-old",
+          type: "APPOINTMENT",
+          title: "VO2 assessment reminder",
+          description: "Your VO2 Max & Physical Assessment is coming up.\n[vo2-max]",
+          isCompleted: true,
+          completedAt: "2026-12-05T02:00:00.000Z",
+        }),
       ],
     });
     expect(timeline.action).toEqual([]);
-    const past = timeline.past.flatMap((month) => month.events);
-    expect(past).toHaveLength(1);
-    expect(past[0]).toMatchObject({ id: "reminder:done", stateLabel: "Done", dateKey: "2026-12-05" });
+    expect(timeline.past).toEqual([]);
+  });
+
+  it("lists a booked VO2 visit by service name and hides earlier reschedule reminders", () => {
+    const timeline = build({
+      appointments: [
+        {
+          id: "vo2-1",
+          type: "GENERAL",
+          title: "VO2 Max & Physical Assessment",
+          scheduledAt: "2026-12-20T22:00:00.000Z",
+          duration: 90,
+          status: "SCHEDULED",
+          location: "Syd - Bondi Junction",
+        },
+      ],
+      reminders: [
+        reminder({
+          id: "vo2-book",
+          title: "VO2 Max & Physical Assessment",
+          description: "Book your 90-minute assessment.\n[vo2-max]",
+          isCompleted: true,
+          completedAt: "2026-12-10T02:00:00.000Z",
+        }),
+        reminder({
+          id: "vo2-first",
+          type: "APPOINTMENT",
+          title: "VO2 assessment reminder",
+          description: "Your VO2 Max & Physical Assessment is coming up.\n[vo2-max]",
+          dueDate: "2026-12-26T22:00:00.000Z",
+          isCompleted: true,
+          completedAt: "2026-12-19T02:00:00.000Z",
+        }),
+        reminder({
+          id: "vo2-now",
+          type: "APPOINTMENT",
+          title: "VO2 assessment reminder",
+          description: "Your VO2 Max & Physical Assessment is coming up.\n[vo2-max]",
+          dueDate: "2026-12-18T22:00:00.000Z",
+        }),
+      ],
+    });
+    expect(timeline.action).toEqual([]);
+    expect(timeline.upcoming.map((event) => event.id)).toEqual(["appointment:vo2-1"]);
+    expect(timeline.upcoming[0]).toMatchObject({
+      title: "VO2 Max & Physical Assessment",
+      dateKey: "2026-12-21",
+      timeLabel: "9:00 am",
+    });
+    expect(timeline.past).toEqual([]);
   });
 
   it("shows a goal's target date while it is in progress, and when it was achieved", () => {

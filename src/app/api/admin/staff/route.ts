@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import { isStaffRole, STAFF_ROLES, type StaffRole } from "@/lib/admin/staff-roles";
 
 // GET /api/admin/staff - List all staff members
 export async function GET(request: NextRequest) {
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
     // Quick verification query
     const allStaffCount = await prisma.user.count({
       where: {
-        role: { in: ["ADMIN", "DOCTOR", "CARE_PARTNER"] }
+        role: { in: [...STAFF_ROLES] }
       }
     });
     console.log("[Staff API] Quick count of staff users:", allStaffCount);
@@ -41,11 +42,11 @@ export async function GET(request: NextRequest) {
 
     const whereClause: Record<string, unknown> = {
       role: {
-        in: ["ADMIN", "DOCTOR", "CARE_PARTNER"],
+        in: [...STAFF_ROLES],
       },
     };
 
-    if (role && ["ADMIN", "DOCTOR", "CARE_PARTNER"].includes(role)) {
+    if (role && isStaffRole(role)) {
       whereClause.role = role;
     }
 
@@ -109,6 +110,7 @@ export async function GET(request: NextRequest) {
       admins: staff.filter(s => s.role === "ADMIN").length,
       doctors: staff.filter(s => s.role === "DOCTOR").length,
       carePartners: staff.filter(s => s.role === "CARE_PARTNER").length,
+      dexaClinicians: staff.filter(s => s.role === "DEXA_CLINICIAN").length,
       total: staff.length,
     };
 
@@ -164,9 +166,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate role
-    if (!["ADMIN", "DOCTOR", "CARE_PARTNER"].includes(role)) {
+    if (!isStaffRole(role)) {
       return NextResponse.json(
-        { error: "Invalid role. Must be ADMIN, DOCTOR, or CARE_PARTNER" },
+        { error: "Invalid role. Must be ADMIN, DOCTOR, CARE_PARTNER, or DEXA_CLINICIAN" },
         { status: 400 }
       );
     }
@@ -194,7 +196,7 @@ export async function POST(request: NextRequest) {
         firstName,
         lastName,
         phone: phone || null,
-        role,
+        role: role as StaffRole,
         passwordHash,
         gender: "OTHER",
         subscriptionStatus: "ACTIVE", // Staff are always active
@@ -277,7 +279,7 @@ export async function PATCH(request: NextRequest) {
       where: { id: staffId },
     });
 
-    if (!staff || !["ADMIN", "DOCTOR", "CARE_PARTNER"].includes(staff.role)) {
+    if (!staff || !isStaffRole(staff.role)) {
       return NextResponse.json({ error: "Staff member not found" }, { status: 404 });
     }
 
@@ -291,7 +293,7 @@ export async function PATCH(request: NextRequest) {
     if (firstName) updateData.firstName = firstName;
     if (lastName) updateData.lastName = lastName;
     if (phone !== undefined) updateData.phone = phone || null;
-    if (role && ["ADMIN", "DOCTOR", "CARE_PARTNER"].includes(role)) {
+    if (role && isStaffRole(role)) {
       updateData.role = role;
     }
 
@@ -383,7 +385,7 @@ export async function DELETE(request: NextRequest) {
       where: { id: staffId },
     });
 
-    if (!staff || !["ADMIN", "DOCTOR", "CARE_PARTNER"].includes(staff.role)) {
+    if (!staff || !isStaffRole(staff.role)) {
       return NextResponse.json({ error: "Staff member not found" }, { status: 404 });
     }
 

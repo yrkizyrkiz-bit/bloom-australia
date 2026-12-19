@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +23,18 @@ import {
   Trash2,
   Loader2
 } from "lucide-react";
+import {
+  DEXA_BOOK_HREF,
+  DEXA_FULFILMENT_MARKER,
+  isDexaNeedsBookingReminder,
+  isDexaReminderText,
+} from "@/lib/dexa/fulfilment-shared";
+import {
+  VO2_BOOK_HREF,
+  VO2_FULFILMENT_MARKER,
+  isVo2NeedsBookingReminder,
+  isVo2ReminderText,
+} from "@/lib/vo2/fulfilment-shared";
 
 interface RemindersCardProps {
   userId: string;
@@ -289,23 +302,48 @@ export function RemindersCard({ userId, compact = false }: RemindersCardProps) {
           </div>
         ) : (
           <div className="space-y-3">
-            {upcomingReminders.map(reminder => (
+            {upcomingReminders.map(reminder => {
+              const dexa = isDexaReminderText(reminder.title, reminder.description);
+              const vo2 = !dexa && isVo2ReminderText(reminder.title, reminder.description);
+              const clinicHref = dexa ? DEXA_BOOK_HREF : vo2 ? VO2_BOOK_HREF : null;
+              const clinicNeedsBooking = dexa
+                ? isDexaNeedsBookingReminder(reminder.title, reminder.description)
+                : vo2 && isVo2NeedsBookingReminder(reminder.title, reminder.description);
+              const description = reminder.description
+                ?.replace(DEXA_FULFILMENT_MARKER, "")
+                .replace(VO2_FULFILMENT_MARKER, "")
+                .replace(/\n+/g, " ")
+                .trim();
+              return (
               <div
                 key={reminder.id}
                 className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
               >
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${getTypeColor(reminder.type)}`}>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center ${getTypeColor(reminder.type)}`}>
                     {getTypeIcon(reminder.type)}
                   </div>
-                  <div>
-                    <p className="font-medium text-sm">{reminder.title}</p>
-                    {reminder.description && (
-                      <p className="text-xs text-muted-foreground">{reminder.description}</p>
+                  <div className="min-w-0">
+                    {clinicHref ? (
+                      <Link href={clinicHref} className="font-medium text-sm text-foreground hover:underline">
+                        {reminder.title}
+                      </Link>
+                    ) : (
+                      <p className="font-medium text-sm">{reminder.title}</p>
                     )}
+                    {description ? (
+                      <p className="text-xs text-muted-foreground truncate">{description}</p>
+                    ) : null}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
+                  {clinicHref ? (
+                    <Button asChild size="sm" className="h-8 rounded-full px-3 text-xs">
+                      <Link href={clinicHref}>
+                        {clinicNeedsBooking ? "Book" : "View"}
+                      </Link>
+                    </Button>
+                  ) : null}
                   <Badge variant="outline" className={`text-xs ${
                     formatDueDate(reminder.dueDate) === "Overdue" ? "border-red-500 text-red-600" :
                     formatDueDate(reminder.dueDate) === "Today" ? "border-orange-500 text-orange-600" :
@@ -322,7 +360,8 @@ export function RemindersCard({ userId, compact = false }: RemindersCardProps) {
                   </Button>
                 </div>
               </div>
-            ))}
+            );
+            })}
           </div>
         )}
 

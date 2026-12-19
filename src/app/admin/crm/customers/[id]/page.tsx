@@ -25,7 +25,7 @@ import {
   Activity, Heart, Droplets, Flame, Scale, FileText, CreditCard, Clock,
   CheckCircle, AlertCircle, TrendingUp, TrendingDown, Plus, Zap, Shield, Sparkles, FlaskConical,
   ClipboardList, AlertTriangle, Target, Pill, Brain, Utensils, ExternalLink,
-  Receipt, RefreshCcw, DollarSign, CalendarClock, Package, Download, KeyRound, Ban
+  Receipt, RefreshCcw, DollarSign, CalendarClock, Package, Download, KeyRound, Ban, FileUp
 } from "lucide-react";
 import {
   Dialog,
@@ -44,6 +44,7 @@ import {
 } from "@/lib/member-status";
 import { calculateBmi } from "@/lib/bmi";
 import { RescheduleBookingDialog } from "@/components/admin/RescheduleBookingDialog";
+import { rescheduleDialogKind } from "@/lib/admin/reschedule-dialog-kind";
 import { CancelBookingDialog } from "@/components/admin/CancelBookingDialog";
 import { BookingChangeHistory } from "@/components/admin/BookingChangeHistory";
 import {
@@ -73,6 +74,12 @@ import { MemberFaceIdPanel } from "@/components/admin/MemberFaceIdPanel";
 import { MemberWeightPlanPanel } from "@/components/admin/MemberWeightPlanPanel";
 import { ageFromDateOfBirth } from "@/lib/weight-management/calorie-calculator";
 import { HolisticReportReviewDialog } from "@/components/admin/HolisticReportReviewDialog";
+import { DexaImportDialog } from "@/components/admin/dexa/DexaImportDialog";
+import { MemberDexaPanel } from "@/components/admin/dexa/MemberDexaPanel";
+import { Vo2ImportDialog } from "@/components/admin/vo2/Vo2ImportDialog";
+import { MemberVo2Panel } from "@/components/admin/vo2/MemberVo2Panel";
+import { ValdImportDialog } from "@/components/admin/vald/ValdImportDialog";
+import { MemberValdPanel } from "@/components/admin/vald/MemberValdPanel";
 import { useAuth } from "@/contexts/AuthContext";
 import { EnrolledProgramBadges } from "@/components/admin/EnrolledProgramBadges";
 import type { EnrolledProgram } from "@/lib/triage/enrolled-programs";
@@ -90,6 +97,8 @@ interface CustomerData {
   suburb: string | null;
   state: string | null;
   postcode: string | null;
+  virginActiveMember?: boolean | null;
+  gymLocation?: string | null;
   subscriptionStatus: string;
   subscriptionTier: string | null;
   memberStatus?: PortalMemberStatus | null;
@@ -285,6 +294,12 @@ export default function CustomerDetailPage() {
 
   // Password reset state
   const [showResetPasswordDialog, setShowResetPasswordDialog] = useState(false);
+  const [showDexaImport, setShowDexaImport] = useState(false);
+  const [dexaVersion, setDexaVersion] = useState(0);
+  const [showVo2Import, setShowVo2Import] = useState(false);
+  const [vo2Version, setVo2Version] = useState(0);
+  const [showValdImport, setShowValdImport] = useState(false);
+  const [valdVersion, setValdVersion] = useState(0);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [sendPasswordEmail, setSendPasswordEmail] = useState(true);
   const [customPassword, setCustomPassword] = useState("");
@@ -318,6 +333,7 @@ export default function CustomerDetailPage() {
   const [rescheduleBooking, setRescheduleBooking] = useState<Record<string, unknown> | null>(null);
   const [cancelBooking, setCancelBooking] = useState<Record<string, unknown> | null>(null);
   const [expandedLabDates, setExpandedLabDates] = useState<string[]>([]);
+  const [gymLocations, setGymLocations] = useState<Array<{ id: string; label: string }>>([]);
 
   const fetchCustomer = useCallback(async () => {
     setIsLoadingCustomer(true);
@@ -369,10 +385,22 @@ export default function CustomerDetailPage() {
     }
   }, [customerId]);
 
+  const fetchGymLocations = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/gym-locations");
+      if (!res.ok) return;
+      const data = await res.json();
+      setGymLocations(Array.isArray(data.locations) ? data.locations : []);
+    } catch {
+      // Keep the member record usable if locations fail to load.
+    }
+  }, []);
+
   const fetchData = useCallback(async () => {
     await fetchCustomer();
     void fetchAssessmentData();
-  }, [fetchCustomer, fetchAssessmentData]);
+    void fetchGymLocations();
+  }, [fetchCustomer, fetchAssessmentData, fetchGymLocations]);
 
   useEffect(() => {
     if (customerId) fetchData();
@@ -414,6 +442,8 @@ export default function CustomerDetailPage() {
         state: editData.state,
         postcode: editData.postcode,
         country: editData.country,
+        virginActiveMember: Boolean(editData.virginActiveMember),
+        gymLocation: editData.gymLocation || null,
       };
       const res = await fetch(`/api/users/${customerId}`, {
         method: "PATCH",
@@ -942,6 +972,47 @@ export default function CustomerDetailPage() {
                     <p className="font-medium">{[customer.addressLine1, customer.suburb, customer.state, customer.postcode].filter(Boolean).join(", ") || "—"}</p>
                   )}
                 </div>
+                <div>
+                  <Label>Virgin Active membership</Label>
+                  {isEditing ? (
+                    <Select
+                      value={editData.virginActiveMember ? "yes" : "no"}
+                      onValueChange={(v) => setEditData({ ...editData, virginActiveMember: v === "yes" })}
+                    >
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="yes">Yes</SelectItem>
+                        <SelectItem value="no">No</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <p className="font-medium">{customer.virginActiveMember ? "Yes" : "No"}</p>
+                  )}
+                </div>
+                <div>
+                  <Label>Gym location</Label>
+                  {isEditing ? (
+                    <Select
+                      value={editData.gymLocation || "none"}
+                      onValueChange={(v) => setEditData({ ...editData, gymLocation: v === "none" ? null : v })}
+                    >
+                      <SelectTrigger><SelectValue placeholder="Not set" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Not set (defaults to Bondi Junction)</SelectItem>
+                        {gymLocations.map((location) => (
+                          <SelectItem key={location.id} value={location.id}>
+                            {location.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <p className="font-medium">
+                      {gymLocations.find((location) => location.id === customer.gymLocation)?.label
+                        || "Not set (defaults to Bondi Junction)"}
+                    </p>
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -962,6 +1033,9 @@ export default function CustomerDetailPage() {
               <TabsTrigger value="prescriptions">Prescriptions</TabsTrigger>
               <TabsTrigger value="notes">Notes</TabsTrigger>
               <TabsTrigger value="biomarkers">Lab Results</TabsTrigger>
+              <TabsTrigger value="dexa">DEXA</TabsTrigger>
+              <TabsTrigger value="vo2">VO2</TabsTrigger>
+              <TabsTrigger value="vald">VALD</TabsTrigger>
               <TabsTrigger value="reports">Reports</TabsTrigger>
               <TabsTrigger value="billing">Billing</TabsTrigger>
               <TabsTrigger value="bookings">Bookings</TabsTrigger>
@@ -1176,6 +1250,30 @@ export default function CustomerDetailPage() {
                   </ScrollArea>
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            <TabsContent value="dexa" className="mt-4">
+              <MemberDexaPanel
+                userId={customer.id}
+                refreshKey={dexaVersion}
+                onImport={() => setShowDexaImport(true)}
+              />
+            </TabsContent>
+
+            <TabsContent value="vo2" className="mt-4">
+              <MemberVo2Panel
+                userId={customer.id}
+                refreshKey={vo2Version}
+                onImport={() => setShowVo2Import(true)}
+              />
+            </TabsContent>
+
+            <TabsContent value="vald" className="mt-4">
+              <MemberValdPanel
+                userId={customer.id}
+                refreshKey={valdVersion}
+                onImport={() => setShowValdImport(true)}
+              />
             </TabsContent>
 
             <TabsContent value="biomarkers" className="mt-4">
@@ -2291,6 +2389,27 @@ export default function CustomerDetailPage() {
               <Button variant="outline" className="w-full justify-start gap-2"><Phone className="w-4 h-4" />Log Call</Button>
               <Button variant="outline" className="w-full justify-start gap-2"><Calendar className="w-4 h-4" />Schedule</Button>
               <Button variant="outline" className="w-full justify-start gap-2"><FileText className="w-4 h-4" />Upload Results</Button>
+              <Button
+                variant="outline"
+                className="w-full justify-start gap-2"
+                onClick={() => setShowDexaImport(true)}
+              >
+                <FileUp className="w-4 h-4" />Import DEXA
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full justify-start gap-2"
+                onClick={() => setShowVo2Import(true)}
+              >
+                <FileUp className="w-4 h-4" />Import VO2
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full justify-start gap-2"
+                onClick={() => setShowValdImport(true)}
+              >
+                <FileUp className="w-4 h-4" />Import VALD
+              </Button>
               <Separator className="my-2" />
               <Button
                 variant="outline"
@@ -2463,6 +2582,33 @@ export default function CustomerDetailPage() {
         </DialogContent>
       </Dialog>
 
+      {customer && (
+        <DexaImportDialog
+          userId={customer.id}
+          open={showDexaImport}
+          onOpenChange={setShowDexaImport}
+          onImported={() => setDexaVersion((version) => version + 1)}
+        />
+      )}
+
+      {customer && (
+        <Vo2ImportDialog
+          userId={customer.id}
+          open={showVo2Import}
+          onOpenChange={setShowVo2Import}
+          onImported={() => setVo2Version((version) => version + 1)}
+        />
+      )}
+
+      {customer && (
+        <ValdImportDialog
+          userId={customer.id}
+          open={showValdImport}
+          onOpenChange={setShowValdImport}
+          onImported={() => setValdVersion((version) => version + 1)}
+        />
+      )}
+
       {rescheduleBooking && customer && (
         <RescheduleBookingDialog
           open={!!rescheduleBooking}
@@ -2474,6 +2620,11 @@ export default function CustomerDetailPage() {
               ? rescheduleBooking.scheduledAt
               : new Date(rescheduleBooking.scheduledAt as string).toISOString()
           }
+          bookingKind={rescheduleDialogKind({
+            source: typeof rescheduleBooking.source === "string" ? rescheduleBooking.source : undefined,
+            type: typeof rescheduleBooking.type === "string" ? rescheduleBooking.type : undefined,
+          })}
+          location={typeof rescheduleBooking.location === "string" ? rescheduleBooking.location : null}
           onSuccess={() => {
             setRescheduleBooking(null);
             fetchData();

@@ -42,7 +42,19 @@ export function CategoryCard({
       className={`p-4 cursor-pointer transition-all duration-200 hover:shadow-md ${
         isActive ? "ring-2 ring-primary border-primary" : "hover:border-primary/30"
       }`}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
     >
       <div className="flex items-center gap-3 mb-3">
         <div

@@ -4,23 +4,45 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireClinicalStaff } from "@/lib/auth/require-clinical-staff";
 import { createStaffConsultationBooking } from "@/lib/booking-manage";
+import {
+  adminBookingTypeLabel,
+  classifyAdminBookingKind,
+  formatAdminBookingLocation,
+  formatAssignedStaffName,
+  personDisplayName,
+  type AdminBookingKind,
+} from "@/lib/admin/booking-calendar";
+import { listGymLocations } from "@/lib/dexa/gym-locations";
+import { CARE_PARTNER_ROSTER_STAFF_TYPE, DEXA_ROSTER_STAFF_TYPE } from "@/lib/dexa/roster";
 
 type CalendarBooking = {
   id: string;
   userId: string;
   patientName: string;
   patientEmail: string;
-  type: string;
+  type: AdminBookingKind;
+  typeLabel: string;
   title: string;
   scheduledAt: string;
   duration: number;
   location: string;
+  online: boolean;
   status: string;
   notes?: string | null;
   program?: string | null;
   doctorName?: string | null;
   doctorId?: string | null;
+  assignedName?: string | null;
+  bookedBy?: string | null;
+  bookedAt?: string | null;
   source: "appointment" | "consultation";
+};
+
+type StaffRecord = {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  role: string | null;
 };
 
 function duplicateBookingKey(booking: CalendarBooking): string {
@@ -29,12 +51,22 @@ function duplicateBookingKey(booking: CalendarBooking): string {
   return `${booking.userId}:${scheduledAt.toISOString()}`;
 }
 
+async function loadStaffById(ids: string[]): Promise<Map<string, StaffRecord>> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (unique.length === 0) return new Map();
+  const rows = await prisma.user.findMany({
+    where: { id: { in: unique } },
+    select: { id: true, firstName: true, lastName: true, role: true },
+  });
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
 export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (
       !session?.user?.id ||
-      !["admin", "ADMIN", "CARE_PARTNER", "DOCTOR"].includes(session.user.role)
+      !["admin", "ADMIN", "CARE_PARTNER", "DOCTOR", "DEXA_CLINICIAN"].includes(session.user.role)
     ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -45,6 +77,8 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get("status");
     const userId = searchParams.get("userId");
     const isDoctor = session.user.role === "DOCTOR";
+    const isDexaClinician = session.user.role === "DEXA_CLINICIAN";
+    const locations = await listGymLocations();
 
     const where: Record<string, unknown> = {};
 
@@ -66,7 +100,7 @@ export async function GET(req: NextRequest) {
       where.userId = userId;
     }
 
-    if (isDoctor) {
+    if (isDoctor || isDexaClinician) {
       where.doctorId = session.user.id;
     }
 
@@ -83,6 +117,7 @@ export async function GET(req: NextRequest) {
               firstName: true,
               lastName: true,
               email: true,
+              gymLocation: true,
             },
           },
         },
@@ -92,22 +127,117 @@ export async function GET(req: NextRequest) {
         take: 100,
       });
 
+      const staffIds = appointments.flatMap((apt) =>
+        [apt.doctorId, apt.carePartnerId].filter((id): id is string => Boolean(id))
+      );
+      const staffById = await loadStaffById(staffIds);
+      const dexaDoctorIds = appointments
+        .filter((apt) =>
+          classifyAdminBookingKind({
+            source: "appointment",
+            type: apt.type,
+            title: apt.title,
+            notes: apt.notes,
+            description: apt.description,
+          }) === "DEXA_SCAN"
+        )
+        .map((apt) => apt.doctorId)
+        .filter((id): id is string => Boolean(id));
+
+      const vo2StaffIds = appointments
+        .filter((apt) =>
+          classifyAdminBookingKind({
+            source: "appointment",
+            type: apt.type,
+            title: apt.title,
+            notes: apt.notes,
+            description: apt.description,
+          }) === "PHYSICAL_TEST"
+        )
+        .map((apt) => apt.carePartnerId || apt.doctorId)
+        .filter((id): id is string => Boolean(id));
+
+      const [dexaRoster, vo2Roster] = await Promise.all([
+        dexaDoctorIds.length > 0
+          ? prisma.doctorAvailability.findMany({
+              where: {
+                staffType: DEXA_ROSTER_STAFF_TYPE,
+                doctorId: { in: [...new Set(dexaDoctorIds)] },
+              },
+              select: { doctorId: true, clinicLocation: true },
+            })
+          : Promise.resolve([]),
+        vo2StaffIds.length > 0
+          ? prisma.doctorAvailability.findMany({
+              where: {
+                staffType: CARE_PARTNER_ROSTER_STAFF_TYPE,
+                doctorId: { in: [...new Set(vo2StaffIds)] },
+              },
+              select: { doctorId: true, clinicLocation: true },
+            })
+          : Promise.resolve([]),
+      ]);
+      const rosterLocationByDoctor = new Map<string, string>();
+      for (const row of [...dexaRoster, ...vo2Roster]) {
+        if (row.clinicLocation && !rosterLocationByDoctor.has(row.doctorId)) {
+          rosterLocationByDoctor.set(row.doctorId, row.clinicLocation);
+        }
+      }
+
       appointmentBookings = appointments
         .filter((apt) => apt.user !== null)
-        .map((apt) => ({
-          id: apt.id,
-          userId: apt.userId,
-          patientName: [apt.user.firstName, apt.user.lastName].filter(Boolean).join(" ") || "Unknown",
-          patientEmail: apt.user.email || "",
-          type: apt.type || "CONSULTATION",
-          title: apt.title || "Consultation",
-          scheduledAt: apt.scheduledAt.toISOString(),
-          duration: apt.duration || 30,
-          location: apt.location || "Video",
-          status: apt.status || "SCHEDULED",
-          notes: apt.notes,
-          source: "appointment" as const,
-        }));
+        .map((apt) => {
+          const kind = classifyAdminBookingKind({
+            source: "appointment",
+            type: apt.type,
+            title: apt.title,
+            notes: apt.notes,
+            description: apt.description,
+          });
+          const assigned =
+            kind === "PHYSICAL_TEST" || kind === "BLOOD_DRAW"
+              ? staffById.get(apt.carePartnerId || "") || staffById.get(apt.doctorId || "")
+              : staffById.get(apt.doctorId || "") || staffById.get(apt.carePartnerId || "");
+          const assignedName = formatAssignedStaffName({
+            firstName: assigned?.firstName,
+            lastName: assigned?.lastName,
+            role: assigned?.role,
+          });
+          const formattedLocation = formatAdminBookingLocation({
+            kind,
+            location: apt.location,
+            memberGymLocation: apt.user.gymLocation,
+            rosterClinicLocation:
+              rosterLocationByDoctor.get(apt.carePartnerId || "") ||
+              rosterLocationByDoctor.get(apt.doctorId || "") ||
+              null,
+            locations,
+          });
+          const patientName =
+            personDisplayName(apt.user.firstName, apt.user.lastName, "Unknown");
+
+          return {
+            id: apt.id,
+            userId: apt.userId,
+            patientName,
+            patientEmail: apt.user.email || "",
+            type: kind,
+            typeLabel: adminBookingTypeLabel(kind),
+            title: apt.title || "Consultation",
+            scheduledAt: apt.scheduledAt.toISOString(),
+            duration: apt.duration || 30,
+            location: formattedLocation.location,
+            online: formattedLocation.online,
+            status: apt.status || "SCHEDULED",
+            notes: apt.notes,
+            doctorName: assignedName,
+            doctorId: apt.doctorId,
+            assignedName,
+            bookedBy: patientName,
+            bookedAt: apt.createdAt.toISOString(),
+            source: "appointment" as const,
+          };
+        });
     } catch (e) {
       console.log("Appointment lookup skipped:", e);
     }
@@ -116,6 +246,9 @@ export async function GET(req: NextRequest) {
     let consultationBookings: CalendarBooking[] = [];
 
     try {
+      if (isDexaClinician) {
+        consultationBookings = [];
+      } else {
       const now = new Date();
       const bookings = await prisma.consultationBooking.findMany({
         where: {
@@ -152,28 +285,82 @@ export async function GET(req: NextRequest) {
         take: 100,
       });
 
+      const staffById = await loadStaffById(
+        bookings.map((booking) => booking.doctorId).filter((id): id is string => Boolean(id))
+      );
+      const createdLogs =
+        bookings.length > 0
+          ? await prisma.bookingChangeLog.findMany({
+              where: {
+                bookingId: { in: bookings.map((booking) => booking.id) },
+                action: "CREATED",
+              },
+              include: {
+                changedBy: {
+                  select: { firstName: true, lastName: true },
+                },
+              },
+              orderBy: { createdAt: "asc" },
+            })
+          : [];
+      const createdByBooking = new Map<string, (typeof createdLogs)[number]>();
+      for (const log of createdLogs) {
+        if (!createdByBooking.has(log.bookingId)) createdByBooking.set(log.bookingId, log);
+      }
+
       // GAP-012: Filter out bookings without users and handle nullable user
       consultationBookings = bookings
         .filter((booking) => booking.user !== null)
-        .map((booking) => ({
-          id: booking.id,
-          userId: booking.userId || "",
-          patientName: booking.user
-            ? [booking.user.firstName, booking.user.lastName].filter(Boolean).join(" ") || "Unknown"
-            : "Unknown",
-          patientEmail: booking.user?.email || "",
-          type: booking.bookingType || "CONSULTATION",
-          title: `${booking.user?.subscriptionTier || "Weight Management"} Consultation`,
-          scheduledAt: booking.scheduledAt.toISOString(),
-          duration: booking.duration || 30,
-          location: "Video", // Default to video for consultation bookings
-          status: booking.status || "SCHEDULED",
-          notes: booking.notes,
-          program: booking.user?.subscriptionTier || null,
-          doctorName: booking.doctorName || null,
-          doctorId: booking.doctorId || null,
-          source: "consultation" as const,
-        }));
+        .map((booking) => {
+          const kind = classifyAdminBookingKind({
+            source: "consultation",
+            type: booking.bookingType,
+            title: booking.appointmentType,
+          });
+          const doctor = staffById.get(booking.doctorId || "");
+          const assignedName = formatAssignedStaffName({
+            firstName: doctor?.firstName,
+            lastName: doctor?.lastName,
+            role: doctor?.role,
+            storedName: booking.doctorName,
+          });
+          const formattedLocation = formatAdminBookingLocation({
+            kind,
+            location: booking.appointmentType,
+            locations,
+          });
+          const patientName = booking.user
+            ? personDisplayName(booking.user.firstName, booking.user.lastName, "Unknown")
+            : "Unknown";
+          const created = createdByBooking.get(booking.id);
+          const bookedBy = created?.changedBy
+            ? personDisplayName(created.changedBy.firstName, created.changedBy.lastName, patientName)
+            : patientName;
+
+          return {
+            id: booking.id,
+            userId: booking.userId || "",
+            patientName,
+            patientEmail: booking.user?.email || "",
+            type: kind,
+            typeLabel: adminBookingTypeLabel(kind),
+            title: `${booking.user?.subscriptionTier || "Weight Management"} Consultation`,
+            scheduledAt: booking.scheduledAt.toISOString(),
+            duration: booking.duration || 30,
+            location: formattedLocation.location,
+            online: formattedLocation.online,
+            status: booking.status || "SCHEDULED",
+            notes: booking.notes,
+            program: booking.user?.subscriptionTier || null,
+            doctorName: assignedName,
+            doctorId: booking.doctorId || null,
+            assignedName,
+            bookedBy,
+            bookedAt: booking.createdAt.toISOString(),
+            source: "consultation" as const,
+          };
+        });
+      }
     } catch (e) {
       // ConsultationBooking table may not exist
       console.log("ConsultationBooking lookup skipped:", e);
@@ -253,15 +440,19 @@ export async function POST(req: NextRequest) {
       booking: {
         id: booking.id,
         userId: booking.userId,
-        type: booking.bookingType,
+        type: "DOCTOR_CONSULT",
+        typeLabel: "Doctor Consult",
         title: "Consultation",
         scheduledAt: booking.scheduledAt.toISOString(),
         duration: booking.duration,
-        location: booking.appointmentType === "VIDEO_CONSULT" ? "Video" : "Phone",
+        location: "Online",
+        online: true,
         status: booking.status,
         notes: booking.notes,
         doctorId: booking.doctorId,
         doctorName: booking.doctorName,
+        assignedName: booking.doctorName,
+        bookedAt: booking.createdAt.toISOString(),
         source: "consultation",
       },
     });

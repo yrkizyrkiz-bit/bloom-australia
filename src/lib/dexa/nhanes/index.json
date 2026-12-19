@@ -1,0 +1,73 @@
+{
+  "meta": {
+    "citation": "Kelly TL, Wilson KE, Heymsfield SB. Dual energy X-Ray absorptiometry body composition reference values from NHANES. PLoS One. 2009;4(9):e7038.",
+    "doi": "10.1371/journal.pone.0007038",
+    "url": "https://doi.org/10.1371/journal.pone.0007038",
+    "ageRangeYears": [
+      20,
+      85
+    ],
+    "ageStepYears": 5,
+    "ethnicities": [
+      "white",
+      "black",
+      "mexican_american"
+    ],
+    "ethnicityLabels": {
+      "white": "White",
+      "black": "Black",
+      "mexican_american": "Mexican American"
+    },
+    "signedOff": false
+  },
+  "measures": {
+    "fatMassIndex": {
+      "file": "fatMassIndex.json",
+      "label": "Fat Mass Index",
+      "unit": "kg/m\u00b2",
+      "family": "adiposity"
+    },
+    "percentFat": {
+      "file": "percentFat.json",
+      "label": "Percent Body Fat",
+      "unit": "%",
+      "family": "adiposity"
+    },
+    "trunkLegsFatRatio": {
+      "file": "trunkLegsFatRatio.json",
+      "label": "Trunk/Legs Fat Mass Ratio",
+      "unit": "ratio",
+      "family": "adiposity"
+    },
+    "trunkLimbFatMassRatio": {
+      "file": "trunkLimbFatMassRatio.json",
+      "label": "Trunk/Limb Fat Mass Ratio",
+      "unit": "ratio",
+      "family": "adiposity"
+    },
+    "leanMassIndex": {
+      "file": "leanMassIndex.json",
+      "label": "Lean Mass Index",
+      "unit": "kg/m\u00b2",
+      "family": "lean"
+    },
+    "appendicularLeanIndex": {
+      "file": "appendicularLeanIndex.json",
+      "label": "Appendicular Lean Mass Index",
+      "unit": "kg/m\u00b2",
+      "family": "lean"
+    },
+    "totalBmd": {
+      "file": "totalBmd.json",
+      "label": "Total Body BMD",
+      "unit": "g/cm\u00b2",
+      "family": "bone"
+    },
+    "bmcTotal": {
+      "file": "bmcTotal.json",
+      "label": "Total Body BMC",
+      "unit": "g",
+      "family": "bone"
+    }
+  }
+}

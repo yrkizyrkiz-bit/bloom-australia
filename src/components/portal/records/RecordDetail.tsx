@@ -266,12 +266,8 @@ function ResultRow({ row }: { row: HealthRecordRow }) {
         >
           {row.name}
         </Link>
-        {(row.code || row.derived) && (
-          <span className="ml-2 text-xs text-muted-foreground">
-            {row.code}
-            {row.code && row.derived ? " · " : ""}
-            {row.derived ? "Calculated" : ""}
-          </span>
+        {row.code && (
+          <span className="ml-2 text-xs text-muted-foreground">{row.code}</span>
         )}
       </div>
       <div className="tabular-nums text-foreground">

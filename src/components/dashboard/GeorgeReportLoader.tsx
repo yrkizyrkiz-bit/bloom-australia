@@ -18,6 +18,8 @@ type GeorgeReportLoaderProps = {
   title?: string;
   description?: string;
   timingNote?: string;
+  /** The lines the status cycles through. Defaults to the George report's own. */
+  messages?: readonly string[];
   className?: string;
 };
 
@@ -58,6 +60,7 @@ export function GeorgeReportLoader({
   title = "George is cooking your insights…",
   description = "A blended, doctor-led model using AI technology that brings together your biomarkers, health history, previous results and questionnaire answers to prepare your personalised health report.",
   timingNote = "This usually takes 1–2 minutes",
+  messages = AUTO_MESSAGES,
   className = "",
 }: GeorgeReportLoaderProps) {
   const titleId = useId();
@@ -84,10 +87,10 @@ export function GeorgeReportLoader({
   useEffect(() => {
     if (!shouldPlay) return;
     const id = window.setInterval(() => {
-      setMessageIndex((current) => (current + 1) % AUTO_MESSAGES.length);
+      setMessageIndex((current) => (current + 1) % messages.length);
     }, MESSAGE_MS);
     return () => window.clearInterval(id);
-  }, [shouldPlay]);
+  }, [shouldPlay, messages.length]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -104,7 +107,7 @@ export function GeorgeReportLoader({
     ? "Your report is ready"
     : stage
       ? STAGE_COPY[stage]
-      : AUTO_MESSAGES[messageIndex];
+      : messages[messageIndex % messages.length];
 
   if (!active) return null;
 

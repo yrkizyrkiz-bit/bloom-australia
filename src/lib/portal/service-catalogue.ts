@@ -13,6 +13,7 @@ export const PRICE_TO_BE_CONFIRMED = "Price to be confirmed";
 
 export const SERVICE_FILTERS = [
   { id: "all", label: "All" },
+  { id: "packages", label: "Packages" },
   { id: "scans", label: "Scans" },
   { id: "blood", label: "Blood Tests" },
   { id: "consults", label: "Consults & Treatments" },
@@ -52,8 +53,12 @@ export type ServiceResource = {
 export type ServiceOffering = {
   id: string;
   name: string;
-  /** Whole Australian dollars, set by Sanative. */
+  /** Standard whole Australian dollars, set by Sanative. */
   priceAud: number;
+  /** Virgin Active member price, when this offering has one. */
+  virginActivePriceAud?: number;
+  /** Catalogue ids fulfilled when this package is purchased. */
+  includesServiceIds?: readonly string[];
   category: ServiceCategory;
   categoryLabel: string;
   cardDescription: string;
@@ -67,12 +72,16 @@ export type ServiceOffering = {
 };
 
 const CATEGORY_LABEL: Record<ServiceCategory, string> = {
+  packages: "Packages",
   scans: "Scans",
   blood: "Blood Tests",
   consults: "Consults & Treatments",
   other: "Other",
   genetics: "Genetics",
 };
+
+export const HEALTH_CHECK_SERVICE_ID = "health-check";
+export const SANATIVE_360_SERVICE_ID = "sanative-360";
 
 export function servicePath(id: string): string {
   return `${MEMBER_ROUTES.services}/${id}`;
@@ -89,6 +98,87 @@ const NUTRITION_IMAGE: ServiceImage = {
 };
 
 export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
+  {
+    id: HEALTH_CHECK_SERVICE_ID,
+    name: "Sanative Health Check",
+    priceAud: 365,
+    virginActivePriceAud: 199,
+    category: "packages",
+    categoryLabel: "Medical health",
+    cardDescription:
+      "85+ biomarker insights, a doctor consultation, biological age, and 12-month Sanative portal access.",
+    image: null,
+    headline: "A medical health check with biomarker insights, doctor review, and a personal plan.",
+    intro:
+      "Sanative Health Check covers your core medical picture: biomarkers, organ insights, biological age, and a doctor consultation, with 12 months of portal access.",
+    showAssistantRow: true,
+    note: null,
+    resources: [],
+    sections: [
+      {
+        label: "What's included",
+        bullets: [
+          { text: "85+ biomarker insights" },
+          { text: "Doctor consultation and results review" },
+          { text: "Heart, liver and kidney insights" },
+          { text: "Biological age estimate" },
+          { text: "Personalised health goal plan" },
+          { text: "12-month Sanative portal access" },
+        ],
+      },
+      {
+        label: "Pricing",
+        bullets: [
+          { text: "Standard price $365" },
+          { text: "Virgin Active member price $199" },
+          { text: "Save $166" },
+        ],
+      },
+    ],
+  },
+  {
+    id: SANATIVE_360_SERVICE_ID,
+    name: "Sanative 360",
+    priceAud: 1199,
+    virginActivePriceAud: 699,
+    includesServiceIds: ["dexa-scan", "vo2-max"],
+    category: "packages",
+    categoryLabel: "Complete health & performance",
+    cardDescription:
+      "Everything in Sanative Health Check, plus DEXA body composition, bone density, VO2 max, VALD physical assessment, and an integrated medical and physical report.",
+    image: null,
+    headline: "Medical health and physical performance in one complete assessment.",
+    intro:
+      "Sanative 360 includes Sanative Health Check, then adds body composition, bone density where appropriate, VO2 max, and a VALD physical assessment.",
+    showAssistantRow: true,
+    note: null,
+    resources: [],
+    sections: [
+      {
+        label: "What's included",
+        bullets: [
+          { text: "Everything in Sanative Health Check" },
+          { text: "DEXA body composition" },
+          { text: "Bone density where appropriate" },
+          { text: "VO2 max fitness assessment" },
+          { text: "VALD physical assessment" },
+          { text: "Strength, balance and mobility" },
+          { text: "Muscular asymmetry assessment" },
+          { text: "Physical performance report" },
+          { text: "Exercise and rehabilitation recommendations" },
+          { text: "Integrated medical and physical health report" },
+        ],
+      },
+      {
+        label: "Pricing",
+        bullets: [
+          { text: "Standard price $1,199" },
+          { text: "Virgin Active member price $699" },
+          { text: "Save $500" },
+        ],
+      },
+    ],
+  },
   {
     id: "doctor-consult",
     name: "Doctor Consult",
@@ -442,24 +532,61 @@ export function serviceById(id: string | null | undefined): ServiceOffering | nu
 
 /** Whole-dollar label, for example $279. */
 export function formatServicePrice(amountAud: number): string {
-  return `$${amountAud}`;
+  return `$${amountAud.toLocaleString("en-AU")}`;
+}
+
+export function servicePriceAud(
+  service: ServiceOffering,
+  virginActiveMember = false
+): number {
+  if (virginActiveMember && service.virginActivePriceAud) return service.virginActivePriceAud;
+  return service.priceAud;
+}
+
+export function serviceSavingAud(service: ServiceOffering): number | null {
+  if (!service.virginActivePriceAud) return null;
+  return service.priceAud - service.virginActivePriceAud;
+}
+
+export function isPackageServiceId(id: string | null | undefined): boolean {
+  return id === HEALTH_CHECK_SERVICE_ID || id === SANATIVE_360_SERVICE_ID;
+}
+
+/** Expand package ids into the clinic services they fulfil. */
+export function expandPurchasedServiceIds(ids: readonly string[]): string[] {
+  const expanded: string[] = [];
+  for (const id of ids) {
+    if (!expanded.includes(id)) expanded.push(id);
+    const included = serviceById(id)?.includesServiceIds ?? [];
+    for (const child of included) {
+      if (!expanded.includes(child)) expanded.push(child);
+    }
+  }
+  return expanded;
 }
 
 /** Prices for one service or for every service on an action plan. */
-export function quoteServices(ids: readonly string[]): {
+export function quoteServices(
+  ids: readonly string[],
+  options?: { virginActiveMember?: boolean }
+): {
   services: ServiceOffering[];
   amountAud: number;
   amountCents: number;
   description: string;
 } | null {
   if (ids.length === 0 || ids.length > 12) return null;
+  const virginActiveMember = Boolean(options?.virginActiveMember);
   const services: ServiceOffering[] = [];
   for (const id of ids) {
     const service = serviceById(id);
     if (!service || !Number.isInteger(service.priceAud) || service.priceAud < 1) return null;
     services.push(service);
   }
-  const amountAud = services.reduce((sum, service) => sum + service.priceAud, 0);
+  const amountAud = services.reduce(
+    (sum, service) => sum + servicePriceAud(service, virginActiveMember),
+    0
+  );
   return {
     services,
     amountAud,

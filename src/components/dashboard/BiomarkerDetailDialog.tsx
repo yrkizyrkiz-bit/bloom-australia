@@ -35,7 +35,6 @@ import {
 } from "@/lib/biomarkers/status";
 import { isDerivedBiomarker } from "@/lib/biomarker-medicare-eligibility";
 import { interpretDerivedScore } from "@/lib/derived-biomarker-interpretations";
-import { MedicareEligibilityBadge } from "@/components/dashboard/MedicareEligibilityBadge";
 import {
   biomarkerCommonName,
   biomarkerResultExplanation,
@@ -135,14 +134,13 @@ export function BiomarkerDetailDialog({
 
         <ScrollArea className="max-h-[calc(90vh-120px)]">
           <div className="space-y-6 pr-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <MedicareEligibilityBadge biomarkerId={biomarker.id} />
-              {isUntested && (
+            {isUntested && (
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline" className="text-xs">
                   {isDerived ? "Awaiting calculation" : "Awaiting results"}
                 </Badge>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Hers-style clinician explainer */}
             <div className="flex gap-3 rounded-2xl border border-[#e6ebe3] bg-[#f7faf6] p-4">

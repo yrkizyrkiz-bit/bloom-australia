@@ -1,0 +1,113 @@
+"use client";
+
+import Link from "next/link";
+import { Activity } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useApi } from "@/hooks/useApi";
+import { PortalPageHeader } from "@/components/portal/common/PortalPageHeader";
+import { PortalEmptyState, PortalErrorState } from "@/components/portal/common/PortalStates";
+import { ListPageSkeleton } from "@/components/portal/skeletons/PortalSkeletons";
+import { Vo2Tests } from "@/components/vo2/Vo2Tests";
+import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
+import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+import type { Vo2TestView } from "@/lib/vo2/service";
+
+const DESCRIPTION = "Your VO2 max, thresholds and training zones from each test.";
+
+/** Health, VO2: the member's VO2 max test reports. */
+export function MemberVo2() {
+  const { data, isLoading, error, refetch } = useApi<{ tests: Vo2TestView[] }>("/api/portal/vo2");
+  const { data: fulfilmentData, isLoading: fulfilmentLoading } = useApi<{ status: Vo2FulfilmentStatus }>(
+    "/api/portal/vo2/fulfilment"
+  );
+  const tests = data?.tests ?? null;
+  const status = fulfilmentData?.status ?? null;
+
+  if ((isLoading && !tests) || (fulfilmentLoading && !status)) {
+    return <ListPageSkeleton label="Loading your VO2 max tests" />;
+  }
+
+  if (error || !tests) {
+    return (
+      <div className="space-y-6">
+        <PortalPageHeader title="VO2" description={DESCRIPTION} />
+        <PortalErrorState title="We could not load your VO2 max tests" onRetry={refetch} />
+      </div>
+    );
+  }
+
+  if (tests.length === 0) {
+    const awaitingResults = Boolean(status?.purchased && status.assessmentCompleted && !status.reportReady);
+    const openBooked =
+      Boolean(status?.purchased) &&
+      Boolean(status?.appointment) &&
+      (status?.appointment?.status === "SCHEDULED" || status?.appointment?.status === "CONFIRMED");
+    const needsBooking = Boolean(status?.purchased && status.needsBooking);
+
+    const empty = awaitingResults
+      ? {
+          title: "Awaiting your VO2 results",
+          message:
+            "Your assessment is complete. Your care team will add the report here once it is uploaded.",
+          href: MEMBER_ROUTES.vo2Book as string | null,
+          label: "Booking details" as string | null,
+        }
+      : openBooked
+        ? {
+            title: "No VO2 report on your file yet",
+            message: "Your assessment is booked. The report appears here after your appointment.",
+            href: MEMBER_ROUTES.vo2Book,
+            label: "View your booking",
+          }
+        : needsBooking
+          ? {
+              title: "No VO2 report on your file yet",
+              message: "Book your assessment first. The report appears here after your care team uploads it.",
+              href: MEMBER_ROUTES.vo2Book,
+              label: "Book your assessment",
+            }
+          : {
+              title: "No VO2 max test on your file yet",
+              message: "After a VO2 max test, your care team adds the report here.",
+              href: `${MEMBER_ROUTES.services}/vo2-max`,
+              label: "View VO2 Max & Physical Assessment",
+            };
+
+    return (
+      <div className="space-y-6">
+        <PortalPageHeader title="VO2" description={DESCRIPTION} />
+        <PortalEmptyState
+          icon={Activity}
+          title={empty.title}
+          message={empty.message}
+          action={
+            empty.href && empty.label ? (
+              <Button asChild className="rounded-full">
+                <Link href={empty.href}>{empty.label}</Link>
+              </Button>
+            ) : undefined
+          }
+        />
+      </div>
+    );
+  }
+
+  const showBookingLink = Boolean(status?.purchased);
+
+  return (
+    <div className="space-y-6">
+      <PortalPageHeader
+        title="VO2"
+        description={DESCRIPTION}
+        actions={
+          showBookingLink ? (
+            <Button asChild variant="outline" className="rounded-full">
+              <Link href={MEMBER_ROUTES.vo2Book}>Booking details</Link>
+            </Button>
+          ) : undefined
+        }
+      />
+      <Vo2Tests tests={tests} />
+    </div>
+  );
+}

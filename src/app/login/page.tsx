@@ -100,7 +100,9 @@ export default function LoginPage() {
     if (user && !isAuthLoading && !isLoading) {
       setIsRedirecting(true);
       const targetPath =
-        user.role === "DOCTOR" || ["admin", "ADMIN", "CARE_PARTNER"].includes(user.role)
+        user.role === "DOCTOR" ||
+        user.role === "DEXA_CLINICIAN" ||
+        ["admin", "ADMIN", "CARE_PARTNER"].includes(user.role)
           ? resolveStaffPortalHome(user.role)
           : MEMBER_HEALTH_OVERVIEW;
       window.location.assign(targetPath);
@@ -153,7 +155,9 @@ export default function LoginPage() {
   const redirectAfterLogin = (role?: string) => {
     setIsRedirecting(true);
     const targetPath =
-      role === "DOCTOR" || ["admin", "ADMIN", "CARE_PARTNER"].includes(role || "")
+      role === "DOCTOR" ||
+      role === "DEXA_CLINICIAN" ||
+      ["admin", "ADMIN", "CARE_PARTNER"].includes(role || "")
         ? resolveStaffPortalHome(role || "")
         : MEMBER_HEALTH_OVERVIEW;
     window.location.assign(targetPath);

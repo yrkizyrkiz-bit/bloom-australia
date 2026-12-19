@@ -2,7 +2,6 @@
 
 import type { BiomarkerDefinition, BiomarkerResult } from "@/types";
 import type { BloodPanelBiomarker } from "@/data/bloodPanelConfig";
-import { MedicareEligibilityBadge } from "@/components/dashboard/MedicareEligibilityBadge";
 import { RangeBar } from "@/components/portal/status/RangeBar";
 import { Sparkline } from "@/components/portal/status/Sparkline";
 import { StatusBadge, StatusDot } from "@/components/portal/status/StatusBadge";
@@ -117,7 +116,6 @@ export function BiomarkerListRow({
             {display.code && (
               <span className="text-xs text-muted-foreground">{display.code}</span>
             )}
-            <MedicareEligibilityBadge biomarkerId={biomarker.id} />
           </div>
           {evaluation.urgency === "prompt_review" && (
             <p className="mt-0.5 text-xs font-medium text-red-700">{URGENCY_LABEL}</p>

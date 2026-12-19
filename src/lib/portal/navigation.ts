@@ -25,19 +25,27 @@ export const MEMBER_ROUTES = {
   biomarkers: "/dashboard/health/biomarkers",
   biomarkerGuide: "/dashboard/health/biomarkers/learn",
   organs: "/dashboard/health/organs",
-  trends: "/dashboard/health/trends",
+  dexa: "/dashboard/health/dexa",
+  vo2: "/dashboard/health/vo2",
+  vald: "/dashboard/health/vald",
   records: "/dashboard/health/records",
   upload: "/dashboard/upload",
   bloodPanel: "/dashboard/blood-panel",
   results: "/dashboard/results",
 
   reports: "/dashboard/reports",
+  trends: "/dashboard/reports/trends",
+  wholeHealth: "/dashboard/reports/whole-health",
+  dexaReport: "/dashboard/reports/dexa",
+  vo2Report: "/dashboard/reports/vo2",
   timeline: "/dashboard/timeline",
   timelinePast: "/dashboard/timeline/past",
   journey: "/dashboard/journey",
   plans: "/dashboard/plans",
 
   services: "/dashboard/services",
+  dexaBook: "/dashboard/services/dexa-scan/book",
+  vo2Book: "/dashboard/services/vo2-max/book",
   programIntake: "/dashboard/programs",
   supplements: "/dashboard/supplements",
   biomarkerIntake: "/dashboard/biomarkers/quiz",
@@ -131,7 +139,7 @@ export const SIDEBAR_ITEMS: readonly NavItem[] = [
     label: "Health",
     // Straight to the first tab; /dashboard/health itself forwards there.
     href: MEMBER_ROUTES.biomarkers,
-    description: "Biomarkers, organs, trends and test history",
+    description: "Biomarkers, organs, scans and test records",
     requires: "healthResults",
   },
   {
@@ -200,7 +208,7 @@ export const PROFILE_ITEMS: readonly ProfileItem[] = [
 ];
 
 export interface HealthTab {
-  id: "biomarkers" | "organs" | "trends" | "records";
+  id: "biomarkers" | "organs" | "dexa" | "vo2" | "vald" | "records";
   label: string;
   href: string;
 }
@@ -209,8 +217,34 @@ export interface HealthTab {
 export const HEALTH_TABS: readonly HealthTab[] = [
   { id: "biomarkers", label: "Biomarkers", href: MEMBER_ROUTES.biomarkers },
   { id: "organs", label: "Organs", href: MEMBER_ROUTES.organs },
-  { id: "trends", label: "Trends and compare", href: MEMBER_ROUTES.trends },
+  { id: "dexa", label: "DEXA", href: MEMBER_ROUTES.dexa },
+  { id: "vo2", label: "VO2", href: MEMBER_ROUTES.vo2 },
+  { id: "vald", label: "VALD", href: MEMBER_ROUTES.vald },
   { id: "records", label: "Records", href: MEMBER_ROUTES.records },
+];
+
+export interface ReportsTab {
+  id: "reports" | "whole-health" | "dexa" | "vo2" | "trends";
+  label: string;
+  href: string;
+  requires?: NavRequirement;
+}
+
+/** Tabs inside Reports. Trends shows results, so it needs results access. */
+export const REPORTS_TABS: readonly ReportsTab[] = [
+  { id: "reports", label: "Reports", href: MEMBER_ROUTES.reports },
+  // Open to every member: it is built from any result on file, not only blood tests.
+  { id: "whole-health", label: "Whole health report", href: MEMBER_ROUTES.wholeHealth },
+  // Open to every member: a scan is enough, and the page explains itself when there is none.
+  { id: "dexa", label: "DEXA report", href: MEMBER_ROUTES.dexaReport },
+  // Open to every member: a fitness test is enough, and the page explains itself when there is none.
+  { id: "vo2", label: "VO2 report", href: MEMBER_ROUTES.vo2Report },
+  {
+    id: "trends",
+    label: "Trends and compare",
+    href: MEMBER_ROUTES.trends,
+    requires: "healthResults",
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -236,6 +270,17 @@ export function resolveHealthTab(path: string | null | undefined): HealthTab["id
   const clean = normalisePath(resolveLegacyRoute(path) ?? path);
   let best: HealthTab | null = null;
   for (const tab of HEALTH_TABS) {
+    if (!isAtOrUnder(clean, tab.href)) continue;
+    if (!best || tab.href.length > best.href.length) best = tab;
+  }
+  return best?.id ?? null;
+}
+
+/** The Reports tab a path sits under, or null outside Reports. */
+export function resolveReportsTab(path: string | null | undefined): ReportsTab["id"] | null {
+  const clean = normalisePath(resolveLegacyRoute(path) ?? path);
+  let best: ReportsTab | null = null;
+  for (const tab of REPORTS_TABS) {
     if (!isAtOrUnder(clean, tab.href)) continue;
     if (!best || tab.href.length > best.href.length) best = tab;
   }
@@ -327,6 +372,11 @@ export function visibleSecondaryItems(access: NavAccess): NavItem[] {
 /** Health tabs this member can open. All of them sit behind results access. */
 export function visibleHealthTabs(access: NavAccess): HealthTab[] {
   return access.hasHealthResults ? [...HEALTH_TABS] : [];
+}
+
+/** Reports tabs this member can open. Reports itself is open to every member. */
+export function visibleReportsTabs(access: NavAccess): ReportsTab[] {
+  return REPORTS_TABS.filter((tab) => isNavItemVisible(tab, access));
 }
 
 export function visibleSidebarItems(access: NavAccess): NavItem[] {
@@ -443,6 +493,14 @@ const FIXED_BREADCRUMBS: Readonly<Record<string, Breadcrumb>> = {
   [MEMBER_ROUTES.messages]: { trail: [SECTION_CRUMB["care-team"]], current: "Messages" },
   [MEMBER_ROUTES.billing]: { trail: [SETTINGS_CRUMB], current: "Billing and subscription" },
   [MEMBER_ROUTES.account]: { trail: [SETTINGS_CRUMB], current: "Account" },
+  [MEMBER_ROUTES.dexaBook]: {
+    trail: [SECTION_CRUMB.overview],
+    current: "DEXA Body Composition and Bone Mineral Density",
+  },
+  [MEMBER_ROUTES.vo2Book]: {
+    trail: [SECTION_CRUMB.overview],
+    current: "VO2 Max & Physical Assessment",
+  },
 };
 
 const RECORDS_CRUMB: Crumb = { label: "Records", href: MEMBER_ROUTES.records };

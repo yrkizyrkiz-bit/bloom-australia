@@ -22,7 +22,6 @@ import {
   type ProgramEssentialSlug,
 } from "@/lib/program-essential-panels";
 import {
-  isDerivedBiomarkerId,
   WOMENS_HEALTH_SUBCATEGORIES,
   type WomensHealthSubcategory,
 } from "@/lib/womens-health-biomarker-subcategories";
@@ -245,38 +244,26 @@ export function BiomarkerProgramEssentialView({
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {items.map(({ biomarker, result, biomarkerDef }) =>
                   result && biomarkerDef ? (
-                    <div key={biomarker.id} className="relative">
-                      {isDerivedBiomarkerId(biomarker.id) && (
-                        <Badge className="absolute right-3 top-3 z-10 bg-indigo-600/90">
-                          Calculated
-                        </Badge>
-                      )}
-                      <BiomarkerCard
-                        biomarker={biomarkerDef}
-                        result={result}
-                        gender={gender}
-                        panelBiomarker={biomarker}
-                        onClick={() => onBiomarkerClick(biomarkerDef, result, biomarker)}
-                      />
-                    </div>
+                    <BiomarkerCard
+                      key={biomarker.id}
+                      biomarker={biomarkerDef}
+                      result={result}
+                      gender={gender}
+                      panelBiomarker={biomarker}
+                      onClick={() => onBiomarkerClick(biomarkerDef, result, biomarker)}
+                    />
                   ) : (
-                    <div key={biomarker.id} className="relative">
-                      {isDerivedBiomarkerId(biomarker.id) && (
-                        <Badge className="absolute right-3 top-3 z-10 bg-indigo-600/90">
-                          Calculated
-                        </Badge>
-                      )}
-                      <UntestedBiomarkerCard
-                        biomarker={biomarker}
-                        gender={gender}
-                        categoryColor={config.color}
-                        onClick={
-                          biomarkerDef
-                            ? () => onBiomarkerClick(biomarkerDef, null, biomarker)
-                            : undefined
-                        }
-                      />
-                    </div>
+                    <UntestedBiomarkerCard
+                      key={biomarker.id}
+                      biomarker={biomarker}
+                      gender={gender}
+                      categoryColor={config.color}
+                      onClick={
+                        biomarkerDef
+                          ? () => onBiomarkerClick(biomarkerDef, null, biomarker)
+                          : undefined
+                      }
+                    />
                   )
                 )}
               </div>

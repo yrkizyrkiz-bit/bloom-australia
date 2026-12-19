@@ -96,8 +96,8 @@ interface BiomarkerHistoryViewProps {
   embedded?: boolean;
   pageTitle?: string;
   /**
-   * Which parts to show. Health shows test history and trends; Reports shows
-   * the doctor-reviewed reports. All three when omitted.
+   * Which parts to show. Under Reports, one tab shows the doctor-reviewed
+   * reports and the other shows test history and trends. All three when omitted.
    */
   sections?: readonly HistoryViewSection[];
 }

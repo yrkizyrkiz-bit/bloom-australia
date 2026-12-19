@@ -28,72 +28,84 @@ export async function GET() {
     const since = new Date(now);
     since.setUTCFullYear(since.getUTCFullYear() - HISTORY_YEARS);
 
-    const [member, bookings, appointments, reminders, goals, results] = await Promise.all([
-      prisma.user.findUnique({
-        where: { id: userId },
-        select: { id: true, gender: true, timezone: true },
-      }),
-      prisma.consultationBooking.findMany({
-        where: { userId, scheduledAt: { gte: since } },
-        select: {
-          id: true,
-          scheduledAt: true,
-          duration: true,
-          status: true,
-          doctorName: true,
-          appointmentType: true,
-          bookingType: true,
-        },
-        orderBy: { scheduledAt: "desc" },
-        take: 200,
-      }),
-      prisma.appointment.findMany({
-        where: { userId, scheduledAt: { gte: since } },
-        select: {
-          id: true,
-          type: true,
-          title: true,
-          scheduledAt: true,
-          duration: true,
-          status: true,
-          location: true,
-        },
-        orderBy: { scheduledAt: "desc" },
-        take: 200,
-      }),
-      prisma.reminder.findMany({
-        where: { userId, dueDate: { gte: since } },
-        select: {
-          id: true,
-          type: true,
-          title: true,
-          description: true,
-          dueDate: true,
-          isCompleted: true,
-          completedAt: true,
-          isActive: true,
-        },
-        orderBy: { dueDate: "desc" },
-        take: 200,
-      }),
-      prisma.healthGoal.findMany({
-        where: { userId, targetDate: { gte: since } },
-        select: {
-          id: true,
-          targetValue: true,
-          targetDate: true,
-          status: true,
-          completedAt: true,
-          biomarker: { select: { name: true, unit: true } },
-        },
-        orderBy: { targetDate: "desc" },
-        take: 100,
-      }),
-      prisma.biomarkerResult.findMany({
-        where: { userId, testedAt: { gte: since } },
-        select: { id: true, biomarkerId: true, value: true, testedAt: true },
-      }),
-    ]);
+    const [member, bookings, appointments, reminders, goals, results, latestDexaScan, latestVo2Test] =
+      await Promise.all([
+        prisma.user.findUnique({
+          where: { id: userId },
+          select: { id: true, gender: true, timezone: true },
+        }),
+        prisma.consultationBooking.findMany({
+          where: { userId, scheduledAt: { gte: since } },
+          select: {
+            id: true,
+            scheduledAt: true,
+            duration: true,
+            status: true,
+            doctorName: true,
+            appointmentType: true,
+            bookingType: true,
+          },
+          orderBy: { scheduledAt: "desc" },
+          take: 200,
+        }),
+        prisma.appointment.findMany({
+          where: { userId, scheduledAt: { gte: since } },
+          select: {
+            id: true,
+            type: true,
+            title: true,
+            scheduledAt: true,
+            createdAt: true,
+            duration: true,
+            status: true,
+            location: true,
+          },
+          orderBy: { scheduledAt: "desc" },
+          take: 200,
+        }),
+        prisma.reminder.findMany({
+          where: { userId, dueDate: { gte: since } },
+          select: {
+            id: true,
+            type: true,
+            title: true,
+            description: true,
+            dueDate: true,
+            isCompleted: true,
+            completedAt: true,
+            isActive: true,
+          },
+          orderBy: { dueDate: "desc" },
+          take: 200,
+        }),
+        prisma.healthGoal.findMany({
+          where: { userId, targetDate: { gte: since } },
+          select: {
+            id: true,
+            targetValue: true,
+            targetDate: true,
+            status: true,
+            completedAt: true,
+            biomarker: { select: { name: true, unit: true } },
+          },
+          orderBy: { targetDate: "desc" },
+          take: 100,
+        }),
+        prisma.biomarkerResult.findMany({
+          where: { userId, testedAt: { gte: since } },
+          select: { id: true, biomarkerId: true, value: true, testedAt: true },
+        }),
+        prisma.dexaScan.findFirst({
+          where: { userId },
+          orderBy: { createdAt: "desc" },
+          select: { scanDate: true, createdAt: true },
+        }),
+        prisma.vo2Test.findFirst({
+          where: { userId },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true },
+        }),
+      ]);
 
     if (!member) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -120,6 +132,9 @@ export async function GET() {
         completedAt: goal.completedAt,
       })),
       panels,
+      latestDexaScanAt: latestDexaScan?.scanDate.toISOString() ?? null,
+      latestDexaScanCreatedAt: latestDexaScan?.createdAt.toISOString() ?? null,
+      latestVo2TestCreatedAt: latestVo2Test?.createdAt.toISOString() ?? null,
     });
 
     return NextResponse.json({ timeline }, { headers: { "Cache-Control": "private, no-store" } });

@@ -66,6 +66,7 @@ import { format, isToday, isTomorrow, isPast, formatDistanceToNow } from "date-f
 import Link from "next/link";
 import { MemberWeightPlanPanel } from "@/components/admin/MemberWeightPlanPanel";
 import { HolisticReportReviewDialog } from "@/components/admin/HolisticReportReviewDialog";
+import { WholeHealthReviewQueue } from "@/components/admin/WholeHealthReviewQueue";
 import { EnrolledProgramBadges } from "@/components/admin/EnrolledProgramBadges";
 import { MemberHairLossQuestionnaire } from "@/components/admin/quiz-assessment/MemberHairLossQuestionnaire";
 import { MemberMensSexualQuestionnaire } from "@/components/admin/quiz-assessment/MemberMensSexualQuestionnaire";
@@ -1501,7 +1502,12 @@ export default function DoctorDashboardPage() {
             </div>
           </TabsContent>
 
-          <TabsContent value="reports" className="mt-6">
+          <TabsContent value="reports" className="mt-6 space-y-6">
+            <Card>
+              <CardContent className="p-6">
+                <WholeHealthReviewQueue />
+              </CardContent>
+            </Card>
             <Card>
               <CardHeader>
                 <CardTitle>Reports pending approval</CardTitle>

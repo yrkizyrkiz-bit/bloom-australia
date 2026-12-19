@@ -48,7 +48,7 @@ import { FaceIdEnrollPrompt } from "@/components/account/FaceIdEnrollPrompt";
 import { StaffPushEnable } from "@/components/admin/StaffPushEnable";
 import { RealTimeNotificationBell } from "@/components/dashboard/RealTimeNotificationBell";
 import { NotificationProvider } from "@/contexts/NotificationContext";
-import { DOCTOR_PORTAL_HOME } from "@/lib/portal/staff-home";
+import { DEXA_PORTAL_HOME, DOCTOR_PORTAL_HOME } from "@/lib/portal/staff-home";
 
 type AdminNavItem = {
   href: string;
@@ -77,6 +77,16 @@ const clinicalAdminNavItems: AdminNavItem[] = [
 const doctorPrimaryNavItems: AdminNavItem[] = [
   { href: "/admin/bookings", label: "Bookings", icon: Calendar },
   { href: "/admin/doctor", label: "Doctor", icon: Stethoscope },
+];
+
+const dexaPrimaryNavItems: AdminNavItem[] = [
+  { href: "/admin/bookings", label: "Bookings", icon: Calendar },
+  { href: "/admin/doctor-roster", label: "Roster", icon: CalendarClock },
+];
+
+const dexaMobileNavItems: AdminNavItem[] = [
+  { href: "/admin/bookings", label: "Bookings", icon: Calendar },
+  { href: "/admin/doctor-roster", label: "Roster", icon: CalendarClock },
 ];
 
 const careCommsNavItems: AdminNavItem[] = [
@@ -111,7 +121,7 @@ export default function AdminLayout({
   const pathname = usePathname() || "";
 
   // Roles that can access admin panel
-  const adminRoles = ["admin", "ADMIN", "CARE_PARTNER", "DOCTOR"];
+  const adminRoles = ["admin", "ADMIN", "CARE_PARTNER", "DOCTOR", "DEXA_CLINICIAN"];
 
   useEffect(() => {
     if (isLoading) return;
@@ -128,6 +138,8 @@ export default function AdminLayout({
       router.replace("/dashboard");
     } else if (user.role === "DOCTOR" && pathname === "/admin") {
       router.replace(DOCTOR_PORTAL_HOME);
+    } else if (user.role === "DEXA_CLINICIAN" && pathname === "/admin") {
+      router.replace(DEXA_PORTAL_HOME);
     }
   }, [user, isLoading, router, pathname]);
 
@@ -152,17 +164,30 @@ export default function AdminLayout({
   const isGroupActive = (items: AdminNavItem[]) =>
     items.some((item) => isNavActive(item));
   const isDoctor = user.role === "DOCTOR";
+  const isDexaClinician = user.role === "DEXA_CLINICIAN";
   const isCarePartner = user.role === "CARE_PARTNER";
-  const roleBadge = isDoctor ? "Doctor" : isCarePartner ? "Care Partner" : "Admin";
-  const portalHomeHref = isDoctor ? DOCTOR_PORTAL_HOME : dashboardNavItem.href;
+  const roleBadge = isDoctor
+    ? "Doctor"
+    : isDexaClinician
+      ? "DEXA"
+      : isCarePartner
+        ? "Care Partner"
+        : "Admin";
+  const portalHomeHref = isDoctor
+    ? DOCTOR_PORTAL_HOME
+    : isDexaClinician
+      ? DEXA_PORTAL_HOME
+      : dashboardNavItem.href;
   const bottomNavItems = isDoctor
     ? doctorMobileNavItems
-    : [
-        dashboardNavItem,
-        crmNavItems[1],
-        clinicalAdminNavItems[1],
-        careCommsNavItems[0],
-      ];
+    : isDexaClinician
+      ? dexaMobileNavItems
+      : [
+          dashboardNavItem,
+          crmNavItems[1],
+          clinicalAdminNavItems[1],
+          careCommsNavItems[0],
+        ];
   const isCareCommsActive = isGroupActive(careCommsNavItems);
 
   return (
@@ -230,6 +255,24 @@ export default function AdminLayout({
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
+                </>
+              ) : isDexaClinician ? (
+                <>
+                  {dexaPrimaryNavItems.map((item) => {
+                    const isActive = isNavActive(item);
+                    return (
+                      <Link key={item.href} href={item.href}>
+                        <Button
+                          variant={isActive ? "secondary" : "ghost"}
+                          size="sm"
+                          className={`gap-2 ${!isActive && "text-slate-300 hover:text-white hover:bg-slate-800"}`}
+                        >
+                          <item.icon className="w-4 h-4" />
+                          {item.label}
+                        </Button>
+                      </Link>
+                    );
+                  })}
                 </>
               ) : (
                 <>
@@ -378,6 +421,19 @@ export default function AdminLayout({
                       <DropdownMenuSeparator />
                       <DropdownMenuLabel className="text-xs text-muted-foreground">Care Comms</DropdownMenuLabel>
                       {careCommsNavItems.map((item) => (
+                        <DropdownMenuItem key={item.href} asChild>
+                          <Link href={item.href} className="cursor-pointer">
+                            <item.icon className="w-4 h-4" />
+                            {item.label}
+                          </Link>
+                        </DropdownMenuItem>
+                      ))}
+                    </>
+                  ) : isDexaClinician ? (
+                    <>
+                      <DropdownMenuLabel>DEXA Navigation</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {dexaPrimaryNavItems.map((item) => (
                         <DropdownMenuItem key={item.href} asChild>
                           <Link href={item.href} className="cursor-pointer">
                             <item.icon className="w-4 h-4" />

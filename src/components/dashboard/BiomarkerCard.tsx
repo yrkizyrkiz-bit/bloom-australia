@@ -4,7 +4,6 @@ import { Card } from "@/components/ui/card";
 import type { BiomarkerDefinition, BiomarkerResult } from "@/types";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import type { BloodPanelBiomarker } from "@/data/bloodPanelConfig";
-import { MedicareEligibilityBadge } from "@/components/dashboard/MedicareEligibilityBadge";
 import { RangeBar } from "@/components/portal/status/RangeBar";
 import { Sparkline } from "@/components/portal/status/Sparkline";
 import { StatusBadge, StatusDot } from "@/components/portal/status/StatusBadge";
@@ -77,8 +76,6 @@ export function BiomarkerCard({ biomarker, result, previousResult, history, gend
         </div>
         <StatusBadge status={evaluation.status} />
       </div>
-
-      <MedicareEligibilityBadge biomarkerId={biomarker.id} className="mb-3" />
 
       {/* Value + sparkline */}
       <div className="mb-3 flex items-end justify-between gap-2">

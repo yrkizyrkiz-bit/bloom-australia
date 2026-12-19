@@ -3,23 +3,35 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, Bone, ChevronLeft, ChevronRight, Download, Loader2, Sparkles, Stethoscope, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Activity, Bone, ChevronLeft, ChevronRight, Download, HeartPulse, Loader2, Sparkles, Stethoscope, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PrePaymentConsentCheckbox } from "@/components/legal/PrePaymentConsentCheckbox";
 import { PortalPaymentForm } from "@/components/portal/PortalPaymentForm";
 import { useAuth } from "@/contexts/AuthContext";
+import { useApi } from "@/hooks/useApi";
 import { ensurePrePaymentConsentRecorded } from "@/lib/legal/ensure-pre-payment-consent";
+import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
+import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import {
   RESOURCE_ROW_COUNT,
   assistantLabel,
   formatServicePrice,
   resourceOverflow,
+  servicePriceAud,
+  serviceSavingAud,
   stepZoom,
   type ServiceOffering,
   type ServiceResource,
 } from "@/lib/portal/service-catalogue";
 import { cn } from "@/lib/utils";
+
+function paidServiceHref(serviceId: string): string {
+  if (serviceId === "dexa-scan") return MEMBER_ROUTES.dexaBook;
+  if (serviceId === "vo2-max") return MEMBER_ROUTES.vo2Book;
+  if (serviceId === "sanative-360" || serviceId === "health-check") return MEMBER_ROUTES.overview;
+  return MEMBER_ROUTES.services;
+}
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -38,7 +50,14 @@ function ServiceImage({
   service: ServiceOffering;
   className: string;
 }) {
-  const Icon = service.id === "dexa-scan" ? Bone : service.id === "vo2-max" ? Activity : Stethoscope;
+  const Icon =
+    service.id === "dexa-scan"
+      ? Bone
+      : service.id === "vo2-max"
+        ? Activity
+        : service.id === "health-check" || service.id === "sanative-360"
+          ? HeartPulse
+          : Stethoscope;
   if (!service.image) {
     return (
       <div className={cn("flex items-center justify-center bg-[#e6ebe3]", className)} aria-hidden>
@@ -59,9 +78,11 @@ function ServiceImage({
 
 export function ServicePanel({
   service,
+  virginActiveMember = false,
   onClose,
 }: {
   service: ServiceOffering;
+  virginActiveMember?: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -82,7 +103,24 @@ export function ServicePanel({
   const [paid, setPaid] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<{ clientSecret: string; paymentIntentId: string } | null>(null);
-  const priceLabel = formatServicePrice(service.priceAud);
+  const priceLabel = formatServicePrice(servicePriceAud(service, virginActiveMember));
+  const savingAud = serviceSavingAud(service);
+  const { data: dexaFulfilment, isLoading: dexaFulfilmentLoading } = useApi<{ status: DexaFulfilmentStatus }>(
+    service.id === "dexa-scan" ? "/api/portal/dexa/fulfilment" : null
+  );
+  const dexaStatusPending = service.id === "dexa-scan" && dexaFulfilmentLoading && !dexaFulfilment;
+  const dexaInProgress =
+    service.id === "dexa-scan" &&
+    Boolean(dexaFulfilment?.status?.purchased || paid) &&
+    !dexaFulfilment?.status?.reportReady;
+  const { data: vo2Fulfilment, isLoading: vo2FulfilmentLoading } = useApi<{ status: Vo2FulfilmentStatus }>(
+    service.id === "vo2-max" ? "/api/portal/vo2/fulfilment" : null
+  );
+  const vo2StatusPending = service.id === "vo2-max" && vo2FulfilmentLoading && !vo2Fulfilment;
+  const vo2InProgress =
+    service.id === "vo2-max" &&
+    Boolean(vo2Fulfilment?.status?.purchased || paid) &&
+    !vo2Fulfilment?.status?.reportReady;
 
   useEffect(() => {
     let cancelled = false;
@@ -126,6 +164,10 @@ export function ServicePanel({
         return;
       }
       setPaid(true);
+      if (service.id === "dexa-scan" || service.id === "vo2-max" || service.id === "sanative-360" || service.id === "health-check") {
+        router.push(paidServiceHref(service.id));
+        return;
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not complete the purchase");
     } finally {
@@ -238,7 +280,16 @@ export function ServicePanel({
             className="h-64 w-full rounded-[14px]"
           />
           <p className="mt-5 text-xl font-semibold leading-snug text-foreground">{service.headline}</p>
-          <p className="mt-3 text-lg font-semibold text-foreground">{priceLabel}</p>
+          <div className="mt-3 space-y-1">
+            <p className="text-lg font-semibold text-foreground">{priceLabel}</p>
+            {savingAud ? (
+              <p className="text-sm text-muted-foreground">
+                {virginActiveMember
+                  ? `Virgin Active member price. Standard price ${formatServicePrice(service.priceAud)}. Save ${formatServicePrice(savingAud)}.`
+                  : `Standard price. Virgin Active members pay ${formatServicePrice(service.virginActivePriceAud ?? 0)} and save ${formatServicePrice(savingAud)}.`}
+              </p>
+            ) : null}
+          </div>
 
           {service.showAssistantRow && (
             <Link
@@ -322,7 +373,11 @@ export function ServicePanel({
               submitLabel="Confirm payment"
               userId={user?.id}
               customerEmail={user?.email}
-              returnUrl={typeof window === "undefined" ? MEMBER_ROUTES.services : `${window.location.origin}${MEMBER_ROUTES.services}`}
+              returnUrl={
+                typeof window === "undefined"
+                  ? paidServiceHref(service.id)
+                  : `${window.location.origin}${paidServiceHref(service.id)}`
+              }
               onConfirmed={async (result) => {
                 const consent = await ensurePrePaymentConsentRecorded({
                   consentChecked: true,
@@ -343,14 +398,57 @@ export function ServicePanel({
                 if (!response.ok) throw new Error(data?.error || "Could not confirm payment");
                 setChallenge(null);
                 setPaid(true);
+                router.push(paidServiceHref(service.id));
               }}
             />
+          </div>
+        ) : dexaStatusPending || vo2StatusPending ? (
+          <div className="shrink-0 space-y-3 border-t border-border px-6 py-4">
+            <p className="text-sm text-muted-foreground">
+              {vo2StatusPending ? "Checking your VO2 purchase…" : "Checking your DEXA purchase…"}
+            </p>
+          </div>
+        ) : vo2InProgress ? (
+          <div className="shrink-0 space-y-3 border-t border-border px-6 py-4">
+            <p className="text-sm text-foreground">
+              {paid
+                ? "Paid. Opening your assessment booking…"
+                : vo2Fulfilment?.status?.assessmentCompleted
+                  ? "Your assessment is on file. Open the record for progress."
+                  : "You have a VO2 Max & Physical Assessment in progress. Open your booking record."}
+            </p>
+            {paid ? null : (
+              <Button asChild className="h-14 w-full rounded-[14px] text-base">
+                <Link href={MEMBER_ROUTES.vo2Book}>Booking details</Link>
+              </Button>
+            )}
+          </div>
+        ) : dexaInProgress ? (
+          <div className="shrink-0 space-y-3 border-t border-border px-6 py-4">
+            <p className="text-sm text-foreground">
+              {paid
+                ? "Paid. Opening your DEXA booking…"
+                : dexaFulfilment?.status?.scanCompleted
+                  ? "Your scan is on file. Open the record for your referral and progress."
+                  : "You have a DEXA scan in progress. Open your booking record for the referral."}
+            </p>
+            {paid ? null : (
+              <Button asChild className="h-14 w-full rounded-[14px] text-base">
+                <Link href={MEMBER_ROUTES.dexaBook}>Booking & referral</Link>
+              </Button>
+            )}
           </div>
         ) : (
           <div className="shrink-0 space-y-3 border-t border-border px-6 py-4">
             <p className="text-sm text-foreground">
               {paid
-                ? "Paid. Your care team will arrange this."
+                ? service.id === "dexa-scan"
+                  ? "Paid. Opening your DEXA booking…"
+                  : service.id === "vo2-max"
+                    ? "Paid. Opening your assessment booking…"
+                    : service.id === "sanative-360" || service.id === "health-check"
+                      ? "Paid. Opening your next steps…"
+                      : "Paid. Your care team will arrange this."
                 : savedCard
                   ? `Card on file: ${savedCard.brand ? savedCard.brand.charAt(0).toUpperCase() + savedCard.brand.slice(1) : "Card"} ending ${savedCard.last4}`
                   : cardReady

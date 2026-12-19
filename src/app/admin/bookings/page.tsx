@@ -30,7 +30,6 @@ import {
   Clock,
   User,
   Video,
-  Phone,
   MapPin,
   ChevronLeft,
   ChevronRight,
@@ -49,6 +48,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { RescheduleBookingDialog } from "@/components/admin/RescheduleBookingDialog";
+import { rescheduleDialogKind } from "@/lib/admin/reschedule-dialog-kind";
 import { CancelBookingDialog } from "@/components/admin/CancelBookingDialog";
 import { NewBookingDialog } from "@/components/admin/NewBookingDialog";
 import { BookingChangeHistory } from "@/components/admin/BookingChangeHistory";
@@ -71,20 +71,33 @@ import {
   sydneyLocalToUtc,
 } from "@/lib/sydney-time";
 
+const APPOINTMENT_STATUS_VALUES = new Set([
+  "SCHEDULED",
+  "CONFIRMED",
+  "COMPLETED",
+  "CANCELLED",
+  "NO_SHOW",
+]);
+
 interface Booking {
   id: string;
   userId: string;
   patientName: string;
   patientEmail: string;
   type: string;
+  typeLabel?: string;
   title: string;
   scheduledAt: string;
   duration: number;
   location: string;
+  online?: boolean;
   status: "SCHEDULED" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW" | "BOOKING_CONFIRMED" | "SLOT_HELD" | "BOOKING_CANCELLED" | "BOOKING_COMPLETED" | "BOOKING_NO_SHOW" | "BOOKING_RESCHEDULED";
   notes?: string;
   doctorName?: string;
   doctorId?: string | null;
+  assignedName?: string | null;
+  bookedBy?: string | null;
+  bookedAt?: string | null;
   program?: string;
   source?: "consultation" | "appointment";
 }
@@ -160,11 +173,19 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; icon: ComponentT
 
 const CONSULTATION_TYPES = [
   { value: "all", label: "All Types" },
-  { value: "CONSULTATION", label: "Initial Consultation" },
-  { value: "FOLLOW_UP", label: "Follow-up" },
-  { value: "REVIEW", label: "Review" },
-  { value: "URGENT", label: "Urgent" },
+  { value: "DOCTOR_CONSULT", label: "Doctor Consult" },
+  { value: "DEXA_SCAN", label: "DEXA scan" },
+  { value: "BLOOD_DRAW", label: "Blood Draw" },
+  { value: "PHYSICAL_TEST", label: "Physical test - care partner" },
 ];
+
+function bookingTypeLabel(booking: Booking): string {
+  return booking.typeLabel || booking.type.replace(/_/g, " ");
+}
+
+function isOnlineBooking(booking: Booking): boolean {
+  return booking.online === true || booking.location === "Online" || booking.location === "Video";
+}
 
 const TIME_SLOTS = Array.from({ length: 11 }, (_, i) => {
   const hour = 9 + i;
@@ -188,6 +209,18 @@ export default function BookingsCalendarPage() {
   const [doctors, setDoctors] = useState<DoctorOption[]>([]);
   const [assigningDoctor, setAssigningDoctor] = useState(false);
   const isDoctor = user?.role === "DOCTOR";
+  const isDexaClinician = user?.role === "DEXA_CLINICIAN";
+  const canUpdateStatus = !isDoctor;
+  const canManageCalendar = !isDoctor && !isDexaClinician;
+
+  useEffect(() => {
+    const day = new URLSearchParams(window.location.search).get("day");
+    const match = day ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) : null;
+    if (!match) return;
+    setCurrentDate(
+      sydneyLocalToUtc(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0)
+    );
+  }, []);
 
   // Fetch bookings
   useEffect(() => {
@@ -195,7 +228,7 @@ export default function BookingsCalendarPage() {
   }, [currentDate]);
 
   useEffect(() => {
-    if (isDoctor) return;
+    if (isDoctor || isDexaClinician) return;
 
     fetch("/api/admin/staff")
       .then((res) => (res.ok ? res.json() : null))
@@ -213,7 +246,7 @@ export default function BookingsCalendarPage() {
         }
       })
       .catch(() => {});
-  }, [isDoctor]);
+  }, [isDoctor, isDexaClinician]);
 
   const fetchBookings = async () => {
     setIsLoading(true);
@@ -350,11 +383,11 @@ export default function BookingsCalendarPage() {
       const doctorName = doctor ? `Dr. ${doctor.firstName} ${doctor.lastName}` : "Assigned";
       setBookings((prev) =>
         prev.map((b) =>
-          b.id === bookingId ? { ...b, doctorId, doctorName } : b
+          b.id === bookingId ? { ...b, doctorId, doctorName, assignedName: doctorName } : b
         )
       );
       if (selectedBooking?.id === bookingId) {
-        setSelectedBooking({ ...selectedBooking, doctorId, doctorName });
+        setSelectedBooking({ ...selectedBooking, doctorId, doctorName, assignedName: doctorName });
       }
       toast.success(`Assigned ${doctorName}`);
     } catch (error) {
@@ -405,12 +438,14 @@ export default function BookingsCalendarPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-serif text-foreground flex items-center gap-2">
             <Calendar className="w-6 h-6 sm:w-7 sm:h-7 text-primary" />
-            {isDoctor ? "My Bookings" : "Bookings Calendar"}
+            {isDoctor || isDexaClinician ? "My Bookings" : "Bookings Calendar"}
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground mt-1">
             {isDoctor
               ? "Your assigned consultations and appointments"
-              : "Manage all consultations and appointments across patients"}
+              : isDexaClinician
+                ? "Your assigned DEXA bookings. Mark a visit completed from booking details."
+                : "Manage all consultations and appointments across patients"}
           </p>
         </div>
         <div className="flex gap-2">
@@ -418,7 +453,7 @@ export default function BookingsCalendarPage() {
             <RefreshCw className="w-4 h-4 mr-2" />
             Refresh
           </Button>
-          {!isDoctor && (
+          {canManageCalendar && (
             <Button onClick={() => setShowNewBooking(true)}>
               <Plus className="w-4 h-4 mr-2" />
               New Booking
@@ -539,7 +574,7 @@ export default function BookingsCalendarPage() {
                 </SelectContent>
               </Select>
               <Select value={filterType} onValueChange={setFilterType}>
-                <SelectTrigger className="w-full lg:w-[160px]">
+                <SelectTrigger className="w-full lg:w-[240px]">
                   <SelectValue placeholder="Type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -639,10 +674,10 @@ export default function BookingsCalendarPage() {
                                 {formatSydneyTime(booking.scheduledAt)}
                               </span>
                               <span className="flex items-center gap-1">
-                                {booking.location === "Video" ? (
+                                {isOnlineBooking(booking) ? (
                                   <Video className="w-4 h-4" />
                                 ) : (
-                                  <Phone className="w-4 h-4" />
+                                  <MapPin className="w-4 h-4" />
                                 )}
                                 {booking.duration} min
                               </span>
@@ -708,10 +743,10 @@ export default function BookingsCalendarPage() {
                             </div>
                             <p className="text-sm font-medium truncate">{booking.patientName}</p>
                             <div className="flex items-center gap-1 mt-1">
-                              {booking.location === "Video" ? (
+                              {isOnlineBooking(booking) ? (
                                 <Video className="w-3 h-3 text-muted-foreground" />
                               ) : (
-                                <Phone className="w-3 h-3 text-muted-foreground" />
+                                <MapPin className="w-3 h-3 text-muted-foreground" />
                               )}
                               <span className="text-xs text-muted-foreground">{booking.duration}min</span>
                             </div>
@@ -779,10 +814,10 @@ export default function BookingsCalendarPage() {
                               {formatSydneyTime(booking.scheduledAt)}
                             </span>
                             <span className="flex items-center gap-1">
-                              {booking.location === "Video" ? (
+                              {isOnlineBooking(booking) ? (
                                 <Video className="w-3 h-3" />
                               ) : (
-                                <Phone className="w-3 h-3" />
+                                <MapPin className="w-3 h-3" />
                               )}
                               {booking.location}
                             </span>
@@ -792,7 +827,7 @@ export default function BookingsCalendarPage() {
 
                       <div className="flex items-center justify-between gap-3 sm:justify-end">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="outline">{booking.type.replace("_", " ")}</Badge>
+                          <Badge variant="outline">{bookingTypeLabel(booking)}</Badge>
                         <Badge className={`${statusStyle?.bg} ${statusStyle?.text}`}>
                           <StatusIcon className="w-3 h-3 mr-1" />
                           {formatStatusLabel(booking.status)}
@@ -808,27 +843,27 @@ export default function BookingsCalendarPage() {
                             <DropdownMenuItem onClick={() => setSelectedBooking(booking)}>
                               View Details
                             </DropdownMenuItem>
-                            {!isDoctor && canManageBooking(booking) && (
+                            {canManageCalendar && canManageBooking(booking) && (
                               <DropdownMenuItem onClick={() => setRescheduleTarget(booking)}>
                                 <CalendarClock className="w-4 h-4 mr-2" />
                                 Reschedule
                               </DropdownMenuItem>
                             )}
-                            {!isDoctor && (
+                            {canUpdateStatus && (
                               <DropdownMenuItem
                                 onClick={() => handleStatusChange(booking.id, "CONFIRMED")}
                               >
                                 Mark Confirmed
                               </DropdownMenuItem>
                             )}
-                            {!isDoctor && (
+                            {canUpdateStatus && (
                               <DropdownMenuItem
                                 onClick={() => handleStatusChange(booking.id, "COMPLETED")}
                               >
                                 Mark Completed
                               </DropdownMenuItem>
                             )}
-                            {!isDoctor && canManageBooking(booking) && (
+                            {canManageCalendar && canManageBooking(booking) && (
                               <DropdownMenuItem
                                 onClick={() => setCancelTarget(booking)}
                                 className="text-red-600"
@@ -884,7 +919,7 @@ export default function BookingsCalendarPage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-sm text-muted-foreground">Type</span>
-                  <Badge variant="outline">{selectedBooking.type.replace("_", " ")}</Badge>
+                  <Badge variant="outline">{bookingTypeLabel(selectedBooking)}</Badge>
                 </div>
                 <div className="flex items-start justify-between gap-4">
                   <span className="text-sm text-muted-foreground">Date</span>
@@ -909,18 +944,43 @@ export default function BookingsCalendarPage() {
                 </div>
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-sm text-muted-foreground">Location</span>
-                  <span className="font-medium flex items-center gap-1">
-                    {selectedBooking.location === "Video" ? (
+                  <span className="font-medium flex items-center gap-1 text-right">
+                    {isOnlineBooking(selectedBooking) ? (
                       <Video className="w-4 h-4" />
                     ) : (
-                      <Phone className="w-4 h-4" />
+                      <MapPin className="w-4 h-4" />
                     )}
                     {selectedBooking.location}
                   </span>
                 </div>
+                <div className="flex items-start justify-between gap-4">
+                  <span className="text-sm text-muted-foreground">Assigned</span>
+                  <span className="font-medium text-right">
+                    {selectedBooking.assignedName || selectedBooking.doctorName || "Unassigned"}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-4">
+                  <span className="text-sm text-muted-foreground">Booked by</span>
+                  <span className="font-medium text-right">
+                    {selectedBooking.bookedBy || selectedBooking.patientName}
+                  </span>
+                </div>
+                {selectedBooking.bookedAt && (
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="text-sm text-muted-foreground">Booked</span>
+                    <span className="font-medium text-right">
+                      {formatSydneyDate(selectedBooking.bookedAt, {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}{" "}
+                      {formatSydneyTime(selectedBooking.bookedAt)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-sm text-muted-foreground">Status</span>
-                  {isDoctor ? (
+                  {!canUpdateStatus ? (
                     <Badge variant="outline">{formatStatusLabel(selectedBooking.status)}</Badge>
                   ) : (
                     <Select
@@ -930,11 +990,15 @@ export default function BookingsCalendarPage() {
                         setSelectedBooking({ ...selectedBooking, status: value as Booking["status"] });
                       }}
                     >
-                      <SelectTrigger className="w-[140px]">
+                      <SelectTrigger className="w-[160px]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {BOOKING_STATUS_OPTIONS.map((option) => (
+                        {BOOKING_STATUS_OPTIONS.filter((option) =>
+                          selectedBooking.source === "appointment"
+                            ? APPOINTMENT_STATUS_VALUES.has(option.value)
+                            : true
+                        ).map((option) => (
                           <SelectItem key={option.value} value={option.value}>
                             {option.label}
                           </SelectItem>
@@ -949,7 +1013,7 @@ export default function BookingsCalendarPage() {
                     <span className="font-medium text-right">{selectedBooking.program}</span>
                   </div>
                 )}
-                {!isDoctor && selectedBooking.source === "consultation" && canManageBooking(selectedBooking) && (
+                {canManageCalendar && selectedBooking.source === "consultation" && canManageBooking(selectedBooking) && (
                   <div className="space-y-2 pt-1">
                     <Label className="text-sm text-muted-foreground">Assigned doctor</Label>
                     <div className="flex gap-2">
@@ -981,13 +1045,13 @@ export default function BookingsCalendarPage() {
                 )}
               </div>
 
-              {!isDoctor && selectedBooking.source === "consultation" && (
+              {canManageCalendar && selectedBooking.source === "consultation" && (
                 <BookingChangeHistory bookingId={selectedBooking.id} />
               )}
 
               {/* Actions */}
               <div className="flex flex-col gap-2 pt-4 border-t">
-                {!isDoctor && canManageBooking(selectedBooking) && (
+                {canManageCalendar && canManageBooking(selectedBooking) && (
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
@@ -1015,15 +1079,15 @@ export default function BookingsCalendarPage() {
                     </Button>
                   </Link>
                   <Button className="flex-1">
-                    {selectedBooking.location === "Video" ? (
+                    {isOnlineBooking(selectedBooking) ? (
                       <>
                         <Video className="w-4 h-4 mr-2" />
                         Start Call
                       </>
                     ) : (
                       <>
-                        <Phone className="w-4 h-4 mr-2" />
-                        Call Patient
+                        <MapPin className="w-4 h-4 mr-2" />
+                        Clinic visit
                       </>
                     )}
                   </Button>
@@ -1034,7 +1098,7 @@ export default function BookingsCalendarPage() {
         </DialogContent>
       </Dialog>
 
-      {!isDoctor && (
+      {canManageCalendar && (
         <NewBookingDialog
           open={showNewBooking}
           onOpenChange={setShowNewBooking}
@@ -1053,6 +1117,11 @@ export default function BookingsCalendarPage() {
           bookingId={rescheduleTarget.id}
           patientName={rescheduleTarget.patientName}
           currentScheduledAt={rescheduleTarget.scheduledAt}
+          bookingKind={rescheduleDialogKind({
+            source: rescheduleTarget.source,
+            type: rescheduleTarget.type,
+          })}
+          location={rescheduleTarget.location}
           onSuccess={() => {
             setRescheduleTarget(null);
             setSelectedBooking(null);

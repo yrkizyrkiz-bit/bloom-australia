@@ -163,7 +163,7 @@ describe("searching", () => {
   it("finds pages and services", () => {
     expect(searchPortal(fullIndex, "plans")[0].href).toBe("/dashboard/plans");
     expect(searchPortal(fullIndex, "billing")[0].href).toBe("/dashboard/billing");
-    expect(searchPortal(fullIndex, "history").some((r) => r.href === "/dashboard/health/trends")).toBe(true);
+    expect(searchPortal(fullIndex, "history").some((r) => r.href === "/dashboard/reports/trends")).toBe(true);
     expect(searchPortal(fullIndex, "weight")[0].href).toBe("/dashboard/services");
     expect(searchPortal(fullIndex, "liver").some((r) => r.href === "/dashboard/health/organs/liver")).toBe(true);
   });

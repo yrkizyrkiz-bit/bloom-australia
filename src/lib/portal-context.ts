@@ -44,6 +44,8 @@ export interface PortalContextPayload {
   membership?: DerivedMembershipEntitlements;
   /** $79 Liver Biomarker Insights purchase — not implied by $365 membership. */
   hasLiverBiomarkerInsights?: boolean;
+  /** Virgin Active membership, used for package member pricing. */
+  virginActiveMember?: boolean;
   /**
    * Clinical programs the member added in-portal that still need care to arrange a consult.
    * Scoped per program — do not show this copy on programs that already have a booking.

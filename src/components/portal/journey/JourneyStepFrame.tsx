@@ -117,7 +117,17 @@ export function JourneyStepFrame({
   const style = journeyCardStyle(index, state, stepType);
   return (
     <li className="flex flex-col">
-      <div className={cn("rounded-2xl px-4 py-3 shadow-sm", style.card)}>{children}</div>
+      <div
+        data-journey-step={stepType}
+        className={cn(
+          "journey-step-card rounded-2xl px-4 py-3 shadow-sm",
+          style.tone === "light" ? "journey-step-card--light" : "journey-step-card--dark",
+          style.card.includes("bg-[#1a1a1a]") ? "journey-step-card--current" : null,
+          style.card
+        )}
+      >
+        {children}
+      </div>
       {last ? null : <span className={cn("mx-auto h-6 w-0.5", style.line)} aria-hidden />}
     </li>
   );

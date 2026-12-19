@@ -10,6 +10,7 @@ import {
   getHolisticJobSecret,
   runHolisticHealthReportJob,
 } from "../src/lib/holistic-health-report";
+import { runWholeHealthJob } from "../src/lib/whole-health/store";
 
 export const config = { background: true };
 
@@ -21,9 +22,12 @@ export default async function holisticHealthReportBackground(request: Request) {
   }
 
   let userId = "";
+  // Which report to write. Left out by older callers, which always mean George's holistic report.
+  let kind = "holistic";
   try {
-    const payload = (await request.json()) as { userId?: string };
+    const payload = (await request.json()) as { userId?: string; kind?: string };
     userId = payload.userId || "";
+    if (payload.kind === "whole_health") kind = "whole_health";
   } catch {
     return new Response("Invalid JSON body", { status: 400 });
   }
@@ -33,8 +37,12 @@ export default async function holisticHealthReportBackground(request: Request) {
   }
 
   try {
-    await runHolisticHealthReportJob(userId);
-    return Response.json({ ok: true, userId });
+    if (kind === "whole_health") {
+      await runWholeHealthJob(userId);
+    } else {
+      await runHolisticHealthReportJob(userId);
+    }
+    return Response.json({ ok: true, userId, kind });
   } catch (error) {
     console.error("[holistic-health-report-background]", error);
     // Persist error state inside runHolisticHealthReportJob; still return 200 so Netlify

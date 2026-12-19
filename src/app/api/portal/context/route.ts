@@ -41,6 +41,7 @@ export async function GET() {
             subscriptionTier: true,
             memberStatus: true,
             gender: true,
+            virginActiveMember: true,
           },
         }),
         getAllEntitlements(userId),
@@ -115,6 +116,7 @@ export async function GET() {
     return NextResponse.json({
       ...context,
       awaitingConsultationPrograms,
+      virginActiveMember: Boolean(user.virginActiveMember),
     });
   } catch (error) {
     console.error("[portal/context]", error);

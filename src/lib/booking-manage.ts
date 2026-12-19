@@ -11,6 +11,8 @@ import {
 import { CLINIC_TIMEZONE } from "@/lib/australia-timezone";
 import { attachConsultationMeet } from "@/lib/telehealth/meet-service";
 import { formatSydneyDate, formatSydneyTime } from "@/lib/sydney-time";
+import { matchingLegacyConsultAppointmentIds } from "@/lib/admin/booking-reschedule";
+import { classifyAdminBookingKind } from "@/lib/admin/booking-calendar";
 
 const FALLBACK_CALENDAR_ID = process.env.GOOGLE_CALENDAR_FALLBACK_ID || "primary";
 
@@ -412,13 +414,27 @@ export async function rescheduleConsultationBooking(
     }
 
     if (booking.userId) {
-      await tx.appointment.updateMany({
+      const openAppointments = await tx.appointment.findMany({
         where: {
           userId: booking.userId,
           status: { in: ["SCHEDULED", "CONFIRMED"] },
         },
-        data: { scheduledAt: newScheduledAt, status: "CONFIRMED" },
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          notes: true,
+          description: true,
+          scheduledAt: true,
+        },
       });
+      const legacyConsultIds = matchingLegacyConsultAppointmentIds(openAppointments, previousAt);
+      if (legacyConsultIds.length > 0) {
+        await tx.appointment.updateMany({
+          where: { id: { in: legacyConsultIds } },
+          data: { scheduledAt: newScheduledAt, status: "CONFIRMED" },
+        });
+      }
     }
 
     await tx.preTriageTask.updateMany({
@@ -929,6 +945,97 @@ export async function createStaffConsultationBooking(
   }
 
   return booking;
+}
+
+/** Move a single Appointment row. Consult leftovers use doctor slots; other clinic visits keep the chosen time. */
+export async function rescheduleAppointmentBooking(
+  appointmentId: string,
+  actor: StaffActor,
+  options: {
+    scheduledAt?: string;
+    slotId?: string;
+    reason: string;
+    notifyMember?: boolean;
+  }
+) {
+  const newScheduledAt = parseSlotToDate(options.slotId, options.scheduledAt);
+  if (!newScheduledAt) {
+    throw new Error("Valid scheduledAt or slotId is required");
+  }
+  if (newScheduledAt <= new Date()) {
+    throw new Error("Cannot book a time in the past");
+  }
+
+  const appointment = await prisma.appointment.findUnique({
+    where: { id: appointmentId },
+    include: {
+      user: { select: { id: true, email: true, firstName: true } },
+    },
+  });
+  if (!appointment) {
+    throw new Error("Booking not found");
+  }
+  if (!["SCHEDULED", "CONFIRMED"].includes(appointment.status)) {
+    throw new Error(`Cannot reschedule booking with status ${appointment.status}`);
+  }
+
+  const kind = classifyAdminBookingKind({
+    source: "appointment",
+    type: appointment.type,
+    title: appointment.title,
+    notes: appointment.notes,
+    description: appointment.description,
+  });
+  if (kind === "DEXA_SCAN") {
+    throw new Error("DEXA bookings must be rescheduled on a clinic slot");
+  }
+  if (kind === "PHYSICAL_TEST") {
+    throw new Error("Physical assessment bookings must be rescheduled on a clinic slot");
+  }
+  if (kind === "DOCTOR_CONSULT") {
+    const slotCheck = await isSlotAvailable(newScheduledAt);
+    if (!slotCheck.available) {
+      throw new Error(slotCheck.reason || "Slot not available");
+    }
+  }
+
+  const previousAt = appointment.scheduledAt;
+  const updated = await prisma.appointment.update({
+    where: { id: appointmentId },
+    data: { scheduledAt: newScheduledAt },
+  });
+
+  await prisma.activityLog.create({
+    data: {
+      userId: actor.userId,
+      action: "BOOKING_RESCHEDULED",
+      entity: "appointment",
+      entityId: appointmentId,
+      details: {
+        reason: options.reason,
+        previousAt: previousAt.toISOString(),
+        newAt: newScheduledAt.toISOString(),
+        changedByRole: actor.role,
+        kind,
+      },
+    },
+  });
+
+  if (options.notifyMember !== false && appointment.user?.email) {
+    const name = appointment.user.firstName || "there";
+    await notifyMember(
+      appointment.user.email,
+      name,
+      "Your Sanative appointment has been rescheduled",
+      `<p>Hi ${name},</p>
+       <p>Your appointment has been rescheduled by our care team.</p>
+       <p><strong>New time:</strong> ${formatConsultationTime(newScheduledAt)} (Sydney time)</p>
+       <p><strong>Previous time:</strong> ${formatConsultationTime(previousAt)}</p>
+       ${options.reason ? `<p><strong>Note:</strong> ${options.reason}</p>` : ""}`
+    );
+  }
+
+  return updated;
 }
 
 export async function findBookingById(bookingId: string) {

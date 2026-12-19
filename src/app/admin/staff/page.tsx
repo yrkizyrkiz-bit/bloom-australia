@@ -36,6 +36,7 @@ import {
   Stethoscope,
   Shield,
   HeartHandshake,
+  Bone,
   Loader2,
   RefreshCw,
   MoreVertical,
@@ -51,6 +52,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import type { StaffRole } from "@/lib/admin/staff-roles";
 
 interface StaffMember {
   id: string;
@@ -58,7 +60,7 @@ interface StaffMember {
   firstName: string;
   lastName: string;
   phone: string | null;
-  role: "ADMIN" | "DOCTOR" | "CARE_PARTNER";
+  role: StaffRole;
   createdAt: string;
   updatedAt: string;
   subscriptionStatus?: string;
@@ -70,12 +72,19 @@ interface StaffCounts {
   admins: number;
   doctors: number;
   carePartners: number;
+  dexaClinicians: number;
   total: number;
 }
 
 export default function StaffManagementPage() {
   const [staff, setStaff] = useState<StaffMember[]>([]);
-  const [counts, setCounts] = useState<StaffCounts>({ admins: 0, doctors: 0, carePartners: 0, total: 0 });
+  const [counts, setCounts] = useState<StaffCounts>({
+    admins: 0,
+    doctors: 0,
+    carePartners: 0,
+    dexaClinicians: 0,
+    total: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("all");
 
@@ -87,7 +96,7 @@ export default function StaffManagementPage() {
     firstName: "",
     lastName: "",
     phone: "",
-    role: "DOCTOR" as "ADMIN" | "DOCTOR" | "CARE_PARTNER",
+    role: "DOCTOR" as StaffRole,
     password: "",
     autoGeneratePassword: true,
   });
@@ -101,7 +110,7 @@ export default function StaffManagementPage() {
     firstName: "",
     lastName: "",
     phone: "",
-    role: "DOCTOR" as "ADMIN" | "DOCTOR" | "CARE_PARTNER",
+    role: "DOCTOR" as StaffRole,
   });
   const [saving, setSaving] = useState(false);
 
@@ -341,6 +350,8 @@ export default function StaffManagementPage() {
         return <Badge className="bg-blue-100 text-blue-700"><Stethoscope className="w-3 h-3 mr-1" />Doctor</Badge>;
       case "CARE_PARTNER":
         return <Badge className="bg-green-100 text-green-700"><HeartHandshake className="w-3 h-3 mr-1" />Care Partner</Badge>;
+      case "DEXA_CLINICIAN":
+        return <Badge className="bg-emerald-100 text-emerald-700"><Bone className="w-3 h-3 mr-1" />DEXA</Badge>;
       default:
         return <Badge variant="outline">{role}</Badge>;
     }
@@ -351,6 +362,7 @@ export default function StaffManagementPage() {
     if (activeTab === "admins") return s.role === "ADMIN";
     if (activeTab === "doctors") return s.role === "DOCTOR";
     if (activeTab === "care-partners") return s.role === "CARE_PARTNER";
+    if (activeTab === "dexa") return s.role === "DEXA_CLINICIAN";
     return true;
   });
 
@@ -400,7 +412,7 @@ export default function StaffManagementPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Staff Management</h1>
-            <p className="text-slate-500">Manage doctors, admins, and care partners</p>
+            <p className="text-slate-500">Manage doctors, admins, care partners, and DEXA clinicians</p>
           </div>
           <div className="flex items-center gap-3">
             <Button onClick={fetchStaff} variant="outline" size="sm">
@@ -413,7 +425,7 @@ export default function StaffManagementPage() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
@@ -456,6 +468,19 @@ export default function StaffManagementPage() {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
+                <div className="p-2 bg-emerald-100 rounded-lg">
+                  <Bone className="w-5 h-5 text-emerald-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{counts.dexaClinicians}</p>
+                  <p className="text-sm text-slate-500">DEXA</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
                 <div className="p-2 bg-green-100 rounded-lg">
                   <HeartHandshake className="w-5 h-5 text-green-600" />
                 </div>
@@ -474,6 +499,7 @@ export default function StaffManagementPage() {
             <TabsTrigger value="all">All ({counts.total})</TabsTrigger>
             <TabsTrigger value="admins">Admins ({counts.admins})</TabsTrigger>
             <TabsTrigger value="doctors">Doctors ({counts.doctors})</TabsTrigger>
+            <TabsTrigger value="dexa">DEXA ({counts.dexaClinicians})</TabsTrigger>
             <TabsTrigger value="care-partners">Care Partners ({counts.carePartners})</TabsTrigger>
           </TabsList>
         </Tabs>
@@ -638,6 +664,12 @@ export default function StaffManagementPage() {
                           Doctor
                         </div>
                       </SelectItem>
+                      <SelectItem value="DEXA_CLINICIAN">
+                        <div className="flex items-center gap-2">
+                          <Bone className="w-4 h-4 text-emerald-600" />
+                          DEXA
+                        </div>
+                      </SelectItem>
                       <SelectItem value="CARE_PARTNER">
                         <div className="flex items-center gap-2">
                           <HeartHandshake className="w-4 h-4 text-green-600" />
@@ -779,6 +811,7 @@ export default function StaffManagementPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="DOCTOR">Doctor</SelectItem>
+                  <SelectItem value="DEXA_CLINICIAN">DEXA</SelectItem>
                   <SelectItem value="CARE_PARTNER">Care Partner</SelectItem>
                   <SelectItem value="ADMIN">Admin</SelectItem>
                 </SelectContent>
