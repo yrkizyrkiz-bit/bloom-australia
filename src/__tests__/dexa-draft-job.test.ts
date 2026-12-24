@@ -41,6 +41,8 @@ describe("DEXA draft background job", () => {
     expect(read("src/app/api/admin/dexa/[userId]/draft/route.ts")).toContain("holistic-health-report-background");
     expect(read("src/app/api/admin/dexa/[userId]/draft/route.ts")).toContain("isNetlifyRuntime");
     expect(read("scripts/holistic-health-report-background-entry.ts")).toContain("dexa-draft");
-    expect(read("src/components/admin/dexa/DexaImportDialog.tsx")).toContain("pollDraftJob");
+    expect(read("src/components/admin/dexa/DexaPrepareSheet.tsx")).toContain("pollDraftJob");
+    expect(read("src/components/admin/dexa/DexaImportDialog.tsx")).toContain("Save to member record");
+    expect(read("src/components/admin/dexa/DexaImportDialog.tsx")).not.toContain("publish\", \"true\"");
   });
 });

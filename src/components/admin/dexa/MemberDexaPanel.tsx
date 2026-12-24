@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DexaMemberNarrativeSheet } from "@/components/admin/dexa/DexaMemberNarrativeSheet";
+import { DexaPrepareSheet } from "@/components/admin/dexa/DexaPrepareSheet";
 import { DexaScans } from "@/components/dexa/DexaScans";
 import { dayKeyLabel } from "@/lib/portal/date-labels";
 import type { DexaScanView } from "@/lib/dexa/service";
@@ -26,6 +27,8 @@ export function MemberDexaPanel({ userId, refreshKey, onImport }: MemberDexaPane
   const [removing, setRemoving] = useState<string | null>(null);
   const [narrativeScan, setNarrativeScan] = useState<DexaScanView | null>(null);
   const [narrativeOpen, setNarrativeOpen] = useState(false);
+  const [prepareScan, setPrepareScan] = useState<DexaScanView | null>(null);
+  const [prepareOpen, setPrepareOpen] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -70,6 +73,11 @@ export function MemberDexaPanel({ userId, refreshKey, onImport }: MemberDexaPane
   };
 
   const analysis = narrativeScan ? analyses[narrativeScan.id] ?? null : null;
+  const prepareCurrent = scans?.find((entry) => entry.id === prepareScan?.id) ?? prepareScan;
+  const storedPrepareAnalysis =
+    prepareCurrent?.analysis && typeof prepareCurrent.analysis === "object"
+      ? (prepareCurrent.analysis as DexaSpecAnalysis)
+      : null;
 
   return (
     <Card>
@@ -80,8 +88,8 @@ export function MemberDexaPanel({ userId, refreshKey, onImport }: MemberDexaPane
             DEXA
           </CardTitle>
           <CardDescription>
-            Body composition and bone density scans, imported from the provider&apos;s report. The member
-            sees the same report under Health, DEXA.
+            Import the scan numbers first. Then prepare the written report, edit it, and publish it. The member
+            sees the report under Health, DEXA only after it is published.
           </CardDescription>
         </div>
         <Button type="button" onClick={onImport} className="gap-2">
@@ -114,18 +122,39 @@ export function MemberDexaPanel({ userId, refreshKey, onImport }: MemberDexaPane
             }
             actions={(scan) => (
               <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-10 gap-2 rounded-full"
-                  onClick={() => {
-                    setNarrativeScan(scan);
-                    setNarrativeOpen(true);
-                  }}
-                >
-                  <FileText className="h-4 w-4" aria-hidden />
-                  View member report
-                </Button>
+                <p className="w-full text-sm text-muted-foreground">
+                  {scan.state === "published"
+                    ? "Published to the member"
+                    : scan.state === "drafted"
+                      ? "Numbers saved. Written report prepared, not published."
+                      : "Numbers saved. Written report not prepared yet."}
+                </p>
+                {scan.state !== "published" && (
+                  <Button
+                    type="button"
+                    className="h-10 gap-2 rounded-full"
+                    onClick={() => {
+                      setPrepareScan(scan);
+                      setPrepareOpen(true);
+                    }}
+                  >
+                    {scan.state === "drafted" ? "Review report" : "Prepare report"}
+                  </Button>
+                )}
+                {(scan.state === "published" || scan.state === "drafted") && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 gap-2 rounded-full"
+                    onClick={() => {
+                      setNarrativeScan(scan);
+                      setNarrativeOpen(true);
+                    }}
+                  >
+                    <FileText className="h-4 w-4" aria-hidden />
+                    View member report
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -151,6 +180,14 @@ export function MemberDexaPanel({ userId, refreshKey, onImport }: MemberDexaPane
         scanDate={narrativeScan?.scanDate ?? ""}
         published={narrativeScan?.state === "published"}
         analysis={analysis}
+      />
+      <DexaPrepareSheet
+        userId={userId}
+        scan={prepareCurrent}
+        analysis={storedPrepareAnalysis?.narrative ? storedPrepareAnalysis : null}
+        open={prepareOpen}
+        onOpenChange={setPrepareOpen}
+        onChanged={() => void load()}
       />
     </Card>
   );

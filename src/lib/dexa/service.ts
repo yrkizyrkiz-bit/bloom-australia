@@ -3,7 +3,7 @@
  * Staff import a scan from the provider's report and check it before it is saved.
  * The original PDF and the scan pictures are kept in Cloudflare R2. The patient's name is never read.
  */
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseDexaPages, type DexaParseResult } from "@/lib/dexa/parse-report";
 import { readDexaPdf, type DexaScanImage } from "@/lib/dexa/read-pdf";
@@ -244,8 +244,8 @@ export async function createDexaScan(input: {
         report: report as unknown as Prisma.InputJsonValue,
         files: stored as unknown as Prisma.InputJsonValue,
         importedByUserId: input.staffUserId,
-        state: input.publish === false ? "drafted" : "published",
-        analysis: (input.analysis ?? null) as Prisma.InputJsonValue,
+        state: input.publish === false ? (input.analysis ? "drafted" : "extracted") : "published",
+        analysis: input.analysis ? (input.analysis as Prisma.InputJsonValue) : Prisma.JsonNull,
         publishedAt: input.publish === false ? null : new Date(),
         reviewerId: input.publish === false ? null : input.reviewerId ?? input.staffUserId,
       },
@@ -257,6 +257,41 @@ export async function createDexaScan(input: {
   } catch {
     await removeObjects(stored);
     return { ok: false, error: "We could not save that scan", status: 500 };
+  }
+}
+
+export async function updateDexaScanAnalysis(input: {
+  userId: string;
+  scanId: string;
+  analysis: unknown;
+  publish?: boolean;
+  reviewerId?: string | null;
+}): Promise<ServiceResult<DexaScanView>> {
+  const row = await prisma.dexaScan.findFirst({
+    where: { id: input.scanId, userId: input.userId },
+    select: { id: true, state: true },
+  });
+  if (!row) return { ok: false, error: "We could not find that scan", status: 404 };
+  if (row.state === "published" && input.publish !== true) {
+    return { ok: false, error: "This scan is already published.", status: 409 };
+  }
+
+  try {
+    const updated = await prisma.dexaScan.update({
+      where: { id: row.id },
+      data: {
+        analysis: input.analysis as Prisma.InputJsonValue,
+        state: input.publish ? "published" : "drafted",
+        publishedAt: input.publish ? new Date() : null,
+        reviewerId: input.publish ? input.reviewerId ?? null : null,
+      },
+      select: VIEW_FIELDS,
+    });
+    const view = toView(updated);
+    if (!view) throw new Error("Saved scan could not be read back");
+    return { ok: true, value: view };
+  } catch {
+    return { ok: false, error: "We could not save that report", status: 500 };
   }
 }
 

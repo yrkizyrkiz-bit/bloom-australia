@@ -34,7 +34,11 @@ export async function GET(_request: Request, context: RouteContext) {
       scans.map(async (scan) => ({ ...scan, report: await recoverDiagnosticBone(userId, scan.report) }))
     );
     const analyses = await Promise.all(
-      recovered.map(async (scan) => [scan.id, await analysisForScan(userId, scan.report, scan.analysis)] as const)
+      recovered.map(async (scan) => {
+        const stored = scan.analysis && typeof scan.analysis === "object" ? (scan.analysis as { narrative?: unknown }) : null;
+        if (scan.state !== "published" && !stored?.narrative) return [scan.id, null] as const;
+        return [scan.id, await analysisForScan(userId, scan.report, scan.analysis)] as const;
+      })
     );
     return NextResponse.json({ scans: recovered, analyses: Object.fromEntries(analyses) }, { headers: NO_STORE });
   } catch {
@@ -84,7 +88,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
     }
 
-    const publish = form.get("publish") !== "false";
+    const publish = form.get("publish") === "true";
+    if (publish && !analysis?.narrative) {
+      return NextResponse.json(
+        { error: "Prepare the written report before publishing." },
+        { status: 400, headers: NO_STORE }
+      );
+    }
     if (analysis?.narrative) {
       const narrativeRaw = form.get("narrative");
       if (typeof narrativeRaw === "string" && narrativeRaw) {

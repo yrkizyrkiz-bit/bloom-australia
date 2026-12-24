@@ -20,9 +20,6 @@ import { DexaReportView, type DexaImage } from "@/components/dexa/DexaReportView
 import { MAX_DEXA_BYTES, MAX_DEXA_FILES } from "@/lib/dexa/import-policy";
 import type { DexaReportData } from "@/lib/dexa/report";
 import type { DexaScanView } from "@/lib/dexa/service";
-import type { DexaSpecAnalysis, DexaSpecMemberContext, DexaSpecNarrative, DexaSpecTargets } from "@/lib/dexa/spec-types";
-import { narrativeQualityError, optionalHistoryError } from "@/lib/dexa/spec-facts";
-import { narrativeCoverageError, narrativeShapeError } from "@/lib/dexa/spec-verify";
 
 interface DexaImportDialogProps {
   userId: string;
@@ -42,83 +39,33 @@ interface Draft {
 async function readApiBody<T extends { error?: string }>(response: Response): Promise<T> {
   const text = await response.text();
   if (!text.trim()) {
-    return {
-      error:
-        response.status === 504 || response.status === 502
-          ? "The interpretation draft timed out. Try Read report again."
-          : `The interpretation draft could not be written (${response.status}).`,
-    } as T;
+    return { error: "We could not read that report" } as T;
   }
   try {
     return JSON.parse(text) as T;
   } catch {
-    if (response.status === 504 || response.status === 502 || /timed? ?out|FUNCTION_INVOCATION_TIMEOUT/i.test(text)) {
-      return { error: "The interpretation draft timed out. Try Read report again." } as T;
-    }
-    return { error: `The interpretation draft could not be written (${response.status}).` } as T;
+    return { error: "We could not read that report" } as T;
   }
-}
-
-async function pollDraftJob(userId: string, jobId: string) {
-  const deadline = Date.now() + 8 * 60 * 1000;
-  while (Date.now() < deadline) {
-    await new Promise((resolve) => window.setTimeout(resolve, 2000));
-    const response = await fetch(
-      `/api/admin/dexa/${encodeURIComponent(userId)}/draft?jobId=${encodeURIComponent(jobId)}`
-    );
-    const body = await readApiBody<{
-      analysis?: DexaSpecAnalysis;
-      unmatched?: string[];
-      context?: DexaSpecMemberContext;
-      targets?: DexaSpecTargets;
-      qualityWarning?: string | null;
-      generating?: boolean;
-      jobId?: string;
-      error?: string;
-    }>(response);
-    if (response.status === 202 || body.generating) continue;
-    return { response, body };
-  }
-  return {
-    response: new Response(null, { status: 504 }),
-    body: { error: "The interpretation draft timed out. Try Read report again." },
-  };
 }
 
 /**
- * Import a DEXA scan from the provider's PDF.
- * The file is read into a draft, staff check it against the report, and only then is it saved.
+ * Stage 1: read the provider PDF and save the checked numbers to the member record.
+ * The written report is prepared afterwards, then approved and published.
  */
 export function DexaImportDialog({ userId, open, onOpenChange, onImported }: DexaImportDialogProps) {
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [analysis, setAnalysis] = useState<DexaSpecAnalysis | null>(null);
-  const [narrative, setNarrative] = useState<DexaSpecNarrative | null>(null);
-  const [unmatched, setUnmatched] = useState<string[]>([]);
-  const [draftContext, setDraftContext] = useState<DexaSpecMemberContext | null>(null);
-  const [draftTargets, setDraftTargets] = useState<DexaSpecTargets | null>(null);
   const [checked, setChecked] = useState(false);
-  const [busy, setBusy] = useState<"reading" | "drafting" | "saving" | null>(null);
+  const [busy, setBusy] = useState<"reading" | "saving" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ignoreOptionalHistory, setIgnoreOptionalHistory] = useState(false);
-  const [qualityWarning, setQualityWarning] = useState<string | null>(null);
-  const [acceptQualityWarnings, setAcceptQualityWarnings] = useState(false);
 
   const reset = () => {
     setFiles([]);
     setDraft(null);
-    setAnalysis(null);
-    setNarrative(null);
-    setUnmatched([]);
-    setDraftContext(null);
-    setDraftTargets(null);
     setChecked(false);
     setBusy(null);
     setError(null);
-    setIgnoreOptionalHistory(false);
-    setQualityWarning(null);
-    setAcceptQualityWarnings(false);
     if (input.current) input.current.value = "";
   };
 
@@ -146,64 +93,11 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
     setFiles(list);
   };
 
-  const writeDraft = async (
-    report: DexaReportData,
-    previous: DexaSpecAnalysis | null,
-    ignoreOptional: boolean
-  ) => {
-    const requestDraft = () =>
-      fetch(`/api/admin/dexa/${encodeURIComponent(userId)}/draft`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ report, previous, ignoreOptionalHistory: ignoreOptional }),
-      });
-    let drafted = await requestDraft();
-    if (drafted.status === 502 || drafted.status === 503 || drafted.status === 504) {
-      drafted = await requestDraft();
-    }
-    let draftBody = await readApiBody<{
-      analysis?: DexaSpecAnalysis;
-      unmatched?: string[];
-      context?: DexaSpecMemberContext;
-      targets?: DexaSpecTargets;
-      qualityWarning?: string | null;
-      generating?: boolean;
-      jobId?: string;
-      error?: string;
-    }>(drafted);
-    if (drafted.status === 202 && draftBody.jobId) {
-      const polled = await pollDraftJob(userId, draftBody.jobId);
-      drafted = polled.response;
-      draftBody = polled.body;
-    }
-    if (!drafted.ok || !draftBody.analysis) {
-      setError(draftBody.error || `The interpretation draft could not be written (${drafted.status}).`);
-      return false;
-    }
-    setAnalysis(draftBody.analysis);
-    setNarrative(draftBody.analysis.narrative);
-    setUnmatched(draftBody.unmatched ?? []);
-    setDraftContext(draftBody.context ?? null);
-    setDraftTargets(draftBody.targets ?? null);
-    setQualityWarning(draftBody.qualityWarning ?? null);
-    setAcceptQualityWarnings(false);
-    return true;
-  };
-
   const read = async () => {
     if (files.length === 0 || busy) return;
     setBusy("reading");
     setError(null);
-    setIgnoreOptionalHistory(false);
-    setQualityWarning(null);
-    setAcceptQualityWarnings(false);
-    setAnalysis(null);
-    setNarrative(null);
-    setUnmatched([]);
-    setDraftContext(null);
-    setDraftTargets(null);
     setChecked(false);
-    let parsed = false;
     try {
       const form = new FormData();
       for (const file of files) form.append("files", file);
@@ -216,58 +110,15 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
         setError(body.error || "We could not read that report");
         return;
       }
-      const nextDraft = {
+      setDraft({
         report: body.report,
         images: body.images ?? [],
         warnings: body.warnings ?? [],
         problems: body.problems ?? [],
         birthDate: body.birthDate ?? "unknown",
-      };
-      setDraft(nextDraft);
-      parsed = true;
-      setBusy("drafting");
-      await writeDraft(nextDraft.report, null, false);
-    } catch (caught) {
-      setError(
-        parsed
-          ? caught instanceof Error
-            ? caught.message
-            : "The interpretation draft could not be written."
-          : "We could not read that report"
-      );
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const regenerate = async () => {
-    if (!draft || busy) return;
-    setBusy("drafting");
-    setError(null);
-    try {
-      await writeDraft(draft.report, analysis, ignoreOptionalHistory);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The interpretation draft could not be written.");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const resume = async () => {
-    if (!draft || busy) return;
-    const qualityStop = narrative && analysis ? narrativeQualityError(narrative, analysis.metrics) : qualityWarning;
-    if (qualityStop && analysis && narrative) {
-      setAcceptQualityWarnings(true);
-      setError(null);
-      return;
-    }
-    setIgnoreOptionalHistory(true);
-    setBusy("drafting");
-    setError(null);
-    try {
-      await writeDraft(draft.report, analysis, true);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The interpretation draft could not be written.");
+      });
+    } catch {
+      setError("We could not read that report");
     } finally {
       setBusy(null);
     }
@@ -282,11 +133,7 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
       for (const file of files) form.append("files", file);
       form.append("report", JSON.stringify(draft.report));
       form.append("checked", "true");
-      form.append("publish", "true");
-      if (analysis) form.append("analysis", JSON.stringify(analysis));
-      if (narrative) form.append("narrative", JSON.stringify(narrative));
-      if (ignoreOptionalHistory) form.append("ignoreOptionalHistory", "true");
-      if (acceptQualityWarnings) form.append("ignoreQuality", "true");
+      form.append("publish", "false");
       const response = await fetch(`/api/admin/dexa/${encodeURIComponent(userId)}`, {
         method: "POST",
         body: form,
@@ -296,7 +143,7 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
         setError(body.error || "We could not save that scan");
         return;
       }
-      toast.success("DEXA analysis published to the member");
+      toast.success("DEXA numbers saved. Prepare the written report next.");
       onImported(body.scan);
       reset();
       onOpenChange(false);
@@ -310,7 +157,6 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
   const edit = (changes: Partial<DexaReportData>) => {
     setDraft((current) => (current ? { ...current, report: { ...current.report, ...changes } } : current));
     setChecked(false);
-    // A message about the last attempt, such as a date already on file, no longer applies.
     setError(null);
   };
 
@@ -329,16 +175,6 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
   }, [busy]);
 
   const blocked = draft ? draft.problems.length > 0 : false;
-  const shapeError = narrative ? narrativeShapeError(narrative) : null;
-  const liveQualityWarning =
-    narrative && analysis ? narrativeQualityError(narrative, analysis.metrics) : qualityWarning;
-  const coverageError =
-    narrative && analysis && draftContext && draftTargets
-      ? narrativeCoverageError(narrative, analysis.metrics, draftContext, draftTargets, {
-          ignoreQuality: true,
-        })
-      : null;
-  const qualityBlocked = Boolean(liveQualityWarning) && !acceptQualityWarnings;
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -347,7 +183,7 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
           <DialogTitle>Import DEXA scan</DialogTitle>
           <DialogDescription>
             Choose the original PDF from the scan provider. If the trend page came as a separate file,
-            choose it as well. Nothing is published until you have checked the numbers and the draft.
+            choose it as well. This step saves the numbers to the member record. The written report is prepared afterwards.
           </DialogDescription>
         </DialogHeader>
 
@@ -366,38 +202,20 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
               />
             </div>
             <Button type="button" onClick={() => void read()} disabled={files.length === 0 || busy !== null}>
-              {busy === "reading" || busy === "drafting" ? (
+              {busy === "reading" ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
               ) : (
                 <FileUp className="mr-2 h-4 w-4" aria-hidden />
               )}
-              {busy === "drafting" ? "Writing draft" : draft ? "Read again" : "Read report"}
+              {draft ? "Read again" : "Read report"}
             </Button>
           </div>
 
           {busy && <ImportProgress busy={busy} elapsed={elapsed} />}
 
           {error && (
-            <div role="alert" className="space-y-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-              <p>{error}</p>
-              {optionalHistoryError(error) && draft && (
-                <div className="space-y-2">
-                  <p>Some members take no medications or have no specialist care. Resume to continue without those unanswered fields.</p>
-                  <Button type="button" size="sm" onClick={() => void resume()} disabled={busy !== null}>
-                    Resume
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {liveQualityWarning && analysis && narrative && !acceptQualityWarnings && (
-            <div role="alert" className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              <p>{liveQualityWarning}</p>
-              <p>Resume to keep this draft. The reviewing doctor can edit the wording later.</p>
-              <Button type="button" size="sm" onClick={() => void resume()} disabled={busy !== null}>
-                Resume
-              </Button>
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              {error}
             </div>
           )}
 
@@ -476,113 +294,6 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
                 <DexaReportView report={draft.report} images={draft.images} trends={[]} />
               </div>
 
-              {analysis?.boneAlert && (
-                <Notice tone="red" title="Bone density needs a close look">
-                  A spine or hip score is out of range, or a t-score is at or below −2.5.
-                </Notice>
-              )}
-              {analysis && (
-                <div className="space-y-3 rounded-xl border border-border p-3 sm:p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-medium">Derived metrics and draft interpretation</p>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void regenerate()} disabled={busy !== null}>
-                      {busy === "drafting" && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
-                      Regenerate
-                    </Button>
-                  </div>
-                  {analysis.mismatches.length > 0 && (
-                    <Notice tone="amber" title="Printed values differ from the calculated ones by more than 2%">
-                      <ul className="mt-1 list-disc pl-5">
-                        {analysis.mismatches.map((row) => (
-                          <li key={row.key}>
-                            {row.key}: printed {row.printed}, calculated {row.calculated.toFixed(2)}
-                          </li>
-                        ))}
-                      </ul>
-                    </Notice>
-                  )}
-                  {unmatched.length > 0 && (
-                    <Notice tone="red" title="The draft uses numbers that are not on the scan">
-                      {unmatched.join(", ")}
-                    </Notice>
-                  )}
-                  {shapeError && (
-                    <Notice tone="red" title="The draft is not ready to publish">
-                      {shapeError}
-                    </Notice>
-                  )}
-                  {coverageError && (
-                    <Notice tone="red" title="The draft left out scan data">
-                      {coverageError}
-                    </Notice>
-                  )}
-                  <ul className="grid gap-1 text-sm sm:grid-cols-2">
-                    {analysis.metrics.map((metric) => (
-                      <li key={metric.key} className={metric.mismatch ? "text-amber-800" : undefined}>
-                        {metric.label}: {metric.display} {metric.unit}
-                        {metric.status ? ` · ${metric.status.replace("_", " ")}` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                  {narrative && (
-                    <div className="space-y-3">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="dexa-summary">Overall summary</Label>
-                        <Textarea
-                          id="dexa-summary"
-                          rows={4}
-                          value={narrative.overallSummary}
-                          onChange={(event) => setNarrative({ ...narrative, overallSummary: event.target.value })}
-                        />
-                      </div>
-                      {narrative.categories.map((category, index) => (
-                        <div key={category.key} className="space-y-1.5">
-                          <Label>{category.label} interpretation</Label>
-                          <Textarea
-                            rows={3}
-                            value={category.interpretation.join("\n\n")}
-                            onChange={(event) => {
-                              const parts = event.target.value.split(/\n\n/);
-                              const next = [...narrative.categories];
-                              next[index] = {
-                                ...category,
-                                interpretation: [parts[0] ?? "", parts[1] ?? parts[0] ?? ""],
-                              };
-                              setNarrative({ ...narrative, categories: next });
-                            }}
-                          />
-                          <Label>{category.label} recommendations</Label>
-                          <Textarea
-                            rows={6}
-                            value={category.recommendations.join("\n")}
-                            onChange={(event) => {
-                              const next = [...narrative.categories];
-                              next[index] = {
-                                ...category,
-                                recommendations: event.target.value.split("\n").map((line) => line.trim()).filter(Boolean),
-                              };
-                              setNarrative({ ...narrative, categories: next });
-                            }}
-                          />
-                          <p className="text-xs text-muted-foreground">
-                            {category.recommendations.length} recommendation{category.recommendations.length === 1 ? "" : "s"}. Each category needs four or five.
-                          </p>
-                        </div>
-                      ))}
-                      <div className="space-y-1.5">
-                        <Label htmlFor="dexa-next">Next steps</Label>
-                        <Textarea
-                          id="dexa-next"
-                          rows={3}
-                          value={narrative.nextSteps}
-                          onChange={(event) => setNarrative({ ...narrative, nextSteps: event.target.value })}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
               <label className="flex items-start gap-3 text-sm text-foreground">
                 <Checkbox
                   checked={checked}
@@ -603,10 +314,10 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
           <Button
             type="button"
             onClick={() => void save()}
-            disabled={!draft || !analysis || !narrative || !checked || blocked || unmatched.length > 0 || Boolean(shapeError) || Boolean(coverageError) || qualityBlocked || !draft.report.scanDate || busy !== null}
+            disabled={!draft || !checked || blocked || !draft.report.scanDate || busy !== null}
           >
             {busy === "saving" && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
-            Publish to member
+            Save to member record
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -625,21 +336,14 @@ function ImportProgress({
   busy,
   elapsed,
 }: {
-  busy: "reading" | "drafting" | "saving";
+  busy: "reading" | "saving";
   elapsed: number;
 }) {
-  const title =
-    busy === "reading"
-      ? "Reading the report"
-      : busy === "drafting"
-        ? "Claude is processing the scan data"
-        : "Publishing the report";
+  const title = busy === "reading" ? "Reading the report" : "Saving the scan numbers";
   const detail =
     busy === "reading"
       ? "Checking the PDF and extracting the numbers."
-      : busy === "drafting"
-        ? "Writing the interpretation and recommendations. This can take a couple of minutes. Please keep this window open."
-        : "Saving the checked report to the member file.";
+      : "Saving the checked numbers to the member file.";
 
   return (
     <div role="status" aria-live="polite" className="w-full min-w-0 rounded-xl border border-border bg-muted/40 px-4 py-3">
