@@ -46,7 +46,18 @@ const CATEGORY_KEY_ALIASES: Record<string, DexaSpecCategory> = {
 };
 
 function promptText(): string {
-  return readFileSync(join(process.cwd(), "src/lib/dexa/prompts/interpret-v1.md"), "utf8");
+  const candidates = [
+    join(process.cwd(), "src/lib/dexa/prompts/interpret-v1.md"),
+    join(process.cwd(), "interpret-v1.md"),
+  ];
+  for (const path of candidates) {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      // Background functions may start with a different working directory.
+    }
+  }
+  throw new Error("The DEXA interpretation prompt is missing.");
 }
 
 function cleanLine(value: string): string {

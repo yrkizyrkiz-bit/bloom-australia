@@ -2,7 +2,7 @@
   remote_images = ["https://source.unsplash.com/.*", "https://images.unsplash.com/.*", "https://ext.same-assets.com/.*", "https://ugc.same-assets.com/.*"]
 
 [build]
-  command = "bun install && bunx prisma generate && bun run build:holistic-bg && bun run build"
+  command = "bun install && bunx prisma generate && bun run build:holistic-bg && bun run build:dexa-draft-bg && bun run build"
   publish = ".next"
 
 [build.environment]
@@ -22,7 +22,16 @@
     "node_modules/@prisma/client/**",
   ]
 
-# Background function: up to ~15 minutes for the full Claude holistic report.
+[functions."dexa-draft-background"]
+  # Prisma engines and the Claude prompt must ship with the background job.
+  background = true
+  included_files = [
+    "node_modules/.prisma/client/**",
+    "node_modules/@prisma/client/**",
+    "src/lib/dexa/prompts/**",
+  ]
+
+# Background functions: up to ~15 minutes for Claude holistic reports and DEXA drafts.
 # Sync Next.js API routes remain capped (~10–26s) — do not rely on maxDuration alone.
 
 [[plugins]]

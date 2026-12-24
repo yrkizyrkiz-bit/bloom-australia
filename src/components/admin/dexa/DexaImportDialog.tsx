@@ -59,6 +59,32 @@ async function readApiBody<T extends { error?: string }>(response: Response): Pr
   }
 }
 
+async function pollDraftJob(userId: string, jobId: string) {
+  const deadline = Date.now() + 8 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => window.setTimeout(resolve, 2000));
+    const response = await fetch(
+      `/api/admin/dexa/${encodeURIComponent(userId)}/draft?jobId=${encodeURIComponent(jobId)}`
+    );
+    const body = await readApiBody<{
+      analysis?: DexaSpecAnalysis;
+      unmatched?: string[];
+      context?: DexaSpecMemberContext;
+      targets?: DexaSpecTargets;
+      qualityWarning?: string | null;
+      generating?: boolean;
+      jobId?: string;
+      error?: string;
+    }>(response);
+    if (response.status === 202 || body.generating) continue;
+    return { response, body };
+  }
+  return {
+    response: new Response(null, { status: 504 }),
+    body: { error: "The interpretation draft timed out. Try Read report again." },
+  };
+}
+
 /**
  * Import a DEXA scan from the provider's PDF.
  * The file is read into a draft, staff check it against the report, and only then is it saved.
@@ -135,14 +161,21 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
     if (drafted.status === 502 || drafted.status === 503 || drafted.status === 504) {
       drafted = await requestDraft();
     }
-    const draftBody = await readApiBody<{
+    let draftBody = await readApiBody<{
       analysis?: DexaSpecAnalysis;
       unmatched?: string[];
       context?: DexaSpecMemberContext;
       targets?: DexaSpecTargets;
       qualityWarning?: string | null;
+      generating?: boolean;
+      jobId?: string;
       error?: string;
     }>(drafted);
+    if (drafted.status === 202 && draftBody.jobId) {
+      const polled = await pollDraftJob(userId, draftBody.jobId);
+      drafted = polled.response;
+      draftBody = polled.body;
+    }
     if (!drafted.ok || !draftBody.analysis) {
       setError(draftBody.error || `The interpretation draft could not be written (${drafted.status}).`);
       return false;

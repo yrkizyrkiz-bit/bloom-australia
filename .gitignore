@@ -62,3 +62,6 @@ next-env.d.ts
 /netlify/functions/holistic-health-report-background.js
 /netlify/functions/holistic-health-report-background.js.map
 /netlify/functions/holistic-health-report-background.mjs
+/netlify/functions/dexa-draft-background.js
+/netlify/functions/dexa-draft-background.js.map
+/netlify/functions/dexa-draft-background.mjs
