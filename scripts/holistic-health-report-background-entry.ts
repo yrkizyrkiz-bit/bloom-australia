@@ -5,11 +5,15 @@
  * This is a modern Netlify function (Request in, Response out), not an AWS Lambda
  * handler. Lambda compatibility mode rejects a deploy when the site's environment
  * variables exceed 4KB, which the Google Calendar key does.
+ *
+ * The same function also writes DEXA interpretation drafts. Sync Next.js routes
+ * stop at 60 seconds, and Claude drafts take longer than that.
  */
 import {
   getHolisticJobSecret,
   runHolisticHealthReportJob,
 } from "../src/lib/holistic-health-report";
+import { markDexaDraftJobError, runDexaDraftJob } from "../src/lib/dexa/draft-job";
 
 export const config = { background: true };
 
@@ -21,15 +25,34 @@ export default async function holisticHealthReportBackground(request: Request) {
   }
 
   let userId = "";
+  let jobId = "";
+  let job = "";
   try {
-    const payload = (await request.json()) as { userId?: string };
+    const payload = (await request.json()) as { userId?: string; jobId?: string; job?: string };
     userId = payload.userId || "";
+    jobId = payload.jobId || "";
+    job = payload.job || "";
   } catch {
     return new Response("Invalid JSON body", { status: 400 });
   }
 
   if (!userId) {
     return new Response("userId is required", { status: 400 });
+  }
+
+  if (job === "dexa-draft") {
+    if (!jobId) {
+      return new Response("jobId is required", { status: 400 });
+    }
+    try {
+      await runDexaDraftJob(userId, jobId);
+      return Response.json({ ok: true, userId, jobId });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The draft could not be written.";
+      console.error("[holistic-health-report-background] dexa draft", error);
+      await markDexaDraftJobError(userId, jobId, message).catch(() => undefined);
+      return Response.json({ ok: false, userId, jobId, error: message });
+    }
   }
 
   try {

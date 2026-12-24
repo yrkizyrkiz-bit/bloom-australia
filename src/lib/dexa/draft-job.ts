@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { checkDexaReport, type DexaReportData } from "@/lib/dexa/report";
-import { buildDexaAnalysis, loadMemberDexaContext, readAnalysis } from "@/lib/dexa/spec-analysis";
+import { buildDexaAnalysis, loadMemberDexaContext, readAnalysis } from "@/lib/dexa/spec-analysis-draft";
 import { historyOnFileError, narrativeQualityError, withIgnoredOptionalHistory } from "@/lib/dexa/spec-facts";
 import { dexaSpecTargets, loadDexaClinicalConfig } from "@/lib/dexa/spec-store";
 import {

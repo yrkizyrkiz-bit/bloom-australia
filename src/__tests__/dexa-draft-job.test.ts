@@ -35,11 +35,12 @@ describe("DEXA draft background job", () => {
     expect(isDexaDraftJobRecord({ status: "ready" })).toBe(false);
   });
 
-  it("builds and deploys the Netlify background draft function", () => {
-    expect(read("netlify.toml")).toContain('functions."dexa-draft-background"');
-    expect(read("netlify.toml")).toContain("build:dexa-draft-bg");
-    expect(read("package.json")).toContain("build:dexa-draft-bg");
+  it("runs live drafts on the existing Netlify background function", () => {
+    expect(read("netlify.toml")).toContain('functions."holistic-health-report-background"');
+    expect(read("netlify.toml")).not.toContain("dexa-draft-background");
+    expect(read("src/app/api/admin/dexa/[userId]/draft/route.ts")).toContain("holistic-health-report-background");
     expect(read("src/app/api/admin/dexa/[userId]/draft/route.ts")).toContain("isNetlifyRuntime");
+    expect(read("scripts/holistic-health-report-background-entry.ts")).toContain("dexa-draft");
     expect(read("src/components/admin/dexa/DexaImportDialog.tsx")).toContain("pollDraftJob");
   });
 });

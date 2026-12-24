@@ -3,9 +3,9 @@ import { requireClinicalStaff } from "@/lib/auth/require-clinical-staff";
 import { checkDexaReport } from "@/lib/dexa/report";
 import { loadMemberDexaContext } from "@/lib/dexa/spec-analysis";
 import { historyOnFileError, withIgnoredOptionalHistory } from "@/lib/dexa/spec-facts";
+import { getHolisticJobSecret } from "@/lib/holistic-health-report";
 import {
   executeDexaDraft,
-  getDexaDraftJobSecret,
   isDexaDraftPendingStale,
   isNetlifyRuntime,
   loadDexaDraftJob,
@@ -38,19 +38,19 @@ function siteOriginFromRequest(request: NextRequest) {
 }
 
 async function enqueueDexaDraftJob(userId: string, jobId: string, origin: string) {
-  const secret = getDexaDraftJobSecret();
+  const secret = getHolisticJobSecret();
   if (!secret) {
-    throw new Error("DEXA_DRAFT_JOB_SECRET or NEXTAUTH_SECRET is required to enqueue Claude jobs");
+    throw new Error("HOLISTIC_REPORT_JOB_SECRET or NEXTAUTH_SECRET is required to enqueue Claude jobs");
   }
 
-  const url = `${origin}/.netlify/functions/dexa-draft-background`;
+  const url = `${origin}/.netlify/functions/holistic-health-report-background`;
   const res = await fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-dexa-draft-job-secret": secret,
+      "x-holistic-job-secret": secret,
     },
-    body: JSON.stringify({ userId, jobId }),
+    body: JSON.stringify({ job: "dexa-draft", userId, jobId }),
     signal: AbortSignal.timeout(8_000),
   });
 
