@@ -148,6 +148,15 @@ export interface DexaReportData {
     zScore: number | null;
     zScorePercent: number | null;
   };
+  /** Diagnostic spine and hip scores when the scan printed them. Whole-body scores stay in boneSummary. */
+  diagnosticBone?: {
+    spineTScore: number | null;
+    spineZScore: number | null;
+    hipLeftTScore: number | null;
+    hipLeftZScore: number | null;
+    hipRightTScore: number | null;
+    hipRightZScore: number | null;
+  };
   /** The fat mass index scale as the report drew it. */
   fmiScale: { stops: number[]; labels: string[] } | null;
   /** Wording the provider printed. Shown as theirs, never as Sanative's assessment. */
@@ -211,6 +220,14 @@ export function emptyDexaReport(format: DexaReportData["format"]): DexaReportDat
     composition: [],
     bone: [],
     boneSummary: { tScore: null, tScorePercent: null, zScore: null, zScorePercent: null },
+    diagnosticBone: {
+      spineTScore: null,
+      spineZScore: null,
+      hipLeftTScore: null,
+      hipLeftZScore: null,
+      hipRightTScore: null,
+      hipRightZScore: null,
+    },
     fmiScale: null,
     printed: { bodyFatRecommended: null, vatRisk: null, comments: null, macros: null },
     history: [],
@@ -333,6 +350,16 @@ export function checkDexaReport(input: unknown): DexaReportCheck {
     tScorePercent: finite(boneSummary.tScorePercent, 0, 500),
     zScore: finite(boneSummary.zScore, -15, 15),
     zScorePercent: finite(boneSummary.zScorePercent, 0, 500),
+  };
+
+  const diagnostic = record(source.diagnosticBone);
+  report.diagnosticBone = {
+    spineTScore: finite(diagnostic.spineTScore, -15, 15),
+    spineZScore: finite(diagnostic.spineZScore, -15, 15),
+    hipLeftTScore: finite(diagnostic.hipLeftTScore, -15, 15),
+    hipLeftZScore: finite(diagnostic.hipLeftZScore, -15, 15),
+    hipRightTScore: finite(diagnostic.hipRightTScore, -15, 15),
+    hipRightZScore: finite(diagnostic.hipRightZScore, -15, 15),
   };
 
   const scale = record(source.fmiScale);

@@ -35,19 +35,25 @@ export function clinicComingUpReminderDueAt(appointmentAt: Date, now = new Date(
   return reminderAt.getTime() > now.getTime() ? reminderAt : appointmentAt;
 }
 
-function dexaTask(dexa: DexaFulfilmentStatus): ClinicComingUpTask | null {
-  if (!dexa.purchased || dexa.reportReady) return null;
-  const booked = Boolean(dexa.appointment) && openBooked(dexa.appointment?.status);
-  if (dexa.scanCompleted) {
+function dexaTask(
+  dexa: DexaFulfilmentStatus,
+  resultsViewed: boolean
+): ClinicComingUpTask | null {
+  if (!dexa.purchased) return null;
+  if (dexa.reportReady) {
+    if (resultsViewed) return null;
     return {
-      id: "dexa-completed",
-      title: "Your DEXA scan is complete",
-      detail: "Results will appear once your care team uploads the report.",
-      href: dexa.bookHref,
+      id: "dexa-results",
+      title: "DEXA scan results are ready to view",
+      detail: "Open your DEXA report.",
+      href: dexa.reportHref,
       actionLabel: "View",
       sortAt: null,
     };
   }
+  // A completed scan stays off Coming up until its report is ready.
+  if (dexa.scanCompleted) return null;
+  const booked = Boolean(dexa.appointment) && openBooked(dexa.appointment?.status);
   if (booked && dexa.appointment) {
     const when = formatClinicComingUpWhen(dexa.appointment.scheduledAt);
     return {
@@ -69,19 +75,25 @@ function dexaTask(dexa: DexaFulfilmentStatus): ClinicComingUpTask | null {
   };
 }
 
-function vo2Task(vo2: Vo2FulfilmentStatus): ClinicComingUpTask | null {
-  if (!vo2.purchased || vo2.reportReady) return null;
-  const booked = Boolean(vo2.appointment) && openBooked(vo2.appointment?.status);
-  if (vo2.assessmentCompleted) {
+function vo2Task(
+  vo2: Vo2FulfilmentStatus,
+  resultsViewed: boolean
+): ClinicComingUpTask | null {
+  if (!vo2.purchased) return null;
+  if (vo2.reportReady) {
+    if (resultsViewed) return null;
     return {
-      id: "vo2-completed",
-      title: "Your assessment is complete",
-      detail: "Results will appear once your care team uploads the report.",
-      href: vo2.bookHref,
+      id: "vo2-results",
+      title: "VO2 Max results are ready to view",
+      detail: "Open your VO2 report.",
+      href: vo2.reportHref,
       actionLabel: "View",
       sortAt: null,
     };
   }
+  // A completed assessment stays off Coming up until its report is ready.
+  if (vo2.assessmentCompleted) return null;
+  const booked = Boolean(vo2.appointment) && openBooked(vo2.appointment?.status);
   if (booked && vo2.appointment) {
     const when = formatClinicComingUpWhen(vo2.appointment.scheduledAt);
     return {
@@ -113,11 +125,13 @@ function byComingUpOrder(a: ClinicComingUpTask, b: ClinicComingUpTask): number {
 /** DEXA and VO2 Coming up rows, soonest booked visit first. */
 export function clinicComingUpTasks(
   dexa: DexaFulfilmentStatus | null | undefined,
-  vo2: Vo2FulfilmentStatus | null | undefined
+  vo2: Vo2FulfilmentStatus | null | undefined,
+  options?: { dexaResultsViewed?: boolean; vo2ResultsViewed?: boolean }
 ): PlanTask[] {
-  const tasks = [dexa ? dexaTask(dexa) : null, vo2 ? vo2Task(vo2) : null].filter(
-    (task): task is ClinicComingUpTask => task != null
-  );
+  const tasks = [
+    dexa ? dexaTask(dexa, Boolean(options?.dexaResultsViewed)) : null,
+    vo2 ? vo2Task(vo2, Boolean(options?.vo2ResultsViewed)) : null,
+  ].filter((task): task is ClinicComingUpTask => task != null);
   tasks.sort(byComingUpOrder);
   return tasks.map(({ sortAt: _sortAt, ...task }) => task);
 }
@@ -128,17 +142,17 @@ export function clinicComingUpAdvice(
   dexa: DexaFulfilmentStatus | null | undefined,
   vo2: Vo2FulfilmentStatus | null | undefined
 ): string {
+  if (lead.id === "vo2-results") {
+    return `${firstName}, your VO2 Max results are ready to view.`;
+  }
   if (lead.id.startsWith("vo2")) {
-    if (vo2?.assessmentCompleted) {
-      return `${firstName}, your assessment is complete — I’ll let you know when the report is ready.`;
-    }
     if (vo2?.appointment) {
       return `${firstName}, your assessment is booked — I’ve kept the details handy.`;
     }
     return `${firstName}, book your VO2 Max & Physical Assessment next so we can keep your plan moving.`;
   }
-  if (dexa?.scanCompleted) {
-    return `${firstName}, your DEXA scan is complete — I’ll let you know when the report is ready.`;
+  if (lead.id === "dexa-results") {
+    return `${firstName}, your DEXA scan results are ready to view.`;
   }
   if (dexa?.appointment) {
     return `${firstName}, your DEXA scan is booked — I’ve kept the details handy.`;

@@ -49,14 +49,14 @@ export function MemberVo2() {
           title: "Awaiting your VO2 results",
           message:
             "Your assessment is complete. Your care team will add the report here once it is uploaded.",
-          href: MEMBER_ROUTES.vo2Book as string | null,
+          href: (status?.bookHref || MEMBER_ROUTES.vo2Book) as string | null,
           label: "Booking details" as string | null,
         }
       : openBooked
         ? {
             title: "No VO2 report on your file yet",
             message: "Your assessment is booked. The report appears here after your appointment.",
-            href: MEMBER_ROUTES.vo2Book,
+            href: status?.bookHref || MEMBER_ROUTES.vo2Book,
             label: "View your booking",
           }
         : needsBooking
@@ -102,7 +102,7 @@ export function MemberVo2() {
         actions={
           showBookingLink ? (
             <Button asChild variant="outline" className="rounded-full">
-              <Link href={MEMBER_ROUTES.vo2Book}>Booking details</Link>
+              <Link href={status?.bookHref || MEMBER_ROUTES.vo2Book}>Booking details</Link>
             </Button>
           ) : undefined
         }

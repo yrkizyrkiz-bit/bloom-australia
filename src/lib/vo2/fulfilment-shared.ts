@@ -7,6 +7,12 @@ export const VO2_APPOINTMENT_TITLE = "VO2 Max & Physical Assessment";
 export const VO2_BOOK_HREF = MEMBER_ROUTES.vo2Book;
 export const VO2_DEFAULT_DURATION_MINUTES = 90;
 
+export function vo2BookHref(appointmentId?: string | null): string {
+  const id = appointmentId?.trim();
+  if (!id) return VO2_BOOK_HREF;
+  return `${VO2_BOOK_HREF}?appointmentId=${encodeURIComponent(id)}`;
+}
+
 export const VO2_BOOK_SUBTITLE =
   "Book your 90-minute assessment at one of our clinic locations near you.";
 
@@ -59,17 +65,54 @@ export function isVo2AppointmentTitle(title: string | null | undefined): boolean
   return /\bvo2\b/i.test(value) || /physical assessment/i.test(value);
 }
 
+export type Vo2VisitRef = {
+  id: string;
+  scheduledAt: Date | string;
+  status?: string | null;
+};
+
+function timeValue(value: Date | string | null | undefined): number | null {
+  if (!value) return null;
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
 /**
- * A VO2 report belongs to this visit when it was imported on or after the appointment
- * was created.
+ * A report belongs to a visit only when it was uploaded after that visit took place.
+ * The analyser test date can still be earlier than the booking.
  */
 export function vo2TestBelongsToAppointment(
   testCreatedAt: Date | string | null | undefined,
-  appointmentCreatedAt: Date | string | null | undefined
+  appointmentScheduledAt: Date | string | null | undefined
 ): boolean {
-  if (!testCreatedAt || !appointmentCreatedAt) return false;
-  const test = new Date(testCreatedAt).getTime();
-  const appointment = new Date(appointmentCreatedAt).getTime();
-  if (Number.isNaN(test) || Number.isNaN(appointment)) return false;
+  const test = timeValue(testCreatedAt);
+  const appointment = timeValue(appointmentScheduledAt);
+  if (test == null || appointment == null) return false;
   return test >= appointment;
+}
+
+/** Attach each uploaded report to the latest completed visit that had already taken place. */
+export function vo2AppointmentIdForTest(
+  testCreatedAt: Date | string | null | undefined,
+  appointments: readonly Vo2VisitRef[]
+): string | null {
+  const test = timeValue(testCreatedAt);
+  if (test == null) return null;
+
+  const eligible = appointments
+    .filter((appointment) => appointment.status === "COMPLETED")
+    .filter((appointment) => vo2TestBelongsToAppointment(testCreatedAt, appointment.scheduledAt))
+    .sort((a, b) => (timeValue(b.scheduledAt) ?? 0) - (timeValue(a.scheduledAt) ?? 0));
+
+  return eligible[0]?.id ?? null;
+}
+
+export function vo2AppointmentHasReport(
+  appointmentId: string,
+  testCreatedAts: readonly (Date | string | null | undefined)[],
+  appointments: readonly Vo2VisitRef[]
+): boolean {
+  return testCreatedAts.some(
+    (testCreatedAt) => vo2AppointmentIdForTest(testCreatedAt, appointments) === appointmentId
+  );
 }

@@ -3,6 +3,9 @@ import {
   isVo2NeedsBookingReminder,
   isVo2ReminderText,
   serviceIdsIncludeVo2,
+  vo2AppointmentHasReport,
+  vo2AppointmentIdForTest,
+  vo2BookHref,
   vo2TestBelongsToAppointment,
 } from "@/lib/vo2/fulfilment-shared";
 import { pastPurchasesFromClinicAppointments } from "@/lib/portal/past-purchases";
@@ -38,9 +41,32 @@ describe("vo2 fulfilment helpers", () => {
     ).toBe(false);
   });
 
-  it("matches a VO2 report to a visit by import time", () => {
+  it("matches a VO2 report to a visit only after that visit took place", () => {
     expect(vo2TestBelongsToAppointment("2026-12-19T00:00:00.000Z", "2026-12-01T00:00:00.000Z")).toBe(true);
     expect(vo2TestBelongsToAppointment("2026-11-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z")).toBe(false);
+    expect(vo2TestBelongsToAppointment(null, "2026-12-01T00:00:00.000Z")).toBe(false);
+  });
+
+  it("attaches each uploaded VO2 report to one completed visit", () => {
+    const visits = [
+      {
+        id: "vo2-10",
+        scheduledAt: "2026-12-10T00:00:00.000Z",
+        status: "COMPLETED",
+      },
+      {
+        id: "vo2-28",
+        scheduledAt: "2026-12-28T00:00:00.000Z",
+        status: "COMPLETED",
+      },
+    ];
+    expect(vo2AppointmentIdForTest("2026-12-09T00:00:00.000Z", visits)).toBeNull();
+    expect(vo2AppointmentHasReport("vo2-10", ["2026-12-09T00:00:00.000Z"], visits)).toBe(false);
+    expect(vo2AppointmentIdForTest("2026-12-11T00:00:00.000Z", visits)).toBe("vo2-10");
+    expect(vo2AppointmentHasReport("vo2-10", ["2026-12-11T00:00:00.000Z"], visits)).toBe(true);
+    expect(vo2AppointmentHasReport("vo2-28", ["2026-12-11T00:00:00.000Z"], visits)).toBe(false);
+    expect(vo2AppointmentIdForTest("2026-12-29T00:00:00.000Z", visits)).toBe("vo2-28");
+    expect(vo2BookHref("vo2-10")).toBe("/dashboard/services/vo2-max/book?appointmentId=vo2-10");
   });
 
   it("lists completed VO2 visits as past purchases", () => {
@@ -80,6 +106,9 @@ describe("vo2 fulfilment helpers", () => {
     expect(health).toContain("Awaiting your VO2 results");
     expect(health).toContain("Book your assessment");
     expect(book).toContain("Open it anytime from Reports.");
+    expect(book).toContain("appointmentId");
+    expect(fulfilment).toContain("vo2AppointmentHasReport");
+    expect(fulfilment).toContain("vo2BookHref(appointment?.id)");
     const reminders = readFileSync(join(process.cwd(), "src/components/dashboard/RemindersCard.tsx"), "utf8");
     expect(reminders).toContain("VO2_BOOK_HREF");
     expect(reminders).toContain("isVo2NeedsBookingReminder");

@@ -536,10 +536,46 @@ function FmiScale({ scale, value }: { scale: { stops: number[]; labels: string[]
 
 function BoneSummary({ report }: { report: DexaReportData }) {
   const { tScore, tScorePercent, zScore, zScorePercent } = report.boneSummary;
-  if (tScore === null && zScore === null) return null;
+  const diagnostic = report.diagnosticBone;
+  const diagnosticRows = [
+    diagnostic?.spineTScore !== null && diagnostic?.spineTScore !== undefined
+      ? { label: "Spine T-score", value: diagnostic.spineTScore }
+      : null,
+    diagnostic?.spineZScore !== null && diagnostic?.spineZScore !== undefined
+      ? { label: "Spine Z-score", value: diagnostic.spineZScore }
+      : null,
+    diagnostic?.hipLeftTScore !== null && diagnostic?.hipLeftTScore !== undefined
+      ? { label: "Left hip T-score", value: diagnostic.hipLeftTScore }
+      : null,
+    diagnostic?.hipLeftZScore !== null && diagnostic?.hipLeftZScore !== undefined
+      ? { label: "Left hip Z-score", value: diagnostic.hipLeftZScore }
+      : null,
+    diagnostic?.hipRightTScore !== null && diagnostic?.hipRightTScore !== undefined
+      ? { label: "Right hip T-score", value: diagnostic.hipRightTScore }
+      : null,
+    diagnostic?.hipRightZScore !== null && diagnostic?.hipRightZScore !== undefined
+      ? { label: "Right hip Z-score", value: diagnostic.hipRightZScore }
+      : null,
+  ].filter((row): row is { label: string; value: number } => row !== null);
+  if (tScore === null && zScore === null && diagnosticRows.length === 0) return null;
   return (
     <div className="self-start rounded-xl bg-muted/40 p-4">
-      <p className="text-sm font-medium text-foreground">Whole body result for total</p>
+      {diagnosticRows.length > 0 ? (
+        <>
+          <p className="text-sm font-medium text-foreground">Spine and hip scores</p>
+          <dl className="mt-3 space-y-2 text-sm">
+            {diagnosticRows.map((row) => (
+              <div key={row.label} className="flex items-baseline justify-between gap-3">
+                <dt className="text-muted-foreground">{row.label}</dt>
+                <dd className="font-semibold tabular-nums text-foreground">{formatDexaNumber(row.value, 1, 1)}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      ) : null}
+      {tScore === null && zScore === null ? null : (
+      <>
+      <p className={`text-sm font-medium text-foreground ${diagnosticRows.length > 0 ? "mt-4" : ""}`}>Whole body result for total</p>
       <dl className="mt-3 space-y-2 text-sm">
         {zScore !== null && (
           <div className="flex items-baseline justify-between gap-3">
@@ -571,6 +607,8 @@ function BoneSummary({ report }: { report: DexaReportData }) {
       <p className="mt-3 text-xs text-muted-foreground">
         Bone density from a whole body scan is not for diagnostic use.
       </p>
+      </>
+      )}
     </div>
   );
 }

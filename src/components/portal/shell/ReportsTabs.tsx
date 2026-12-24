@@ -13,7 +13,7 @@ export function ReportsTabs() {
   const activeTab = resolveReportsTab(pathname);
 
   // Trends needs blood results, so it waits until we know the member has them.
-  // The Whole health report, the DEXA report and the VO2 report do not wait for blood results, so they are always offered.
+  // The DEXA report and the VO2 report do not wait for blood results, so they are always offered.
   const allowed = visibleReportsTabs({ hasHealthResults: hasPortalFeature(portal, "biomarkerResults") });
   // A member already on a tab always sees the row, so there is a way back to Reports.
   const tabs = allowed.some((tab) => tab.id === activeTab) ? allowed : REPORTS_TABS;

@@ -7,7 +7,7 @@ import { useApi } from "@/hooks/useApi";
 import { PortalPageHeader } from "@/components/portal/common/PortalPageHeader";
 import { PortalEmptyState, PortalErrorState } from "@/components/portal/common/PortalStates";
 import { ListPageSkeleton } from "@/components/portal/skeletons/PortalSkeletons";
-import { DexaScans } from "@/components/dexa/DexaScans";
+import { DexaAnalysisReport } from "@/components/dexa/DexaAnalysisReport";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import type { DexaScanView } from "@/lib/dexa/service";
@@ -49,14 +49,14 @@ export function MemberDexa() {
           title: "Awaiting your DEXA results",
           message:
             "Your scan is complete. Your care team will add the report here once it is uploaded.",
-          href: MEMBER_ROUTES.dexaBook as string | null,
+          href: (status?.bookHref || MEMBER_ROUTES.dexaBook) as string | null,
           label: "Booking & referral" as string | null,
         }
       : openBooked
         ? {
             title: "No DEXA report on your file yet",
             message: "Your scan is booked. The report appears here after your appointment.",
-            href: MEMBER_ROUTES.dexaBook,
+            href: status?.bookHref || MEMBER_ROUTES.dexaBook,
             label: "View your booking",
           }
         : needsBooking
@@ -92,25 +92,5 @@ export function MemberDexa() {
     );
   }
 
-  const showBookingLink = Boolean(status?.purchased);
-
-  return (
-    <div className="space-y-6">
-      <PortalPageHeader
-        title="DEXA"
-        description={DESCRIPTION}
-        actions={
-          showBookingLink ? (
-            <Button asChild variant="outline" className="rounded-full">
-              <Link href={MEMBER_ROUTES.dexaBook}>Booking & referral</Link>
-            </Button>
-          ) : undefined
-        }
-      />
-      <DexaScans
-        scans={scans}
-        fileHref={(scan, index) => `/api/portal/dexa/${scan.id}/files/${index}`}
-      />
-    </div>
-  );
+  return <DexaAnalysisReport closeHref={MEMBER_ROUTES.reports} />;
 }

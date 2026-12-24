@@ -419,7 +419,7 @@ export function ServicePanel({
             </p>
             {paid ? null : (
               <Button asChild className="h-14 w-full rounded-[14px] text-base">
-                <Link href={MEMBER_ROUTES.vo2Book}>Booking details</Link>
+                <Link href={vo2Fulfilment?.status?.bookHref || MEMBER_ROUTES.vo2Book}>Booking details</Link>
               </Button>
             )}
           </div>
@@ -434,7 +434,7 @@ export function ServicePanel({
             </p>
             {paid ? null : (
               <Button asChild className="h-14 w-full rounded-[14px] text-base">
-                <Link href={MEMBER_ROUTES.dexaBook}>Booking & referral</Link>
+                <Link href={dexaFulfilment?.status?.bookHref || MEMBER_ROUTES.dexaBook}>Booking & referral</Link>
               </Button>
             )}
           </div>

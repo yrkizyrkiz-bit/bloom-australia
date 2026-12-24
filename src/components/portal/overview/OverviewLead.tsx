@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { GeorgeMascot } from "@/components/george/GeorgeMascot";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,6 +17,8 @@ import {
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
 import { clinicComingUpAdvice, clinicComingUpTasks } from "@/lib/portal/clinic-coming-up";
+import { markDexaResultsViewed, readDexaResultsViewed } from "@/lib/portal/dexa-results-viewed";
+import { markVo2ResultsViewed, readVo2ResultsViewed } from "@/lib/portal/vo2-results-viewed";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import type { OverviewStyle } from "@/lib/portal/overview-style";
 import { ConsultationVideo } from "@/components/portal/journey/ConsultationVideo";
@@ -54,13 +56,27 @@ export function OverviewLead({
   );
   const { data: dexaData } = useApi<{ status: DexaFulfilmentStatus }>("/api/portal/dexa/fulfilment");
   const { data: vo2Data } = useApi<{ status: Vo2FulfilmentStatus }>("/api/portal/vo2/fulfilment");
+  const dexaAppointmentId = dexaData?.status?.appointment?.id ?? null;
+  const vo2AppointmentId = vo2Data?.status?.appointment?.id ?? null;
+  const [dexaResultsViewed, setDexaResultsViewed] = useState<boolean | null>(null);
+  const [vo2ResultsViewed, setVo2ResultsViewed] = useState<boolean | null>(null);
+  useEffect(() => {
+    setDexaResultsViewed(readDexaResultsViewed(user?.id, dexaAppointmentId));
+  }, [dexaAppointmentId, user?.id]);
+  useEffect(() => {
+    setVo2ResultsViewed(readVo2ResultsViewed(user?.id, vo2AppointmentId));
+  }, [vo2AppointmentId, user?.id]);
   const steps = data?.journey?.steps ?? [];
   const due = steps.filter((step) => step.state === "CURRENT" || step.state === "UPCOMING");
   const plan = useMemo(() => {
     const base = planTasks(journeyLoading ? [] : steps);
     const dexa = dexaData?.status;
     const vo2 = vo2Data?.status;
-    const clinicTasks = clinicComingUpTasks(dexa, vo2);
+    const clinicTasks = clinicComingUpTasks(dexa, vo2, {
+      // Hold the ready row until this browser has checked whether it was already opened.
+      dexaResultsViewed: dexaResultsViewed !== false,
+      vo2ResultsViewed: vo2ResultsViewed !== false,
+    });
 
     if (clinicTasks.length === 0) return base;
 
@@ -69,7 +85,7 @@ export function OverviewLead({
       ...base.tasks.filter((task) => !task.id.startsWith("dexa-") && !task.id.startsWith("vo2-")),
     ].slice(0, 2);
     return { advice: clinicComingUpAdvice(firstName, clinicTasks[0], dexa, vo2), tasks };
-  }, [dexaData?.status, firstName, journeyLoading, steps, vo2Data?.status]);
+  }, [dexaData?.status, dexaResultsViewed, firstName, journeyLoading, steps, vo2Data?.status, vo2ResultsViewed]);
 
   const ageGap =
     biologicalAge != null && chronologicalAge != null
@@ -253,7 +269,23 @@ export function OverviewLead({
               <ul className="mt-3 flex flex-col gap-1.5 md:flex-1 md:justify-evenly">
                 {plan.tasks.slice(0, 2).map((task) => (
                   <li key={task.id}>
-                    <PlanTaskRow task={task} style={style} />
+                    <PlanTaskRow
+                      task={task}
+                      style={style}
+                      onOpen={
+                        task.id === "dexa-results"
+                          ? () => {
+                              markDexaResultsViewed(user?.id, dexaAppointmentId);
+                              setDexaResultsViewed(true);
+                            }
+                          : task.id === "vo2-results"
+                            ? () => {
+                                markVo2ResultsViewed(user?.id, vo2AppointmentId);
+                                setVo2ResultsViewed(true);
+                              }
+                            : undefined
+                      }
+                    />
                   </li>
                 ))}
               </ul>
@@ -265,7 +297,15 @@ export function OverviewLead({
   );
 }
 
-function PlanTaskRow({ task, style }: { task: PlanTask; style: OverviewStyle }) {
+function PlanTaskRow({
+  task,
+  style,
+  onOpen,
+}: {
+  task: PlanTask;
+  style: OverviewStyle;
+  onOpen?: () => void;
+}) {
   const dark = style === "dark";
   const className = dark
     ? "flex items-center justify-between gap-3 rounded-2xl border border-[#eadfdc] bg-white px-3 py-2.5 shadow-[0_10px_24px_-20px_rgba(0,0,0,0.45)]"
@@ -285,7 +325,7 @@ function PlanTaskRow({ task, style }: { task: PlanTask; style: OverviewStyle }) 
     </>
   );
   return task.href ? (
-    <Link href={task.href} className={className}>
+    <Link href={task.href} className={className} onClick={onOpen}>
       {body}
     </Link>
   ) : (

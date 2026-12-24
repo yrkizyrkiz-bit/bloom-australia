@@ -43,7 +43,6 @@ import {
 } from "@/lib/triage/enrolled-programs";
 import { useAuth } from "@/contexts/AuthContext";
 import { HolisticReportReviewDialog } from "@/components/admin/HolisticReportReviewDialog";
-import { WholeHealthReviewQueue } from "@/components/admin/WholeHealthReviewQueue";
 import { NewBookingDialog } from "@/components/admin/NewBookingDialog";
 
 interface MedicalCondition {
@@ -296,7 +295,6 @@ export default function TriageQueuePage() {
     }>
   >([]);
   const [reportDoctors, setReportDoctors] = useState<Doctor[]>([]);
-  const [wholeHealthCount, setWholeHealthCount] = useState(0);
   const [reportDialog, setReportDialog] = useState<{
     userId: string;
     mode: "view" | "edit" | "assign";
@@ -393,13 +391,6 @@ export default function TriageQueuePage() {
           setPendingReports(data.items);
           if (data.doctors) setReportDoctors(data.doctors);
         }
-      })
-      .catch(() => {});
-    // The Whole health queue loads itself when its tab opens; this is only for the tab's count.
-    fetch("/api/admin/whole-health-reports")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (typeof data?.count === "number") setWholeHealthCount(data.count);
       })
       .catch(() => {});
   }, []);
@@ -926,9 +917,9 @@ export default function TriageQueuePage() {
             <TabsTrigger value="reports_pending" className="flex items-center gap-1">
               <FileText className="w-4 h-4" />
               Reports pending approval
-              {pendingReports.length + wholeHealthCount > 0 && (
+              {pendingReports.length > 0 && (
                 <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
-                  {pendingReports.length + wholeHealthCount}
+                  {pendingReports.length}
                 </Badge>
               )}
             </TabsTrigger>
@@ -1006,7 +997,6 @@ export default function TriageQueuePage() {
         </TabsContent>
 
         <TabsContent value="reports_pending" className="mt-4 space-y-8">
-          <WholeHealthReviewQueue search={searchTerm} onCount={setWholeHealthCount} />
           <h3 className="text-base font-semibold">George&apos;s health reports</h3>
           {loading ? (
             <div className="flex justify-center py-16">

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Activity,
   CalendarDays,
@@ -74,9 +75,12 @@ const cardShadow = "shadow-[0_18px_40px_-24px_rgba(26,26,26,0.55)]";
 
 /** Member VO2 book / appointment screen — Sanative overview card language. */
 export function Vo2BookView() {
-  const { data, isLoading, error, refetch } = useApi<{ status: Vo2FulfilmentStatus }>(
-    "/api/portal/vo2/fulfilment"
-  );
+  const searchParams = useSearchParams();
+  const appointmentId = searchParams.get("appointmentId")?.trim() || null;
+  const fulfilmentUrl = appointmentId
+    ? `/api/portal/vo2/fulfilment?appointmentId=${encodeURIComponent(appointmentId)}`
+    : "/api/portal/vo2/fulfilment";
+  const { data, isLoading, error, refetch } = useApi<{ status: Vo2FulfilmentStatus }>(fulfilmentUrl);
   const [saving, setSaving] = useState(false);
   const [showBooking, setShowBooking] = useState(false);
 

@@ -333,12 +333,47 @@ model DexaScan {
   /// The original PDFs and the scan pictures. The bytes live in Cloudflare R2.
   files            Json?
   importedByUserId String?
+  /// uploaded | extracted | drafted | published | failed. Members only see published.
+  state            String    @default("published")
+  /// Derived metrics, AI draft, reviewer edits and publish history.
+  analysis         Json?
+  publishedAt      DateTime?
+  reviewerId       String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, scanDate])
   @@index([userId])
+  @@index([userId, state])
+}
+
+/// Editable DEXA status bands. The member page and the AI both read status from here.
+model DexaReferenceRange {
+  id        String   @id @default(cuid())
+  metricKey String
+  /// female, male, or any
+  sex       String
+  ageMin    Int
+  ageMax    Int
+  /// Ordered display segments: { min?, max?, status }[]
+  segments  Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@unique([metricKey, sex, ageMin, ageMax])
+  @@index([metricKey])
+}
+
+/// Clinical coefficients used when drafting DEXA advice. Set by the clinical lead.
+model DexaClinicalConfig {
+  id                 String   @id @default("default")
+  proteinGPerKg      Float    @default(1.6)
+  cardioMinPerWeek   Int      @default(150)
+  calciumMgPerDay    Int      @default(1000)
+  vitaminDIuPerDay   Int      @default(1000)
+  updatedAt          DateTime @updatedAt
+  updatedBy          String?
 }
 
 /// One VO2 max test on a member's file. Staff import it from the analyser's two export files

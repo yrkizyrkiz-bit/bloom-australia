@@ -48,6 +48,10 @@ import { rescheduleDialogKind } from "@/lib/admin/reschedule-dialog-kind";
 import { CancelBookingDialog } from "@/components/admin/CancelBookingDialog";
 import { BookingChangeHistory } from "@/components/admin/BookingChangeHistory";
 import {
+  MemberBookingDetailsDialog,
+  type MemberBookingDetails,
+} from "@/components/admin/MemberBookingDetailsDialog";
+import {
   MemberQuizAssessmentTabs,
   type PortalQuizSubmissionView,
 } from "@/components/admin/MemberProgramQuizTabs";
@@ -332,6 +336,7 @@ export default function CustomerDetailPage() {
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(null);
   const [rescheduleBooking, setRescheduleBooking] = useState<Record<string, unknown> | null>(null);
   const [cancelBooking, setCancelBooking] = useState<Record<string, unknown> | null>(null);
+  const [selectedBooking, setSelectedBooking] = useState<Record<string, unknown> | null>(null);
   const [expandedLabDates, setExpandedLabDates] = useState<string[]>([]);
   const [gymLocations, setGymLocations] = useState<Array<{ id: string; label: string }>>([]);
 
@@ -687,6 +692,27 @@ export default function CustomerDetailPage() {
   const weightLogs = (assessmentData?.weightLogs as Array<Record<string, unknown>>) || [];
   const invoices = (assessmentData?.invoices as Array<Record<string, unknown>>) || [];
   const bookings = (assessmentData?.bookings as Array<Record<string, unknown>>) || [];
+  const latestConsult = bookings.find((booking) => booking.source === "consultation");
+  const canUpdateBookingStatus = user?.role !== "DOCTOR";
+  const toBookingDetails = (booking: Record<string, unknown>): MemberBookingDetails => ({
+    id: String(booking.id),
+    status: String(booking.status || ""),
+    scheduledAt:
+      typeof booking.scheduledAt === "string"
+        ? booking.scheduledAt
+        : new Date(booking.scheduledAt as string).toISOString(),
+    duration: typeof booking.duration === "number" ? booking.duration : null,
+    location: typeof booking.location === "string" ? booking.location : null,
+    online: booking.online === true,
+    typeLabel: typeof booking.typeLabel === "string" ? booking.typeLabel : null,
+    title: typeof booking.title === "string" ? booking.title : null,
+    doctorName: typeof booking.doctorName === "string" ? booking.doctorName : null,
+    assignedName: typeof booking.assignedName === "string" ? booking.assignedName : null,
+    bookedBy: typeof booking.bookedBy === "string" ? booking.bookedBy : null,
+    bookedAt: typeof booking.bookedAt === "string" ? booking.bookedAt : null,
+    source: typeof booking.source === "string" ? booking.source : null,
+    type: typeof booking.type === "string" ? booking.type : null,
+  });
   const prescriptions = (assessmentData?.prescriptions as Array<Record<string, unknown>>) || [];
   const subscription = assessmentData?.subscription as {
     program?: string;
@@ -2191,18 +2217,31 @@ export default function CustomerDetailPage() {
                     const scheduledAt = typeof b.scheduledAt === "string"
                       ? b.scheduledAt
                       : (b.scheduledAt as Date)?.toISOString?.() || String(b.scheduledAt);
+                    const typeLabel = typeof b.typeLabel === "string" ? b.typeLabel : null;
+                    const location = typeof b.location === "string" ? b.location : null;
                     return (
                       <div key={b.id as string} className="p-3 border rounded-lg mb-3 space-y-2">
-                        <div className="flex justify-between items-start gap-2">
-                          <div>
-                            <p className="font-medium">{new Date(scheduledAt).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {new Date(scheduledAt).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })}
-                              {b.doctorName ? ` • ${b.doctorName as string}` : ""}
-                            </p>
+                        <button
+                          type="button"
+                          className="w-full text-left rounded-md hover:bg-muted/40 -m-1 p-1"
+                          aria-label={`Open booking ${typeLabel || "details"}`}
+                          onClick={() => setSelectedBooking(b)}
+                        >
+                          <div className="flex justify-between items-start gap-2">
+                            <div>
+                              <p className="font-medium">{new Date(scheduledAt).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}</p>
+                              {typeLabel && (
+                                <p className="text-sm text-foreground">{typeLabel}</p>
+                              )}
+                              <p className="text-xs text-muted-foreground">
+                                {new Date(scheduledAt).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })}
+                                {b.doctorName ? ` • ${b.doctorName as string}` : ""}
+                                {location ? ` • ${location}` : ""}
+                              </p>
+                            </div>
+                            <Badge>{status}</Badge>
                           </div>
-                          <Badge>{status}</Badge>
-                        </div>
+                        </button>
                         {manageable && (
                           <div className="flex gap-2">
                             <Button
@@ -2440,12 +2479,12 @@ export default function CustomerDetailPage() {
                     <p className="text-xs text-muted-foreground">{new Date(customer.createdAt).toLocaleDateString()}</p>
                   </div>
                 </div>
-                {bookings[0] && (
+                {latestConsult && (
                   <div className="flex gap-3">
                     <div className="w-2 h-2 mt-2 rounded-full bg-blue-500" />
                     <div>
                       <p className="text-sm font-medium">Consultation</p>
-                      <p className="text-xs text-muted-foreground">{new Date((bookings[0] as Record<string, unknown>).scheduledAt as string).toLocaleDateString()}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(latestConsult.scheduledAt as string).toLocaleDateString()}</p>
                     </div>
                   </div>
                 )}
@@ -2606,6 +2645,42 @@ export default function CustomerDetailPage() {
           open={showValdImport}
           onOpenChange={setShowValdImport}
           onImported={() => setValdVersion((version) => version + 1)}
+        />
+      )}
+
+      {selectedBooking && customer && (
+        <MemberBookingDetailsDialog
+          open={!!selectedBooking}
+          onOpenChange={(open) => !open && setSelectedBooking(null)}
+          booking={toBookingDetails(selectedBooking)}
+          patientName={`${customer.firstName} ${customer.lastName}`.trim()}
+          patientEmail={customer.email}
+          canUpdateStatus={canUpdateBookingStatus}
+          onStatusChanged={(bookingId, status) => {
+            setSelectedBooking((current) =>
+              current && current.id === bookingId ? { ...current, status } : current
+            );
+            fetchData();
+          }}
+          onReschedule={(booking) => {
+            setSelectedBooking(null);
+            setRescheduleBooking({
+              ...selectedBooking,
+              id: booking.id,
+              scheduledAt: booking.scheduledAt,
+              source: booking.source,
+              type: booking.type,
+              location: booking.location,
+            });
+          }}
+          onCancel={(booking) => {
+            setSelectedBooking(null);
+            setCancelBooking({
+              ...selectedBooking,
+              id: booking.id,
+              scheduledAt: booking.scheduledAt,
+            });
+          }}
         />
       )}
 

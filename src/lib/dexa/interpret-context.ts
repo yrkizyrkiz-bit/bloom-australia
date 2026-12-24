@@ -6,11 +6,20 @@ import { prisma } from "@/lib/prisma";
 import { checkDexaReport } from "@/lib/dexa/report";
 import { checkValdReport } from "@/lib/vald/report";
 import { checkVo2Report } from "@/lib/vo2/report";
-import { ageOn } from "@/lib/whole-health/facts";
 import { buildDexaFacts, type DexaFactsInput } from "./interpret-facts";
 import type { DexaDemographics } from "./reference";
 
 const day = (value: Date) => value.toISOString().slice(0, 10);
+
+function ageOn(dateOfBirth: Date | string | null | undefined, on: Date): number | null {
+  if (!dateOfBirth) return null;
+  const born = dateOfBirth instanceof Date ? dateOfBirth : new Date(dateOfBirth);
+  if (Number.isNaN(born.getTime())) return null;
+  let age = on.getUTCFullYear() - born.getUTCFullYear();
+  const month = on.getUTCMonth() - born.getUTCMonth();
+  if (month < 0 || (month === 0 && on.getUTCDate() < born.getUTCDate())) age -= 1;
+  return age >= 0 && age <= 120 ? age : null;
+}
 
 function sexOf(gender: string | null | undefined): "female" | "male" | null {
   if (typeof gender !== "string") return null;
@@ -59,7 +68,7 @@ export async function loadDexaInterpretInput(
       orderBy: { testedAt: "asc" },
     }),
     prisma.dexaScan.findMany({
-      where: { userId },
+      where: { userId, state: "published" },
       select: { id: true, scanDate: true, report: true },
       orderBy: { scanDate: "desc" },
     }),

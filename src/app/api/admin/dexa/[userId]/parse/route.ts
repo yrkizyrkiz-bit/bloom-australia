@@ -3,6 +3,7 @@ import { requireClinicalStaff } from "@/lib/auth/require-clinical-staff";
 import { dexaFilesFromForm } from "@/lib/dexa/form";
 import { dexaFilesError } from "@/lib/dexa/import-policy";
 import { memberBirthDateCheck, readDexaFiles } from "@/lib/dexa/service";
+import { extractDexaWithClaude } from "@/lib/dexa/spec-extract";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -34,26 +35,32 @@ export async function POST(request: NextRequest, context: { params: Promise<{ us
       return NextResponse.json({ error: filesError }, { status: 400, headers: NO_STORE });
     }
 
-    let read: Awaited<ReturnType<typeof readDexaFiles>>;
+    let read: Awaited<ReturnType<typeof readDexaFiles>> = { parsed: null, images: [] };
     try {
       read = await readDexaFiles(files);
     } catch {
-      return NextResponse.json({ error: UNREADABLE }, { status: 422, headers: NO_STORE });
+      read = { parsed: null, images: [] };
     }
-    if (!read.parsed) {
-      return NextResponse.json({ error: UNREADABLE }, { status: 422, headers: NO_STORE });
+    let parsed = read.parsed;
+    if (!parsed) {
+      const pdf = files.find((file) => file.fileName.toLowerCase().endsWith(".pdf")) ?? files[0];
+      const extracted = pdf ? await extractDexaWithClaude(pdf.bytes).catch(() => null) : null;
+      if (!extracted) {
+        return NextResponse.json({ error: UNREADABLE }, { status: 422, headers: NO_STORE });
+      }
+      parsed = { report: extracted, warnings: ["Read with AI extraction. Check every number against the PDF."], problems: [], birthDate: null };
     }
 
-    const birthDate = await memberBirthDateCheck(userId, read.parsed.birthDate);
+    const birthDate = await memberBirthDateCheck(userId, parsed.birthDate);
     if (birthDate === null) {
       return NextResponse.json({ error: "We could not find that member" }, { status: 404, headers: NO_STORE });
     }
 
     return NextResponse.json(
       {
-        report: read.parsed.report,
-        warnings: read.parsed.warnings,
-        problems: read.parsed.problems,
+        report: parsed.report,
+        warnings: parsed.warnings,
+        problems: parsed.problems,
         birthDate,
         images: read.images.map((image) => ({
           caption: image.caption,

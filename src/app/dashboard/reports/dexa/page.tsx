@@ -1,8 +1,8 @@
 "use client";
 
-import { DexaReferenceReport } from "@/components/dexa/DexaReferenceReport";
+import { DexaAnalysisReport } from "@/components/dexa/DexaAnalysisReport";
 
-/** Reports, DEXA report: published comparisons for the measurements on the member's scans. */
+/** Reports, DEXA report: the reviewed analysis for the member's published scans. */
 export default function DexaReportPage() {
-  return <DexaReferenceReport />;
+  return <DexaAnalysisReport />;
 }

@@ -10,10 +10,12 @@ import {
   DEXA_BOOK_HREF,
   DEXA_BOOK_SUBTITLE,
   DEXA_FULFILMENT_MARKER,
-  dexaScanBelongsToAppointment,
+  dexaAppointmentHasReport,
+  dexaBookHref,
   isDexaAppointmentTitle,
   isDexaNeedsBookingReminder,
   isDexaReminderText,
+  type DexaVisitRef,
 } from "@/lib/dexa/fulfilment-shared";
 import {
   VO2_BOOK_HREF,
@@ -22,7 +24,9 @@ import {
   isVo2AppointmentTitle,
   isVo2NeedsBookingReminder,
   isVo2ReminderText,
-  vo2TestBelongsToAppointment,
+  vo2AppointmentHasReport,
+  vo2BookHref,
+  type Vo2VisitRef,
 } from "@/lib/vo2/fulfilment-shared";
 import { dayKeyLabel, monthYearLabel, parseDayKey } from "./date-labels";
 import { MEMBER_ROUTES } from "./navigation";
@@ -179,8 +183,12 @@ export interface TimelineInput {
   latestDexaScanAt?: string | null;
   /** When the latest DEXA scan was imported. Used to match a scan to a visit. */
   latestDexaScanCreatedAt?: string | null;
+  /** Import times for every DEXA scan. Each report attaches to one visit. */
+  dexaScanCreatedAts?: readonly string[] | null;
   /** When the latest VO2 test was imported. Used to match a test to a visit. */
   latestVo2TestCreatedAt?: string | null;
+  /** Import times for every VO2 test. Each report attaches to one visit. */
+  vo2TestCreatedAts?: readonly string[] | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -424,13 +432,52 @@ const APPOINTMENT_TITLE: Record<string, string> = {
   GENERAL: "Appointment",
 };
 
-function clinicRecordLink(title: string | null | undefined): {
+function clinicRecordLink(
+  title: string | null | undefined,
+  appointmentId: string
+): {
   href?: string;
   hrefLabel?: string;
 } {
-  if (isDexaAppointmentTitle(title)) return { href: DEXA_BOOK_HREF, hrefLabel: "View" };
-  if (isVo2AppointmentTitle(title)) return { href: VO2_BOOK_HREF, hrefLabel: "View" };
+  if (isDexaAppointmentTitle(title)) return { href: dexaBookHref(appointmentId), hrefLabel: "View" };
+  if (isVo2AppointmentTitle(title)) return { href: vo2BookHref(appointmentId), hrefLabel: "View" };
   return {};
+}
+
+function dexaVisitHasReport(
+  appointment: TimelineAppointmentInput,
+  visits: readonly DexaVisitRef[],
+  scanCreatedAts: readonly string[],
+  latestDexaScanCreatedAt: string | null,
+  latestDexaScanAt: string | null
+): boolean {
+  const createdAts = scanCreatedAts.length
+    ? scanCreatedAts
+    : latestDexaScanCreatedAt
+      ? [latestDexaScanCreatedAt]
+      : [];
+  if (createdAts.length) {
+    return dexaAppointmentHasReport(appointment.id, createdAts, visits);
+  }
+  // Legacy callers only know that a scan exists. Keep that visit completed then.
+  return Boolean(latestDexaScanAt && toDate(latestDexaScanAt));
+}
+
+function vo2VisitHasReport(
+  appointment: TimelineAppointmentInput,
+  visits: readonly Vo2VisitRef[],
+  testCreatedAts: readonly string[],
+  latestVo2TestCreatedAt: string | null
+): boolean {
+  const createdAts = testCreatedAts.length
+    ? testCreatedAts
+    : latestVo2TestCreatedAt
+      ? [latestVo2TestCreatedAt]
+      : [];
+  if (createdAts.length) {
+    return vo2AppointmentHasReport(appointment.id, createdAts, visits);
+  }
+  return false;
 }
 
 function appointmentDraft(
@@ -440,7 +487,11 @@ function appointmentDraft(
   latestPanelKey: string | null,
   latestDexaScanAt: string | null,
   latestDexaScanCreatedAt: string | null,
-  latestVo2TestCreatedAt: string | null
+  dexaScanCreatedAts: readonly string[],
+  dexaVisits: readonly DexaVisitRef[],
+  latestVo2TestCreatedAt: string | null,
+  vo2TestCreatedAts: readonly string[],
+  vo2Visits: readonly Vo2VisitRef[]
 ): Draft | null {
   const at = toDate(appointment.scheduledAt);
   if (!at) return null;
@@ -449,7 +500,7 @@ function appointmentDraft(
   const dexa = isDexaAppointmentTitle(appointment.title);
   const vo2 = isVo2AppointmentTitle(appointment.title);
   const clinicBook = dexa || vo2;
-  const clinicHref = dexa ? DEXA_BOOK_HREF : vo2 ? VO2_BOOK_HREF : MEMBER_ROUTES.careTeam;
+  const clinicHref = dexa ? dexaBookHref(appointment.id) : vo2 ? vo2BookHref(appointment.id) : MEMBER_ROUTES.careTeam;
   const duration = minutes(appointment.duration);
   const end = at.getTime() + (duration ?? 0) * 60_000;
   const future = end >= now.getTime();
@@ -469,7 +520,7 @@ function appointmentDraft(
     allDay: false,
     durationMinutes: duration,
   };
-  const record = clinicRecordLink(appointment.title);
+  const record = clinicRecordLink(appointment.title, appointment.id);
 
   if (appointment.status === "CANCELLED") {
     return { ...base, state: "cancelled", section: "past", ...record };
@@ -512,11 +563,25 @@ function appointmentDraft(
 
   if (appointment.status === "COMPLETED") {
     if (dexa) {
-      // Clinical scanDate can predate the booking. Match the import to this visit.
-      const reportIn =
-        appointment.createdAt && latestDexaScanCreatedAt
-          ? dexaScanBelongsToAppointment(latestDexaScanCreatedAt, appointment.createdAt)
-          : Boolean(latestDexaScanAt && toDate(latestDexaScanAt));
+      // A visit marked completed before its booked time is still ahead of the member.
+      if (future) {
+        return {
+          ...base,
+          state: "booked",
+          section: "upcoming",
+          details: [location ? `Where: ${location}` : null, durationLine(duration), CHANGE_HELP],
+          href: clinicHref,
+          hrefLabel: "View",
+        };
+      }
+      // Clinical scanDate can predate the booking. A report counts only after this visit.
+      const reportIn = dexaVisitHasReport(
+        appointment,
+        dexaVisits,
+        dexaScanCreatedAts,
+        latestDexaScanCreatedAt,
+        latestDexaScanAt
+      );
       const recent = now.getTime() - at.getTime() <= AWAITING_RESULTS_WINDOW_DAYS * 86_400_000;
       if (!reportIn && recent) {
         return {
@@ -526,7 +591,7 @@ function appointmentDraft(
           details: [
             "Your scan is complete. Open your record for the referral and progress — results appear once your care team uploads the report.",
           ],
-          href: DEXA_BOOK_HREF,
+          href: clinicHref,
           hrefLabel: "View",
         };
       }
@@ -538,15 +603,28 @@ function appointmentDraft(
         href: MEMBER_ROUTES.dexa,
         hrefLabel: "View scans",
         hrefNeedsHealth: true,
-        secondaryHref: DEXA_BOOK_HREF,
+        secondaryHref: clinicHref,
         secondaryHrefLabel: "Booking & referral",
       };
     }
     if (vo2) {
-      const reportIn =
-        appointment.createdAt && latestVo2TestCreatedAt
-          ? vo2TestBelongsToAppointment(latestVo2TestCreatedAt, appointment.createdAt)
-          : Boolean(latestVo2TestCreatedAt);
+      // A visit marked completed before its booked time is still ahead of the member.
+      if (future) {
+        return {
+          ...base,
+          state: "booked",
+          section: "upcoming",
+          details: [location ? `Where: ${location}` : null, durationLine(duration), CHANGE_HELP],
+          href: clinicHref,
+          hrefLabel: "View",
+        };
+      }
+      const reportIn = vo2VisitHasReport(
+        appointment,
+        vo2Visits,
+        vo2TestCreatedAts,
+        latestVo2TestCreatedAt
+      );
       const recent = now.getTime() - at.getTime() <= AWAITING_RESULTS_WINDOW_DAYS * 86_400_000;
       if (!reportIn && recent) {
         return {
@@ -556,7 +634,7 @@ function appointmentDraft(
           details: [
             "Your assessment is complete. Results appear once your care team uploads the report.",
           ],
-          href: VO2_BOOK_HREF,
+          href: clinicHref,
           hrefLabel: "View",
         };
       }
@@ -567,7 +645,7 @@ function appointmentDraft(
         href: MEMBER_ROUTES.vo2,
         hrefLabel: "View VO2",
         hrefNeedsHealth: true,
-        secondaryHref: VO2_BOOK_HREF,
+        secondaryHref: clinicHref,
         secondaryHrefLabel: "Booking details",
       };
     }
@@ -749,7 +827,27 @@ export function buildMemberTimeline(input: TimelineInput): MemberTimeline {
 
   const latestDexaScanAt = input.latestDexaScanAt ?? null;
   const latestDexaScanCreatedAt = input.latestDexaScanCreatedAt ?? null;
+  const dexaScanCreatedAts = (input.dexaScanCreatedAts ?? []).filter(
+    (value): value is string => Boolean(value)
+  );
   const latestVo2TestCreatedAt = input.latestVo2TestCreatedAt ?? null;
+  const vo2TestCreatedAts = (input.vo2TestCreatedAts ?? []).filter(
+    (value): value is string => Boolean(value)
+  );
+  const dexaVisits: DexaVisitRef[] = (input.appointments ?? [])
+    .filter((appointment) => isDexaAppointmentTitle(appointment.title))
+    .map((appointment) => ({
+      id: appointment.id,
+      scheduledAt: appointment.scheduledAt,
+      status: appointment.status,
+    }));
+  const vo2Visits: Vo2VisitRef[] = (input.appointments ?? [])
+    .filter((appointment) => isVo2AppointmentTitle(appointment.title))
+    .map((appointment) => ({
+      id: appointment.id,
+      scheduledAt: appointment.scheduledAt,
+      status: appointment.status,
+    }));
 
   const drafts: Array<Draft | null> = [
     ...(input.bookings ?? []).map((booking) => bookingDraft(booking, now)),
@@ -761,7 +859,11 @@ export function buildMemberTimeline(input: TimelineInput): MemberTimeline {
         latestPanelKey,
         latestDexaScanAt,
         latestDexaScanCreatedAt,
-        latestVo2TestCreatedAt
+        dexaScanCreatedAts,
+        dexaVisits,
+        latestVo2TestCreatedAt,
+        vo2TestCreatedAts,
+        vo2Visits
       )
     ),
     ...(input.reminders ?? []).map((reminder) => reminderDraft(reminder, now, timezone)),

@@ -45,6 +45,10 @@ export interface DexaScanView {
   documents: Array<{ index: number; fileName: string }>;
   /** YYYY-MM-DD the scan was added to the file. */
   importedOn: string;
+  state: string;
+  analysis: unknown;
+  publishedAt: string | null;
+  reviewerId: string | null;
 }
 
 type ServiceResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number };
@@ -109,6 +113,10 @@ function toView(row: {
   report: Prisma.JsonValue;
   files: Prisma.JsonValue | null;
   createdAt: Date;
+  state?: string | null;
+  analysis?: Prisma.JsonValue | null;
+  publishedAt?: Date | null;
+  reviewerId?: string | null;
 }): DexaScanView | null {
   const checked = checkDexaReport(row.report);
   if (!checked.ok) return null;
@@ -124,15 +132,29 @@ function toView(row: {
       file.kind === "report" ? [{ index, fileName: file.fileName }] : []
     ),
     importedOn: row.createdAt.toISOString().slice(0, 10),
+    state: row.state ?? "published",
+    analysis: row.analysis ?? null,
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+    reviewerId: row.reviewerId ?? null,
   };
 }
 
-const VIEW_FIELDS = { id: true, scanDate: true, report: true, files: true, createdAt: true } as const;
+const VIEW_FIELDS = {
+  id: true,
+  scanDate: true,
+  report: true,
+  files: true,
+  createdAt: true,
+  state: true,
+  analysis: true,
+  publishedAt: true,
+  reviewerId: true,
+} as const;
 
 /** Every DEXA scan on a member's file, newest first. */
-export async function listDexaScans(userId: string): Promise<DexaScanView[]> {
+export async function listDexaScans(userId: string, options?: { publishedOnly?: boolean }): Promise<DexaScanView[]> {
   const rows = await prisma.dexaScan.findMany({
-    where: { userId },
+    where: options?.publishedOnly ? { userId, state: "published" } : { userId },
     orderBy: { scanDate: "desc" },
     select: VIEW_FIELDS,
   });
@@ -149,6 +171,9 @@ export async function createDexaScan(input: {
   staffUserId: string | null;
   report: unknown;
   files: readonly DexaSourceFile[];
+  analysis?: unknown;
+  publish?: boolean;
+  reviewerId?: string | null;
 }): Promise<ServiceResult<DexaScanView>> {
   const checked = checkDexaReport(input.report);
   if (!checked.ok) return { ok: false, error: checked.error, status: 400 };
@@ -219,6 +244,10 @@ export async function createDexaScan(input: {
         report: report as unknown as Prisma.InputJsonValue,
         files: stored as unknown as Prisma.InputJsonValue,
         importedByUserId: input.staffUserId,
+        state: input.publish === false ? "drafted" : "published",
+        analysis: (input.analysis ?? null) as Prisma.InputJsonValue,
+        publishedAt: input.publish === false ? null : new Date(),
+        reviewerId: input.publish === false ? null : input.reviewerId ?? input.staffUserId,
       },
       select: VIEW_FIELDS,
     });
@@ -245,11 +274,12 @@ export async function deleteDexaScan(userId: string, scanId: string): Promise<Se
 export async function readDexaFile(
   userId: string,
   scanId: string,
-  index: number
+  index: number,
+  options?: { publishedOnly?: boolean }
 ): Promise<ServiceResult<{ fileName: string; contentType: string; kind: "report" | "image"; bytes: Uint8Array }>> {
   const row = await prisma.dexaScan.findFirst({
-    where: { id: scanId, userId },
-    select: { files: true },
+    where: options?.publishedOnly ? { id: scanId, userId, state: "published" } : { id: scanId, userId },
+    select: { files: true, state: true },
   });
   const file = row ? storedFiles(row.files)[index] : undefined;
   if (!file) return { ok: false, error: "We could not find that file", status: 404 };

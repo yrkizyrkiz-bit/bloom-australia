@@ -72,6 +72,7 @@ const clinicalAdminNavItems: AdminNavItem[] = [
   { href: "/admin/prescriptions", label: "Prescriptions", icon: Pill },
   { href: "/admin/welcome-calls", label: "Welcome Calls", icon: Sparkles },
   { href: "/admin/population-references", label: "Population comparison", icon: BarChart3 },
+  { href: "/admin/dexa-ranges", label: "DEXA ranges", icon: BarChart3 },
 ];
 
 const doctorPrimaryNavItems: AdminNavItem[] = [

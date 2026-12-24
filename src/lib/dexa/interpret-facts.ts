@@ -16,7 +16,18 @@ import type {
 import type { Vo2ReportData } from "@/lib/vo2/report";
 import type { ValdReportData, ValdReading, ValdTile } from "@/lib/vald/report";
 import { vo2PercentileBand } from "@/lib/vo2/display";
-import { valdTileKey } from "@/lib/whole-health/facts";
+
+function valdSlug(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+function valdTileKey(tile: Pick<ValdTile, "test" | "metric">): string {
+  return `${valdSlug(tile.test)}.${valdSlug(tile.metric) || "result"}`;
+}
 
 /** Metabolic / inflammation / nutrient markers useful next to composition — not the full panel. */
 export const DEXA_BLOOD_CONTEXT_IDS = [

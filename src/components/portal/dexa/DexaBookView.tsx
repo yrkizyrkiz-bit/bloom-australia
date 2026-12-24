@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   CalendarDays,
   CalendarPlus,
@@ -75,9 +76,12 @@ const cardShadow = "shadow-[0_18px_40px_-24px_rgba(26,26,26,0.55)]";
 
 /** Member DEXA book / appointment screen — Sanative overview card language. */
 export function DexaBookView() {
-  const { data, isLoading, error, refetch } = useApi<{ status: DexaFulfilmentStatus }>(
-    "/api/portal/dexa/fulfilment"
-  );
+  const searchParams = useSearchParams();
+  const appointmentId = searchParams.get("appointmentId")?.trim() || null;
+  const fulfilmentUrl = appointmentId
+    ? `/api/portal/dexa/fulfilment?appointmentId=${encodeURIComponent(appointmentId)}`
+    : "/api/portal/dexa/fulfilment";
+  const { data, isLoading, error, refetch } = useApi<{ status: DexaFulfilmentStatus }>(fulfilmentUrl);
   const [saving, setSaving] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [showBooking, setShowBooking] = useState(false);

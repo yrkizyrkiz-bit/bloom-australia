@@ -25,6 +25,7 @@ import {
 import { syncMemberQuizArtifacts } from "@/lib/portal/persist-prior-program-quiz";
 import { isProgramQuizIntakeNote } from "@/lib/portal-quiz-display";
 import { collectEnrolledPrograms } from "@/lib/triage/enrolled-programs";
+import { loadMemberRecordBookings } from "@/lib/admin/member-record-bookings";
 
 export async function GET(req: NextRequest) {
   try {
@@ -61,6 +62,10 @@ export async function GET(req: NextRequest) {
       consultationBookings: {
         orderBy: { scheduledAt: "desc" as const },
         take: 20,
+      },
+      appointments: {
+        orderBy: { scheduledAt: "desc" as const },
+        take: 50,
       },
     };
 
@@ -401,6 +406,32 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const bookings = await loadMemberRecordBookings({
+      memberGymLocation: user.gymLocation,
+      patientName: [user.firstName, user.lastName].filter(Boolean).join(" "),
+      consultations: user.consultationBookings || [],
+      appointments: user.appointments || [],
+    }).catch((error) => {
+      console.warn("[customer-assessment] appointment merge failed:", error);
+      return (user.consultationBookings || []).map((b) => ({
+        id: b.id,
+        status: b.status,
+        scheduledAt: b.scheduledAt?.toISOString() ?? null,
+        doctorName: b.doctorName,
+        bookingType: b.bookingType,
+        duration: b.duration,
+        source: "consultation" as const,
+        type: "DOCTOR_CONSULT" as const,
+        typeLabel: "Doctor Consult",
+        title: b.appointmentType || "Doctor Consult",
+        location: "Online",
+        online: true,
+        assignedName: b.doctorName,
+        bookedBy: [user.firstName, user.lastName].filter(Boolean).join(" ") || null,
+        bookedAt: b.createdAt?.toISOString() ?? null,
+      }));
+    });
+
     const paidInvoices = (user.invoices || []).filter((inv) => inv.status === "PAID");
     const firstPaidInvoice = paidInvoices[0];
     const fallbackPlanTier = resolvePlanTierFromStrings({
@@ -484,14 +515,7 @@ export async function GET(req: NextRequest) {
       healthScores,
       prescriptions,
       invoices: user.invoices || [],
-      bookings: (user.consultationBookings || []).map((b) => ({
-        id: b.id,
-        status: b.status,
-        scheduledAt: b.scheduledAt?.toISOString() ?? null,
-        doctorName: b.doctorName,
-        bookingType: b.bookingType,
-        duration: b.duration,
-      })),
+      bookings,
       billingSummary,
       billingOverview,
       programSubscriptions,

@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import {
-  DEXA_BOOK_HREF,
   DEXA_FULFILMENT_MARKER,
+  dexaBookHref,
 } from "@/lib/dexa/fulfilment-shared";
 import {
   SYDNEY_TZ,
@@ -217,7 +217,7 @@ export async function markDexaAttendance(input: {
             : "DEXA appointment cancelled",
       message: memberMessage,
       category: "APPOINTMENT",
-      actionUrl: DEXA_BOOK_HREF,
+      actionUrl: dexaBookHref(updated.id),
     },
   });
 

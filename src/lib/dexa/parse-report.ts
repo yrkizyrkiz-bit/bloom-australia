@@ -4,6 +4,7 @@
  */
 import { pageHas, type LayoutPage } from "@/lib/dexa/layout";
 import { isHologicPage, parseHologicPages } from "@/lib/dexa/parse-hologic";
+import { applyDiagnosticBone, hasDiagnosticBone } from "@/lib/dexa/parse-diagnostic-bone";
 import { isMedixPage, parseMedixPages } from "@/lib/dexa/parse-medix";
 import { dexaReadingProblems, type DexaReportData } from "@/lib/dexa/report";
 
@@ -38,7 +39,9 @@ export function parseDexaPages(pages: readonly LayoutPage[]): DexaParseResult | 
   const hologic = pages.some(isHologicPage);
   if (!medix && !hologic) return null;
 
-  const { report, birthDate } = medix ? parseMedixPages(pages) : parseHologicPages(pages);
+  const parsed = medix ? parseMedixPages(pages) : parseHologicPages(pages);
+  const report = applyDiagnosticBone(pages, parsed.report);
+  const birthDate = parsed.birthDate;
   if (report.composition.length === 0 && report.bone.length === 0 && report.history.length === 0) {
     return null;
   }
@@ -51,6 +54,9 @@ export function parseDexaPages(pages: readonly LayoutPage[]): DexaParseResult | 
     warnings.push("The body composition table has no total row. Check it against the report.");
   }
   if (report.bone.length === 0) warnings.push("No bone table was found in this file.");
+  if (!hasDiagnosticBone(report)) {
+    warnings.push("Spine and hip scores were not found on this file. Whole-body bone density is not a diagnostic site scan.");
+  }
   if (report.sex === null) warnings.push("The sex on the report was not found.");
 
   return { report, birthDate, warnings, problems: dexaReadingProblems(report) };

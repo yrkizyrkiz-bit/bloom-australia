@@ -28,7 +28,7 @@ export async function GET() {
     const since = new Date(now);
     since.setUTCFullYear(since.getUTCFullYear() - HISTORY_YEARS);
 
-    const [member, bookings, appointments, reminders, goals, results, latestDexaScan, latestVo2Test] =
+    const [member, bookings, appointments, reminders, goals, results, dexaScans, vo2Tests] =
       await Promise.all([
         prisma.user.findUnique({
           where: { id: userId },
@@ -95,12 +95,12 @@ export async function GET() {
           where: { userId, testedAt: { gte: since } },
           select: { id: true, biomarkerId: true, value: true, testedAt: true },
         }),
-        prisma.dexaScan.findFirst({
+        prisma.dexaScan.findMany({
           where: { userId },
           orderBy: { createdAt: "desc" },
           select: { scanDate: true, createdAt: true },
         }),
-        prisma.vo2Test.findFirst({
+        prisma.vo2Test.findMany({
           where: { userId },
           orderBy: { createdAt: "desc" },
           select: { createdAt: true },
@@ -132,9 +132,11 @@ export async function GET() {
         completedAt: goal.completedAt,
       })),
       panels,
-      latestDexaScanAt: latestDexaScan?.scanDate.toISOString() ?? null,
-      latestDexaScanCreatedAt: latestDexaScan?.createdAt.toISOString() ?? null,
-      latestVo2TestCreatedAt: latestVo2Test?.createdAt.toISOString() ?? null,
+      latestDexaScanAt: dexaScans[0]?.scanDate.toISOString() ?? null,
+      latestDexaScanCreatedAt: dexaScans[0]?.createdAt.toISOString() ?? null,
+      dexaScanCreatedAts: dexaScans.map((scan) => scan.createdAt.toISOString()),
+      latestVo2TestCreatedAt: vo2Tests[0]?.createdAt.toISOString() ?? null,
+      vo2TestCreatedAts: vo2Tests.map((test) => test.createdAt.toISOString()),
     });
 
     return NextResponse.json({ timeline }, { headers: { "Cache-Control": "private, no-store" } });

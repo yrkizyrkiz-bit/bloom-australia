@@ -1,8 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import {
-  VO2_BOOK_HREF,
   VO2_DEFAULT_DURATION_MINUTES,
   VO2_FULFILMENT_MARKER,
+  vo2BookHref,
 } from "@/lib/vo2/fulfilment-shared";
 import {
   getSydneyDateKey,
@@ -186,7 +186,7 @@ export async function markVo2Attendance(input: {
             : "Assessment cancelled",
       message: memberMessage,
       category: "APPOINTMENT",
-      actionUrl: VO2_BOOK_HREF,
+      actionUrl: vo2BookHref(updated.id),
     },
   });
 

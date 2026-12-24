@@ -1,4 +1,7 @@
 import {
+  dexaAppointmentHasReport,
+  dexaAppointmentIdForScan,
+  dexaBookHref,
   dexaScanBelongsToAppointment,
   isDexaAppointmentTitle,
   isDexaNeedsBookingReminder,
@@ -22,10 +25,32 @@ describe("dexa fulfilment helpers", () => {
     expect(isDexaAppointmentTitle("Blood test")).toBe(false);
   });
 
-  it("matches a scan to a visit by import time, not clinical scan date", () => {
-    expect(dexaScanBelongsToAppointment("2026-12-19T00:00:00.000Z", "2026-12-01T00:00:00.000Z")).toBe(true);
-    expect(dexaScanBelongsToAppointment("2026-11-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z")).toBe(false);
-    expect(dexaScanBelongsToAppointment(null, "2026-12-01T00:00:00.000Z")).toBe(false);
+  it("matches a scan to a visit only after that visit took place", () => {
+    expect(dexaScanBelongsToAppointment("2026-12-25T00:00:00.000Z", "2026-12-24T01:00:00.000Z")).toBe(true);
+    expect(dexaScanBelongsToAppointment("2026-12-19T00:00:00.000Z", "2026-12-24T01:00:00.000Z")).toBe(false);
+    expect(dexaScanBelongsToAppointment(null, "2026-12-24T01:00:00.000Z")).toBe(false);
+  });
+
+  it("attaches each uploaded report to one completed visit", () => {
+    const visits = [
+      {
+        id: "dexa-24",
+        scheduledAt: "2026-12-23T22:00:00.000Z",
+        status: "COMPLETED",
+      },
+      {
+        id: "dexa-25",
+        scheduledAt: "2026-12-24T23:45:00.000Z",
+        status: "COMPLETED",
+      },
+    ];
+    expect(dexaAppointmentIdForScan("2026-12-18T12:24:18.484Z", visits)).toBeNull();
+    expect(dexaAppointmentHasReport("dexa-24", ["2026-12-18T12:24:18.484Z"], visits)).toBe(false);
+    expect(dexaAppointmentIdForScan("2026-12-24T00:00:00.000Z", visits)).toBe("dexa-24");
+    expect(dexaAppointmentHasReport("dexa-24", ["2026-12-24T00:00:00.000Z"], visits)).toBe(true);
+    expect(dexaAppointmentHasReport("dexa-25", ["2026-12-24T00:00:00.000Z"], visits)).toBe(false);
+    expect(dexaAppointmentIdForScan("2026-12-26T00:00:00.000Z", visits)).toBe("dexa-25");
+    expect(dexaBookHref("dexa-24")).toBe("/dashboard/services/dexa-scan/book?appointmentId=dexa-24");
   });
 
   it("lists completed DEXA visits as past purchases linked to Timeline", () => {

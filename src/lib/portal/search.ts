@@ -135,13 +135,11 @@ export function buildSearchIndex(input: SearchIndexInput): SearchEntry[] {
       keywords:
         tab.id === "trends"
           ? ["history", "test history", "compare tests"]
-          : tab.id === "whole-health"
-            ? ["holistic", "george", "insights", "overall health", "health areas", "pillars"]
-            : tab.id === "dexa"
-              ? ["body composition", "dexa", "fat mass", "visceral fat", "bone density", "muscle"]
-              : tab.id === "vo2"
-                ? ["vo2 max", "vo2", "fitness", "thresholds", "training zones", "physical assessment"]
-                : undefined,
+          : tab.id === "dexa"
+            ? ["body composition", "dexa", "fat mass", "visceral fat", "bone density", "muscle"]
+            : tab.id === "vo2"
+              ? ["vo2 max", "vo2", "fitness", "thresholds", "training zones", "physical assessment"]
+              : undefined,
     });
   }
 

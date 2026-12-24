@@ -35,7 +35,6 @@ export const MEMBER_ROUTES = {
 
   reports: "/dashboard/reports",
   trends: "/dashboard/reports/trends",
-  wholeHealth: "/dashboard/reports/whole-health",
   dexaReport: "/dashboard/reports/dexa",
   vo2Report: "/dashboard/reports/vo2",
   timeline: "/dashboard/timeline",
@@ -224,7 +223,7 @@ export const HEALTH_TABS: readonly HealthTab[] = [
 ];
 
 export interface ReportsTab {
-  id: "reports" | "whole-health" | "dexa" | "vo2" | "trends";
+  id: "reports" | "dexa" | "vo2" | "trends";
   label: string;
   href: string;
   requires?: NavRequirement;
@@ -233,8 +232,6 @@ export interface ReportsTab {
 /** Tabs inside Reports. Trends shows results, so it needs results access. */
 export const REPORTS_TABS: readonly ReportsTab[] = [
   { id: "reports", label: "Reports", href: MEMBER_ROUTES.reports },
-  // Open to every member: it is built from any result on file, not only blood tests.
-  { id: "whole-health", label: "Whole health report", href: MEMBER_ROUTES.wholeHealth },
   // Open to every member: a scan is enough, and the page explains itself when there is none.
   { id: "dexa", label: "DEXA report", href: MEMBER_ROUTES.dexaReport },
   // Open to every member: a fitness test is enough, and the page explains itself when there is none.

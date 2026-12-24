@@ -12,6 +12,7 @@
     { "from": "/dashboard/metabolic-panel", "to": "/dashboard/health/organs/metabolic" },
     { "from": "/dashboard/trends", "to": "/dashboard/reports/trends" },
     { "from": "/dashboard/health/trends", "to": "/dashboard/reports/trends" },
+    { "from": "/dashboard/reports/whole-health", "to": "/dashboard/reports" },
     { "from": "/dashboard/goals", "to": "/dashboard/plans" },
     { "from": "/dashboard/programs", "to": "/dashboard/services" },
     { "from": "/dashboard/explore", "to": "/dashboard/services" }

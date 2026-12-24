@@ -8,7 +8,8 @@ import {
   VO2_REMINDER_TITLE,
   isVo2NeedsBookingReminder,
   serviceIdsIncludeVo2,
-  vo2TestBelongsToAppointment,
+  vo2AppointmentHasReport,
+  vo2BookHref,
   type Vo2FulfilmentStatus,
 } from "@/lib/vo2/fulfilment-shared";
 import { gymLocationLabel, listGymLocations, resolveGymLocationId } from "@/lib/dexa/gym-locations";
@@ -135,16 +136,24 @@ async function findOpenVo2AppointmentById(appointmentId: string, userId?: string
   });
 }
 
+function vo2AppointmentHistoryWhere(userId: string) {
+  return {
+    userId,
+    OR: vo2TitleOrMarker(),
+  };
+}
+
+async function listVo2Appointments(userId: string) {
+  return prisma.appointment.findMany({
+    where: vo2AppointmentHistoryWhere(userId),
+    orderBy: { scheduledAt: "desc" },
+    select: vo2AppointmentSelect,
+  });
+}
+
 async function findLatestVo2Appointment(userId: string) {
   return prisma.appointment.findFirst({
-    where: {
-      userId,
-      OR: [
-        { notes: { contains: VO2_FULFILMENT_MARKER } },
-        { title: { contains: "VO2", mode: "insensitive" } },
-        { title: { contains: "Physical Assessment", mode: "insensitive" } },
-      ],
-    },
+    where: vo2AppointmentHistoryWhere(userId),
     orderBy: { scheduledAt: "desc" },
     select: vo2AppointmentSelect,
   });
@@ -217,13 +226,16 @@ function appointmentView(
 }
 
 /** Member-facing VO2 booking status for Overview, Timeline detail, and book page. */
-export async function getVo2FulfilmentStatus(userId: string): Promise<Vo2FulfilmentStatus> {
-  const [openReminders, openAppointment, latestAppointment, purchased, latestTest] = await Promise.all([
+export async function getVo2FulfilmentStatus(
+  userId: string,
+  appointmentId?: string | null
+): Promise<Vo2FulfilmentStatus> {
+  const [openReminders, openAppointment, appointments, purchased, tests] = await Promise.all([
     findOpenVo2Reminders(userId),
     findOpenVo2Appointment(userId),
-    findLatestVo2Appointment(userId),
+    listVo2Appointments(userId),
     hasVo2PurchaseSignal(userId),
-    prisma.vo2Test.findFirst({
+    prisma.vo2Test.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
       select: { id: true, createdAt: true },
@@ -232,7 +244,11 @@ export async function getVo2FulfilmentStatus(userId: string): Promise<Vo2Fulfilm
 
   const bookReminder = openReminders.find((row) => isVo2NeedsBookingReminder(row.title, row.description)) ?? null;
   const reminder = bookReminder ?? openReminders[0] ?? null;
-  const startingNewCycle = Boolean(bookReminder && !openAppointment);
+  const requestedId = appointmentId?.trim() || null;
+  const requestedAppointment = requestedId
+    ? appointments.find((row) => row.id === requestedId) ?? null
+    : null;
+  const startingNewCycle = Boolean(bookReminder && !openAppointment && !requestedAppointment);
 
   if (startingNewCycle) {
     return {
@@ -248,12 +264,30 @@ export async function getVo2FulfilmentStatus(userId: string): Promise<Vo2Fulfilm
     };
   }
 
-  const appointment = openAppointment ?? latestAppointment;
-  const assessmentCompleted = !openAppointment && latestAppointment?.status === "COMPLETED";
+  const testCreatedAts = tests.map((test) => test.createdAt);
+  const now = Date.now();
+  // A visit marked completed before its booked time should not hide a later result
+  // for the visit that has already reached its scheduled time.
+  const takenPlace = appointments.filter((row) => row.scheduledAt.getTime() <= now);
+  const completedAwaiting = takenPlace.find(
+    (row) =>
+      row.status === "COMPLETED" &&
+      !vo2AppointmentHasReport(row.id, testCreatedAts, appointments)
+  );
+  const latestCompleted = takenPlace.find((row) => row.status === "COMPLETED");
+  const latestAppointment = appointments[0] ?? (await findLatestVo2Appointment(userId));
+  const appointment =
+    requestedAppointment ??
+    openAppointment ??
+    completedAwaiting ??
+    latestCompleted ??
+    takenPlace[0] ??
+    latestAppointment;
+  const assessmentCompleted = appointment?.status === "COMPLETED";
   const reportReady = Boolean(
     assessmentCompleted &&
-      latestAppointment &&
-      vo2TestBelongsToAppointment(latestTest?.createdAt, latestAppointment.createdAt)
+      appointment &&
+      vo2AppointmentHasReport(appointment.id, testCreatedAts, appointments)
   );
 
   return {
@@ -263,7 +297,7 @@ export async function getVo2FulfilmentStatus(userId: string): Promise<Vo2Fulfilm
     reportReady,
     reminderId: reminder?.id ?? null,
     appointment: appointmentView(appointment),
-    bookHref: VO2_BOOK_HREF,
+    bookHref: vo2BookHref(appointment?.id),
     reportHref: MEMBER_ROUTES.vo2Report,
     title: VO2_APPOINTMENT_TITLE,
   };
@@ -399,7 +433,7 @@ export async function confirmVo2Booking(input: ConfirmVo2BookingInput) {
         title: existing ? "Assessment rescheduled" : "Assessment booked",
         message: `Your VO2 Max & Physical Assessment is set for ${at.toLocaleString("en-AU")}.`,
         category: "APPOINTMENT",
-        actionUrl: VO2_BOOK_HREF,
+        actionUrl: vo2BookHref(appointment.id),
       },
     });
   }

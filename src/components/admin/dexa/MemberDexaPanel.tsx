@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bone, FileUp, Loader2, Trash2 } from "lucide-react";
+import { Bone, FileText, FileUp, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DexaMemberNarrativeSheet } from "@/components/admin/dexa/DexaMemberNarrativeSheet";
 import { DexaScans } from "@/components/dexa/DexaScans";
 import { dayKeyLabel } from "@/lib/portal/date-labels";
 import type { DexaScanView } from "@/lib/dexa/service";
+import type { DexaSpecAnalysis } from "@/lib/dexa/spec-types";
 
 interface MemberDexaPanelProps {
   userId: string;
@@ -19,16 +21,23 @@ interface MemberDexaPanelProps {
 /** The DEXA tab on a member's record: their scans, as the member sees them, and the import button. */
 export function MemberDexaPanel({ userId, refreshKey, onImport }: MemberDexaPanelProps) {
   const [scans, setScans] = useState<DexaScanView[] | null>(null);
+  const [analyses, setAnalyses] = useState<Record<string, DexaSpecAnalysis | null>>({});
   const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [narrativeScan, setNarrativeScan] = useState<DexaScanView | null>(null);
+  const [narrativeOpen, setNarrativeOpen] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
     try {
       const response = await fetch(`/api/admin/dexa/${encodeURIComponent(userId)}`, { cache: "no-store" });
       if (!response.ok) throw new Error("load failed");
-      const body = (await response.json()) as { scans?: DexaScanView[] };
+      const body = (await response.json()) as {
+        scans?: DexaScanView[];
+        analyses?: Record<string, DexaSpecAnalysis | null>;
+      };
       setScans(body.scans ?? []);
+      setAnalyses(body.analyses ?? {});
     } catch {
       setFailed(true);
     }
@@ -59,6 +68,8 @@ export function MemberDexaPanel({ userId, refreshKey, onImport }: MemberDexaPane
       setRemoving(null);
     }
   };
+
+  const analysis = narrativeScan ? analyses[narrativeScan.id] ?? null : null;
 
   return (
     <Card>
@@ -102,24 +113,45 @@ export function MemberDexaPanel({ userId, refreshKey, onImport }: MemberDexaPane
               `/api/admin/dexa/${encodeURIComponent(userId)}/${encodeURIComponent(scan.id)}/files/${index}`
             }
             actions={(scan) => (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-10 gap-2 rounded-full text-red-700 hover:bg-red-50 hover:text-red-800"
-                disabled={removing !== null}
-                onClick={() => void remove(scan)}
-              >
-                {removing === scan.id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Trash2 className="h-4 w-4" aria-hidden />
-                )}
-                Remove scan
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 gap-2 rounded-full"
+                  onClick={() => {
+                    setNarrativeScan(scan);
+                    setNarrativeOpen(true);
+                  }}
+                >
+                  <FileText className="h-4 w-4" aria-hidden />
+                  View member report
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 gap-2 rounded-full text-red-700 hover:bg-red-50 hover:text-red-800"
+                  disabled={removing !== null}
+                  onClick={() => void remove(scan)}
+                >
+                  {removing === scan.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                  )}
+                  Remove scan
+                </Button>
+              </>
             )}
           />
         )}
       </CardContent>
+      <DexaMemberNarrativeSheet
+        open={narrativeOpen}
+        onOpenChange={setNarrativeOpen}
+        scanDate={narrativeScan?.scanDate ?? ""}
+        published={narrativeScan?.state === "published"}
+        analysis={analysis}
+      />
     </Card>
   );
 }

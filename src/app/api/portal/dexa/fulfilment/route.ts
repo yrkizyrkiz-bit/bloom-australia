@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { isMemberResponse, requireMember } from "@/lib/portal/require-member";
 import { confirmDexaBooking, getDexaFulfilmentStatus } from "@/lib/dexa/fulfilment";
 
@@ -7,11 +7,12 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 /** GET /api/portal/dexa/fulfilment — book-or-booked status after a DEXA purchase. */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const member = await requireMember();
     if (isMemberResponse(member)) return member;
-    const status = await getDexaFulfilmentStatus(member.id);
+    const appointmentId = request.nextUrl.searchParams.get("appointmentId");
+    const status = await getDexaFulfilmentStatus(member.id, appointmentId);
     return NextResponse.json({ status }, { headers: NO_STORE });
   } catch {
     console.error("[api/portal/dexa/fulfilment] GET failed");

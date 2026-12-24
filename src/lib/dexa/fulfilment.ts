@@ -6,7 +6,8 @@ import {
   DEXA_BOOK_SUBTITLE,
   DEXA_FULFILMENT_MARKER,
   DEXA_REMINDER_TITLE,
-  dexaScanBelongsToAppointment,
+  dexaAppointmentHasReport,
+  dexaBookHref,
   isDexaNeedsBookingReminder,
   serviceIdsIncludeDexa,
   type DexaFulfilmentStatus,
@@ -128,16 +129,29 @@ async function findOpenDexaAppointmentById(appointmentId: string, userId?: strin
   });
 }
 
+function dexaAppointmentHistoryWhere(userId: string) {
+  return {
+    userId,
+    OR: [
+      { notes: { contains: DEXA_FULFILMENT_MARKER } },
+      { title: { contains: "DEXA", mode: "insensitive" as const } },
+      { description: { contains: DEXA_FULFILMENT_MARKER } },
+    ],
+  };
+}
+
+async function listDexaAppointments(userId: string) {
+  return prisma.appointment.findMany({
+    where: dexaAppointmentHistoryWhere(userId),
+    orderBy: { scheduledAt: "desc" },
+    select: dexaAppointmentSelect,
+  });
+}
+
 /** Latest DEXA appointment for member status (includes completed / no-show). */
 async function findLatestDexaAppointment(userId: string) {
   return prisma.appointment.findFirst({
-    where: {
-      userId,
-      OR: [
-        { notes: { contains: DEXA_FULFILMENT_MARKER } },
-        { title: { contains: "DEXA", mode: "insensitive" } },
-      ],
-    },
+    where: dexaAppointmentHistoryWhere(userId),
     orderBy: { scheduledAt: "desc" },
     select: dexaAppointmentSelect,
   });
@@ -204,14 +218,17 @@ function appointmentView(
 }
 
 /** Member-facing DEXA booking status for Overview, Timeline detail, and book page. */
-export async function getDexaFulfilmentStatus(userId: string): Promise<DexaFulfilmentStatus> {
-  const [openReminders, openAppointment, latestAppointment, purchased, latestScan] = await Promise.all([
+export async function getDexaFulfilmentStatus(
+  userId: string,
+  appointmentId?: string | null
+): Promise<DexaFulfilmentStatus> {
+  const [openReminders, openAppointment, appointments, purchased, scans] = await Promise.all([
     findOpenDexaReminders(userId),
     findOpenDexaAppointment(userId),
-    findLatestDexaAppointment(userId),
+    listDexaAppointments(userId),
     hasDexaPurchaseSignal(userId),
-    prisma.dexaScan.findFirst({
-      where: { userId },
+    prisma.dexaScan.findMany({
+      where: { userId, state: "published" },
       orderBy: { createdAt: "desc" },
       select: { id: true, createdAt: true },
     }),
@@ -219,7 +236,11 @@ export async function getDexaFulfilmentStatus(userId: string): Promise<DexaFulfi
 
   const bookReminder = openReminders.find((row) => isDexaNeedsBookingReminder(row.title, row.description)) ?? null;
   const reminder = bookReminder ?? openReminders[0] ?? null;
-  const startingNewCycle = Boolean(bookReminder && !openAppointment);
+  const requestedId = appointmentId?.trim() || null;
+  const requestedAppointment = requestedId
+    ? appointments.find((row) => row.id === requestedId) ?? null
+    : null;
+  const startingNewCycle = Boolean(bookReminder && !openAppointment && !requestedAppointment);
 
   if (startingNewCycle) {
     return {
@@ -235,12 +256,30 @@ export async function getDexaFulfilmentStatus(userId: string): Promise<DexaFulfi
     };
   }
 
-  const appointment = openAppointment ?? latestAppointment;
-  const scanCompleted = !openAppointment && latestAppointment?.status === "COMPLETED";
+  const scanCreatedAts = scans.map((scan) => scan.createdAt);
+  const now = Date.now();
+  // A visit marked completed before its booked time should not hide a later result
+  // for the visit that has already reached its scheduled time.
+  const takenPlace = appointments.filter((row) => row.scheduledAt.getTime() <= now);
+  const completedAwaiting = takenPlace.find(
+    (row) =>
+      row.status === "COMPLETED" &&
+      !dexaAppointmentHasReport(row.id, scanCreatedAts, appointments)
+  );
+  const latestCompleted = takenPlace.find((row) => row.status === "COMPLETED");
+  const latestAppointment = appointments[0] ?? (await findLatestDexaAppointment(userId));
+  const appointment =
+    requestedAppointment ??
+    openAppointment ??
+    completedAwaiting ??
+    latestCompleted ??
+    takenPlace[0] ??
+    latestAppointment;
+  const scanCompleted = appointment?.status === "COMPLETED";
   const reportReady = Boolean(
     scanCompleted &&
-      latestAppointment &&
-      dexaScanBelongsToAppointment(latestScan?.createdAt, latestAppointment.createdAt)
+      appointment &&
+      dexaAppointmentHasReport(appointment.id, scanCreatedAts, appointments)
   );
 
   return {
@@ -250,7 +289,7 @@ export async function getDexaFulfilmentStatus(userId: string): Promise<DexaFulfi
     reportReady,
     reminderId: reminder?.id ?? null,
     appointment: appointmentView(appointment),
-    bookHref: DEXA_BOOK_HREF,
+    bookHref: dexaBookHref(appointment?.id),
     reportHref: MEMBER_ROUTES.dexaReport,
     title: DEXA_APPOINTMENT_TITLE,
   };
@@ -383,7 +422,7 @@ export async function confirmDexaBooking(input: ConfirmDexaBookingInput) {
         title: existing ? "DEXA scan rescheduled" : "DEXA scan booked",
         message: `Your DEXA appointment is set for ${at.toLocaleString("en-AU")}.`,
         category: "APPOINTMENT",
-        actionUrl: DEXA_BOOK_HREF,
+        actionUrl: dexaBookHref(appointment.id),
       },
     });
   }

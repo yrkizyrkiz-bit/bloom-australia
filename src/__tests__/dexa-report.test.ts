@@ -116,6 +116,19 @@ const MEDIX_BONE = page([
   "Normality Curve : Australian V1.0 date : 15/03/2018 09:26:37",
 ]);
 
+const MEDIX_DIAGNOSTIC = page([
+  "3/3",
+  "Example Imaging",
+  "Lumbar spine (L1-L4)",
+  "Region | Area | BMC | BMD | T-score | Z-score",
+  "L1 | 15.29 | 15.84 | 1.036 | -0.3 | -0.3",
+  "L1-L4 | 68.15 | 72.66 | 1.066 | -0.2 | -0.1",
+  "Left hip",
+  "Region | Area | BMC | BMD | T-score | Z-score",
+  "Neck | 5.39 | 4.58 | 0.850 | -0.6 | -0.1",
+  "Total | 43.24 | 43.12 | 0.997 | -0.2 | -0.1",
+]);
+
 const MEDIX_TREND = page([
   "Example Imaging",
   "Patient: | TEST01 TEST01 | Height: | 161 cm | Weight: | 49 kg | Operator:",
@@ -291,7 +304,7 @@ describe("reading a report page by position", () => {
 });
 
 describe("Medix DR report", () => {
-  const parsed = parseDexaPages([MEDIX_COMPOSITION, MEDIX_BONE, MEDIX_TREND]);
+  const parsed = parseDexaPages([MEDIX_COMPOSITION, MEDIX_BONE, MEDIX_DIAGNOSTIC, MEDIX_TREND]);
 
   it("reads the scan details without keeping who the patient is", () => {
     expect(parsed).not.toBeNull();
@@ -407,6 +420,15 @@ describe("Medix DR report", () => {
   it("reads cleanly, with the report's own footnotes", () => {
     expect(parsed!.warnings).toEqual([]);
     expect(parsed!.problems).toEqual([]);
+    expect(parsed!.report.diagnosticBone).toEqual({
+      spineTScore: -0.2,
+      spineZScore: -0.1,
+      hipLeftTScore: -0.6,
+      hipLeftZScore: -0.1,
+      hipRightTScore: null,
+      hipRightZScore: null,
+    });
+    expect(parsed!.report.boneSummary.tScore).toBe(0.4);
     expect(parsed!.report.notes).toEqual(
       expect.arrayContaining([
         "Body composition reference values: NHANES 2009.",
@@ -560,7 +582,9 @@ describe("Hologic report", () => {
   });
 
   it("reads cleanly", () => {
-    expect(parsed!.warnings).toEqual([]);
+    expect(parsed!.warnings).toEqual([
+      "Spine and hip scores were not found on this file. Whole-body bone density is not a diagnostic site scan.",
+    ]);
     expect(parsed!.problems).toEqual([]);
     expect(parsed!.report.notes).toEqual(
       expect.arrayContaining([

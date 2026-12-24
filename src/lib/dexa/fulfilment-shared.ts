@@ -6,6 +6,12 @@ export const DEXA_REMINDER_TITLE = "DEXA Body Composition and Bone Mineral Densi
 export const DEXA_APPOINTMENT_TITLE = "DEXA Body Composition and Bone Mineral Density";
 export const DEXA_BOOK_HREF = MEMBER_ROUTES.dexaBook;
 
+export function dexaBookHref(appointmentId?: string | null): string {
+  const id = appointmentId?.trim();
+  if (!id) return DEXA_BOOK_HREF;
+  return `${DEXA_BOOK_HREF}?appointmentId=${encodeURIComponent(id)}`;
+}
+
 export const DEXA_BOOK_SUBTITLE =
   "Your referral is ready. Book your scan at one of our partner clinics near you.";
 
@@ -23,7 +29,7 @@ export type DexaFulfilmentStatus = {
   needsBooking: boolean;
   /** True once clinic staff marked the DEXA visit completed. */
   scanCompleted: boolean;
-  /** True once a DEXA scan report is on the member’s file. */
+  /** True once a DEXA scan report has been uploaded for this visit. */
   reportReady: boolean;
   reminderId: string | null;
   appointment: DexaFulfilmentAppointment | null;
@@ -57,17 +63,54 @@ export function isDexaAppointmentTitle(title: string | null | undefined): boolea
   return /\bDEXA\b/i.test(title ?? "");
 }
 
+export type DexaVisitRef = {
+  id: string;
+  scheduledAt: Date | string;
+  status?: string | null;
+};
+
+function timeValue(value: Date | string | null | undefined): number | null {
+  if (!value) return null;
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
 /**
- * A scan belongs to this visit when it was imported on or after the appointment
- * was created. Clinical scanDate can be earlier than the booking.
+ * A report belongs to a visit only when it was uploaded after that visit took place.
+ * Clinical scanDate can still be earlier than the booking.
  */
 export function dexaScanBelongsToAppointment(
   scanCreatedAt: Date | string | null | undefined,
-  appointmentCreatedAt: Date | string | null | undefined
+  appointmentScheduledAt: Date | string | null | undefined
 ): boolean {
-  if (!scanCreatedAt || !appointmentCreatedAt) return false;
-  const scan = new Date(scanCreatedAt).getTime();
-  const appointment = new Date(appointmentCreatedAt).getTime();
-  if (Number.isNaN(scan) || Number.isNaN(appointment)) return false;
+  const scan = timeValue(scanCreatedAt);
+  const appointment = timeValue(appointmentScheduledAt);
+  if (scan == null || appointment == null) return false;
   return scan >= appointment;
+}
+
+/** Attach each uploaded report to the latest completed visit that had already taken place. */
+export function dexaAppointmentIdForScan(
+  scanCreatedAt: Date | string | null | undefined,
+  appointments: readonly DexaVisitRef[]
+): string | null {
+  const scan = timeValue(scanCreatedAt);
+  if (scan == null) return null;
+
+  const eligible = appointments
+    .filter((appointment) => appointment.status === "COMPLETED")
+    .filter((appointment) => dexaScanBelongsToAppointment(scanCreatedAt, appointment.scheduledAt))
+    .sort((a, b) => (timeValue(b.scheduledAt) ?? 0) - (timeValue(a.scheduledAt) ?? 0));
+
+  return eligible[0]?.id ?? null;
+}
+
+export function dexaAppointmentHasReport(
+  appointmentId: string,
+  scanCreatedAts: readonly (Date | string | null | undefined)[],
+  appointments: readonly DexaVisitRef[]
+): boolean {
+  return scanCreatedAts.some(
+    (scanCreatedAt) => dexaAppointmentIdForScan(scanCreatedAt, appointments) === appointmentId
+  );
 }
