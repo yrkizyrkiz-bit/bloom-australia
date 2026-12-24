@@ -39,6 +39,26 @@ interface Draft {
   birthDate: "match" | "mismatch" | "unknown";
 }
 
+async function readApiBody<T extends { error?: string }>(response: Response): Promise<T> {
+  const text = await response.text();
+  if (!text.trim()) {
+    return {
+      error:
+        response.status === 504 || response.status === 502
+          ? "The interpretation draft timed out. Try Read report again."
+          : `The interpretation draft could not be written (${response.status}).`,
+    } as T;
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    if (response.status === 504 || response.status === 502 || /timed? ?out|FUNCTION_INVOCATION_TIMEOUT/i.test(text)) {
+      return { error: "The interpretation draft timed out. Try Read report again." } as T;
+    }
+    return { error: `The interpretation draft could not be written (${response.status}).` } as T;
+  }
+}
+
 /**
  * Import a DEXA scan from the provider's PDF.
  * The file is read into a draft, staff check it against the report, and only then is it saved.
@@ -105,21 +125,26 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
     previous: DexaSpecAnalysis | null,
     ignoreOptional: boolean
   ) => {
-    const drafted = await fetch(`/api/admin/dexa/${encodeURIComponent(userId)}/draft`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ report, previous, ignoreOptionalHistory: ignoreOptional }),
-    });
-    const draftBody = (await drafted.json().catch(() => ({}))) as {
+    const requestDraft = () =>
+      fetch(`/api/admin/dexa/${encodeURIComponent(userId)}/draft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ report, previous, ignoreOptionalHistory: ignoreOptional }),
+      });
+    let drafted = await requestDraft();
+    if (drafted.status === 502 || drafted.status === 503 || drafted.status === 504) {
+      drafted = await requestDraft();
+    }
+    const draftBody = await readApiBody<{
       analysis?: DexaSpecAnalysis;
       unmatched?: string[];
       context?: DexaSpecMemberContext;
       targets?: DexaSpecTargets;
       qualityWarning?: string | null;
       error?: string;
-    };
+    }>(drafted);
     if (!drafted.ok || !draftBody.analysis) {
-      setError(draftBody.error || "The interpretation draft could not be written");
+      setError(draftBody.error || `The interpretation draft could not be written (${drafted.status}).`);
       return false;
     }
     setAnalysis(draftBody.analysis);
@@ -145,6 +170,7 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
     setDraftContext(null);
     setDraftTargets(null);
     setChecked(false);
+    let parsed = false;
     try {
       const form = new FormData();
       for (const file of files) form.append("files", file);
@@ -152,7 +178,7 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
         method: "POST",
         body: form,
       });
-      const body = (await response.json().catch(() => ({}))) as Partial<Draft> & { error?: string };
+      const body = await readApiBody<Partial<Draft> & { error?: string }>(response);
       if (!response.ok || !body.report) {
         setError(body.error || "We could not read that report");
         return;
@@ -165,10 +191,17 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
         birthDate: body.birthDate ?? "unknown",
       };
       setDraft(nextDraft);
+      parsed = true;
       setBusy("drafting");
       await writeDraft(nextDraft.report, null, false);
-    } catch {
-      setError("We could not read that report");
+    } catch (caught) {
+      setError(
+        parsed
+          ? caught instanceof Error
+            ? caught.message
+            : "The interpretation draft could not be written."
+          : "We could not read that report"
+      );
     } finally {
       setBusy(null);
     }
@@ -180,8 +213,8 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
     setError(null);
     try {
       await writeDraft(draft.report, analysis, ignoreOptionalHistory);
-    } catch {
-      setError("The interpretation draft could not be written");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The interpretation draft could not be written.");
     } finally {
       setBusy(null);
     }
@@ -200,8 +233,8 @@ export function DexaImportDialog({ userId, open, onOpenChange, onImported }: Dex
     setError(null);
     try {
       await writeDraft(draft.report, analysis, true);
-    } catch {
-      setError("The interpretation draft could not be written");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The interpretation draft could not be written.");
     } finally {
       setBusy(null);
     }

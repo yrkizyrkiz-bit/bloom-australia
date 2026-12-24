@@ -358,6 +358,25 @@ describe("DEXA spec fixture", () => {
     ).toMatch(/asthma/i);
   });
 
+  it("ignores leftover family-history fragments that are not clinical facts", () => {
+    const narrative = presented();
+    expect(
+      narrativeCoverageError(narrative, built.metrics, { ...member, familyHistory: "Mon" }, targets)
+    ).toBeNull();
+  });
+
+  it("does not treat calcium 1000 mg as a repeated 100 g protein target", () => {
+    const narrative = presented();
+    const mariaTargets = { ...targets, proteinG: 100 };
+    narrative.categories[0].recommendations[0] =
+      "Aim for 100 g of protein a day, which is 1.6 g per kg of body weight, because this scan's muscle findings depend on a steady protein intake.";
+    narrative.categories[2].recommendations[1] =
+      "Aim for about 1000 mg of calcium a day from food first, because calcium is the main mineral in bone.";
+    narrative.categories[2].recommendations[2] =
+      "Aim for vitamin D intake around 1000 IU a day from sun, food and clinician advice, because vitamin D helps the body absorb calcium.";
+    expect(narrativeCoverageError(narrative, built.metrics, member, mariaTargets)).toBeNull();
+  });
+
   it("corrects limb wording in place without repeating the limb facts", () => {
     const report = fixtureReport();
     report.composition.find((row) => row.region === "left_arm")!.leanG = 4240;

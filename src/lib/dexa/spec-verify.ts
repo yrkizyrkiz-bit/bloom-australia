@@ -270,6 +270,10 @@ function citesMetric(text: string, metric: DexaSpecMetric): boolean {
   return folded.includes(abs);
 }
 
+function mentionsProteinGrams(text: string, grams: number): boolean {
+  return new RegExp(`\\b${grams}\\s*g\\b`, "i").test(text);
+}
+
 function historyTokens(value: string): string[] {
   return foldText(value)
     .split(/[^a-z0-9]+/)
@@ -431,13 +435,13 @@ export function narrativeCoverageError(
 
   if (targets.proteinG && targets.proteinGPerKg) {
     const muscleRecs = narrative.categories.find((entry) => entry.key === "muscle_longevity")?.recommendations.join(" ") ?? "";
-    if (!muscleRecs.includes(String(targets.proteinG)) || !foldText(muscleRecs).includes(String(targets.proteinGPerKg))) {
+    if (!mentionsProteinGrams(muscleRecs, targets.proteinG) || !foldText(muscleRecs).includes(String(targets.proteinGPerKg))) {
       return "The muscle recommendations need the protein target in grams and in grams per kg.";
     }
     const later = `${narrative.categories.find((entry) => entry.key === "metabolic_health")?.recommendations.join(" ") ?? ""} ${
       narrative.categories.find((entry) => entry.key === "bone_health")?.recommendations.join(" ") ?? ""
     }`;
-    if (later.includes(String(targets.proteinG))) {
+    if (mentionsProteinGrams(later, targets.proteinG)) {
       return "The protein gram target should be stated once, in the muscle recommendations.";
     }
   }
@@ -571,7 +575,7 @@ export function supplyMissingFacts(
 
   if (muscle && targets.proteinG && targets.proteinGPerKg) {
     const muscleRecs = muscle.recommendations.join(" ");
-    if (!muscleRecs.includes(String(targets.proteinG)) || !foldText(muscleRecs).includes(String(targets.proteinGPerKg))) {
+    if (!mentionsProteinGrams(muscleRecs, targets.proteinG) || !foldText(muscleRecs).includes(String(targets.proteinGPerKg))) {
       muscle.recommendations[0] = `${muscle.recommendations[0].replace(/\.$/, "")}, aiming for ${targets.proteinG} g of protein a day, which is ${targets.proteinGPerKg} g per kg of body weight.`.replace(/\s+/g, " ").trim();
     }
     for (const key of ["metabolic_health", "bone_health"] as const) {

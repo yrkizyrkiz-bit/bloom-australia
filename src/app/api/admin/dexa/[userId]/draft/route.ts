@@ -12,7 +12,7 @@ import { historyOnFileError, narrativeQualityError, withIgnoredOptionalHistory }
 import { dexaSpecTargets, loadDexaClinicalConfig } from "@/lib/dexa/spec-store";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 240;
+export const maxDuration = 300;
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 

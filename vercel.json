@@ -37,6 +37,9 @@
     },
     "src/app/api/cron/vo2-attendance/route.ts": {
       "maxDuration": 60
+    },
+    "src/app/api/admin/dexa/[userId]/draft/route.ts": {
+      "maxDuration": 300
     }
   }
 }

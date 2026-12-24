@@ -146,13 +146,25 @@ export function historyItems(value: string | null): string[] {
     .filter((item) => item.length >= 3 && !/^none(?: of these)?$/i.test(item));
 }
 
+const FAMILY_LEFTOVER_JUNK =
+  /^(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|yes|no|nil|n\/?a|none|test|unknown|null)$/i;
+
+function isClinicalFamilyLeftover(item: string): boolean {
+  const trimmed = item.trim();
+  if (trimmed.length < 4) return false;
+  if (FAMILY_LEFTOVER_JUNK.test(trimmed)) return false;
+  return /[a-z]/i.test(trimmed);
+}
+
 export function familyConditionFacts(familyHistory: string | null): FamilyConditionFact[] {
   if (!familyHistory) return [];
   const mapped = FAMILY_MAP.filter((entry) => entry.match.test(familyHistory)).map((entry) => ({
     label: entry.label,
     sections: entry.sections,
   }));
-  const leftovers = historyItems(familyHistory).filter((item) => !FAMILY_MAP.some((entry) => entry.match.test(item)));
+  const leftovers = historyItems(familyHistory).filter(
+    (item) => isClinicalFamilyLeftover(item) && !FAMILY_MAP.some((entry) => entry.match.test(item))
+  );
   return [
     ...mapped,
     ...leftovers.map((label) => ({ label: label.toLowerCase(), sections: ["metabolic_health"] as DexaSpecCategory[] })),
