@@ -2,7 +2,9 @@ import { DEXA_SPEC_METRIC_BY_KEY } from "./spec-catalogue";
 import {
   duplicateBloodTestError,
   familyConditionFacts,
+  flaggedPriorities,
   historyItems,
+  isLegacyNextSteps,
   limbFactNumbers,
   limbSideError,
   narrativeQualityError,
@@ -250,7 +252,7 @@ const HISTORY_STOP = new Set([
 const LIMB_KEYS = ["left_arm_lean", "right_arm_lean", "left_leg_lean", "right_leg_lean"] as const;
 
 function foldText(text: string): string {
-  return text.replace(/\u2212/g, "-").replace(/[\u2013\u2014]/g, "-").toLowerCase();
+  return text.replace(/\u2212/g, "-").replace(/[\u2013\u2014]/g, "-").replace(/_/g, " ").toLowerCase();
 }
 
 function categoryText(narrative: DexaSpecNarrative, key: DexaSpecNarrative["categories"][number]["key"]): string {
@@ -376,7 +378,7 @@ export function narrativeCoverageError(
   metrics: readonly DexaSpecMetric[],
   context: DexaSpecMemberContext,
   targets: DexaSpecTargets,
-  options?: { ignoreQuality?: boolean }
+  options?: { ignoreQuality?: boolean; ignoreMissingHistory?: boolean }
 ): string | null {
   const full = narrativeText(narrative);
   const muscle = categoryText(narrative, "muscle_longevity");
@@ -425,8 +427,24 @@ export function narrativeCoverageError(
   if (context.sex === "male" && !/\btestosterone\b/i.test(muscle)) {
     return "The muscle section needs to include testosterone for a male member.";
   }
-  if (!/\btop priorities\b/i.test(narrative.nextSteps) && metrics.some((metric) => metric.status === "out_of_range" || metric.status === "suboptimal")) {
-    return "The next steps need the top priorities from the flagged results.";
+  if (isLegacyNextSteps(narrative.nextSteps)) {
+    return "The next steps need to be personal advice, not a numbered list of clinical findings.";
+  }
+  if (!/\bcare partner\b/i.test(narrative.nextSteps)) {
+    return "The next steps need the care partner follow-up.";
+  }
+  const lead = flaggedPriorities(metrics)[0];
+  if (lead && !mentionsMetric(narrative.nextSteps, lead)) {
+    return "The next steps need the highest priority from the flagged results.";
+  }
+  if (!options?.ignoreMissingHistory && context.healthGoals && !mentionsHistory(narrative.nextSteps, context.healthGoals)) {
+    return "The next steps need the member's goals on file.";
+  }
+  const missingFamily = !options?.ignoreMissingHistory && context.familyHistory
+    ? familyConditionFacts(context.familyHistory).find((condition) => !new RegExp(`\\b${condition.label}\\b`, "i").test(narrative.nextSteps))
+    : null;
+  if (missingFamily) {
+    return `The next steps need the family history of ${missingFamily.label}.`;
   }
 
   if (/\blean mass (?:over|divided by) height/i.test(full)) {
@@ -446,25 +464,27 @@ export function narrativeCoverageError(
     }
   }
 
-  const historyFields: Array<[string, string | null]> = [
-    ["goals", context.healthGoals],
-    ["health concerns", context.healthConcerns],
-    ["conditions", context.conditions],
-    ["medications", context.medications],
-    ["specialist care", context.specialistCare],
-  ];
-  for (const [label, value] of historyFields) {
-    if (value && !mentionsHistory(full, value)) {
-      return `The draft left out the member's ${label} on file.`;
+  if (!options?.ignoreMissingHistory) {
+    const historyFields: Array<[string, string | null]> = [
+      ["goals", context.healthGoals],
+      ["health concerns", context.healthConcerns],
+      ["conditions", context.conditions],
+      ["medications", context.medications],
+      ["specialist care", context.specialistCare],
+    ];
+    for (const [label, value] of historyFields) {
+      if (value && !mentionsHistory(full, value)) {
+        return `The draft left out the member's ${label} on file.`;
+      }
     }
-  }
-  for (const condition of familyConditionFacts(context.familyHistory)) {
-    if (!new RegExp(`\\b${condition.label}\\b`, "i").test(full)) {
-      return `The draft left out the family history of ${condition.label}.`;
-    }
-    for (const section of condition.sections) {
-      if (!new RegExp(`\\b${condition.label}\\b`, "i").test(categoryText(narrative, section))) {
-        return `The ${section.replace("_", " ")} section left out the family history of ${condition.label}.`;
+    for (const condition of familyConditionFacts(context.familyHistory)) {
+      if (!new RegExp(`\\b${condition.label}\\b`, "i").test(full)) {
+        return `The draft left out the family history of ${condition.label}.`;
+      }
+      for (const section of condition.sections) {
+        if (!new RegExp(`\\b${condition.label}\\b`, "i").test(categoryText(narrative, section))) {
+          return `The ${section.replace("_", " ")} section left out the family history of ${condition.label}.`;
+        }
       }
     }
   }

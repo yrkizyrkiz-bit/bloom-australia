@@ -2,7 +2,12 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { requireClinicalStaff } from "@/lib/auth/require-clinical-staff";
 import { checkDexaReport } from "@/lib/dexa/report";
 import { loadMemberDexaContext } from "@/lib/dexa/spec-analysis";
-import { historyOnFileError, withIgnoredOptionalHistory } from "@/lib/dexa/spec-facts";
+import {
+  historyOnFileError,
+  operatorIgnoresMissingHistory,
+  withIgnoredMissingHistory,
+  withIgnoredOptionalHistory,
+} from "@/lib/dexa/spec-facts";
 import { getHolisticJobSecret } from "@/lib/holistic-health-report";
 import {
   executeDexaDraft,
@@ -66,6 +71,7 @@ function draftJson(payload: {
   context: unknown;
   targets: unknown;
   qualityWarning: unknown;
+  coverageWarning?: unknown;
 }) {
   return NextResponse.json(
     {
@@ -75,6 +81,7 @@ function draftJson(payload: {
       context: payload.context,
       targets: payload.targets,
       qualityWarning: payload.qualityWarning,
+      coverageWarning: payload.coverageWarning ?? null,
     },
     { headers: NO_STORE }
   );
@@ -126,6 +133,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ us
       report?: unknown;
       previous?: unknown;
       ignoreOptionalHistory?: unknown;
+      ignoreMissingHistory?: unknown;
     } | null;
     const checked = checkDexaReport(body?.report);
     if (!checked.ok) {
@@ -133,15 +141,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ us
     }
 
     const ignoreOptionalHistory = body?.ignoreOptionalHistory === true;
+    const ignoreMissingHistory = operatorIgnoresMissingHistory(body ?? {});
     const loaded = await loadMemberDexaContext(userId, checked.report);
-    const member = ignoreOptionalHistory ? withIgnoredOptionalHistory(loaded) : loaded;
-    const historyError = historyOnFileError(member, { ignoreOptionalHistory });
+    const member = ignoreMissingHistory
+      ? withIgnoredMissingHistory(loaded)
+      : ignoreOptionalHistory
+        ? withIgnoredOptionalHistory(loaded)
+        : loaded;
+    const historyError = historyOnFileError(member, { ignoreOptionalHistory, ignoreMissingHistory });
     if (historyError) return NextResponse.json({ error: historyError }, { status: 422, headers: NO_STORE });
 
     if (!isNetlifyRuntime()) {
       const drafted = await executeDexaDraft(userId, checked.report, {
         previous: body?.previous,
         ignoreOptionalHistory,
+        ignoreMissingHistory,
       });
       if (!drafted.ok) {
         return NextResponse.json({ error: drafted.error }, { status: drafted.status, headers: NO_STORE });
@@ -152,6 +166,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ us
     const job = await startDexaDraftJob(userId, checked.report, {
       previous: body?.previous,
       ignoreOptionalHistory,
+      ignoreMissingHistory,
     });
     const origin = siteOriginFromRequest(request);
     after(async () => {

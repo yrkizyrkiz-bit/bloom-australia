@@ -55,7 +55,12 @@ export async function recoverDiagnosticBone(userId: string, report: DexaReportDa
 export async function buildDexaAnalysis(
   userId: string,
   report: DexaReportData,
-  options?: { draftAi?: boolean; previous?: DexaSpecAnalysis | null; ignoreOptionalHistory?: boolean }
+  options?: {
+    draftAi?: boolean;
+    previous?: DexaSpecAnalysis | null;
+    ignoreOptionalHistory?: boolean;
+    ignoreMissingHistory?: boolean;
+  }
 ): Promise<DexaSpecAnalysis> {
   const recovered = await recoverDiagnosticBone(userId, report);
   return buildDexaAnalysisFromReport(userId, recovered, options);

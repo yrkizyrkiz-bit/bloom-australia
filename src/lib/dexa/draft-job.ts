@@ -1,7 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { checkDexaReport, type DexaReportData } from "@/lib/dexa/report";
 import { buildDexaAnalysis, loadMemberDexaContext, readAnalysis } from "@/lib/dexa/spec-analysis-draft";
-import { historyOnFileError, narrativeQualityError, withIgnoredOptionalHistory } from "@/lib/dexa/spec-facts";
+import {
+  historyOnFileError,
+  missingHistoryCoverageError,
+  narrativeQualityError,
+  withIgnoredMissingHistory,
+  withIgnoredOptionalHistory,
+} from "@/lib/dexa/spec-facts";
 import { dexaSpecTargets, loadDexaClinicalConfig } from "@/lib/dexa/spec-store";
 import {
   narrativeCoverageError,
@@ -20,6 +26,7 @@ export interface DexaDraftSuccess {
   context: DexaSpecMemberContext;
   targets: DexaSpecTargets;
   qualityWarning: string | null;
+  coverageWarning: string | null;
 }
 
 export interface DexaDraftJobRecord {
@@ -30,6 +37,7 @@ export interface DexaDraftJobRecord {
   report: unknown;
   previous?: unknown;
   ignoreOptionalHistory: boolean;
+  ignoreMissingHistory?: boolean;
   result?: DexaDraftSuccess;
   error?: string;
 }
@@ -62,21 +70,30 @@ export function isDexaDraftPendingStale(record: DexaDraftJobRecord, now = Date.n
 export async function executeDexaDraft(
   userId: string,
   reportInput: unknown,
-  options: { previous?: unknown; ignoreOptionalHistory: boolean }
+  options: { previous?: unknown; ignoreOptionalHistory: boolean; ignoreMissingHistory?: boolean }
 ): Promise<{ ok: true; payload: DexaDraftSuccess } | { ok: false; status: number; error: string }> {
   const checked = checkDexaReport(reportInput);
   if (!checked.ok) return { ok: false, status: 400, error: checked.error };
 
   try {
+    const ignoreMissingHistory = options.ignoreMissingHistory === true;
     const loaded = await loadMemberDexaContext(userId, checked.report);
-    const member = options.ignoreOptionalHistory ? withIgnoredOptionalHistory(loaded) : loaded;
-    const historyError = historyOnFileError(member, { ignoreOptionalHistory: options.ignoreOptionalHistory });
+    const member = ignoreMissingHistory
+      ? withIgnoredMissingHistory(loaded)
+      : options.ignoreOptionalHistory
+        ? withIgnoredOptionalHistory(loaded)
+        : loaded;
+    const historyError = historyOnFileError(member, {
+      ignoreOptionalHistory: options.ignoreOptionalHistory,
+      ignoreMissingHistory,
+    });
     if (historyError) return { ok: false, status: 422, error: historyError };
 
     const analysis = await buildDexaAnalysis(userId, checked.report, {
       draftAi: true,
       previous: readAnalysis(options.previous),
       ignoreOptionalHistory: options.ignoreOptionalHistory,
+      ignoreMissingHistory,
     });
     const config = await loadDexaClinicalConfig();
     const targets = dexaSpecTargets(checked.report.weightKg, config);
@@ -84,10 +101,14 @@ export async function executeDexaDraft(
     const shape = analysis.narrative ? narrativeShapeError(analysis.narrative) : "The draft is missing.";
     if (shape) return { ok: false, status: 422, error: shape };
     const coverage = analysis.narrative
-      ? narrativeCoverageError(analysis.narrative, analysis.metrics, member, targets)
+      ? narrativeCoverageError(analysis.narrative, analysis.metrics, member, targets, { ignoreMissingHistory })
       : "The draft is missing.";
     const qualityWarning = analysis.narrative ? narrativeQualityError(analysis.narrative, analysis.metrics) : null;
-    if (coverage && coverage !== qualityWarning) {
+    const coverageWarning =
+      coverage && coverage !== qualityWarning && !ignoreMissingHistory && missingHistoryCoverageError(coverage)
+        ? coverage
+        : null;
+    if (coverage && coverage !== qualityWarning && !coverageWarning) {
       return { ok: false, status: 422, error: coverage };
     }
     const unmatched = analysis.narrative
@@ -95,7 +116,7 @@ export async function executeDexaDraft(
       : [];
     return {
       ok: true,
-      payload: { analysis, unmatched, context: member, targets, qualityWarning },
+      payload: { analysis, unmatched, context: member, targets, qualityWarning, coverageWarning },
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "The draft could not be written.";
@@ -132,7 +153,7 @@ export async function loadDexaDraftJob(userId: string): Promise<DexaDraftJobReco
 export async function startDexaDraftJob(
   userId: string,
   report: DexaReportData,
-  options: { previous?: unknown; ignoreOptionalHistory: boolean }
+  options: { previous?: unknown; ignoreOptionalHistory: boolean; ignoreMissingHistory?: boolean }
 ) {
   const jobId = crypto.randomUUID();
   const record: DexaDraftJobRecord = {
@@ -142,6 +163,7 @@ export async function startDexaDraftJob(
     report,
     previous: options.previous ?? null,
     ignoreOptionalHistory: options.ignoreOptionalHistory,
+    ignoreMissingHistory: options.ignoreMissingHistory === true,
   };
   await saveDraftJob(userId, record);
   return record;
@@ -168,6 +190,7 @@ export async function runDexaDraftJob(userId: string, jobId: string) {
   const drafted = await executeDexaDraft(userId, current.report, {
     previous: current.previous,
     ignoreOptionalHistory: current.ignoreOptionalHistory,
+    ignoreMissingHistory: current.ignoreMissingHistory === true,
   });
   const finished: DexaDraftJobRecord = drafted.ok
     ? {

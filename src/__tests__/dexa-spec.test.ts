@@ -5,8 +5,11 @@ import { fallbackDexaNarrative } from "@/lib/dexa/spec-copy";
 import {
   duplicateBloodTestError,
   historyOnFileError,
+  missingHistoryCoverageError,
+  missingHistoryError,
   optionalHistoryError,
   qualityWarningError,
+  withIgnoredMissingHistory,
   withIgnoredOptionalHistory,
   limbPairFacts,
   limbSideError,
@@ -159,8 +162,9 @@ describe("DEXA spec fixture", () => {
   it("keeps fallback copy aligned with stored numbers", () => {
     const narrative = presented();
     expect(narrative.categories).toHaveLength(3);
-    expect(narrative.nextSteps).toMatch(/top priorities/i);
+    expect(narrative.nextSteps).toMatch(/highest priority/i);
     expect(narrative.nextSteps).toMatch(/care partner/i);
+    expect(narrative.nextSteps).not.toMatch(/\d\)/);
     expect(narrative.categories.every((category) => category.recommendations.length >= 4 && category.recommendations.length <= 5)).toBe(true);
     expect(narrative.categories[0].recommendations[0]).toContain("1.6 g per kg");
     expect(narrative.categories[1].recommendations.join(" ")).not.toContain("155 g");
@@ -324,6 +328,9 @@ describe("DEXA spec fixture", () => {
     expect(historyOnFileError(unansweredOptional, { ignoreOptionalHistory: true })).toBeNull();
     expect(withIgnoredOptionalHistory(unansweredOptional).medicationsAnswered).toBe(false);
     expect(historyOnFileError({ ...unansweredOptional, healthGoals: null }, { ignoreOptionalHistory: true })).toMatch(/Health goals/i);
+    expect(missingHistoryError("Health goals are not on file. Complete Health background before drafting.")).toBe(true);
+    expect(historyOnFileError({ ...unansweredOptional, healthGoals: null }, { ignoreMissingHistory: true })).toBeNull();
+    expect(withIgnoredMissingHistory({ ...unansweredOptional, healthGoals: null }).medicationsAnswered).toBe(false);
   });
 
   it("requires every on-file goal and rejects thin clinical writing", () => {
@@ -334,8 +341,21 @@ describe("DEXA spec fixture", () => {
     };
     const narrative = presentDexaNarrative(fallbackDexaNarrative(built.metrics, withGoals, targets), built.metrics, withGoals, targets);
     expect(narrativeCoverageError(narrative, built.metrics, withGoals, targets)).toBeNull();
+    const withoutGoalNextSteps = {
+      ...narrative,
+      nextSteps: narrative.nextSteps
+        .replace(/, as this directly supports your goals of [^.]+/i, "")
+        .replace(/weight loss, strength gain and stress management/gi, "the plan ahead"),
+    };
+    expect(narrativeCoverageError(withoutGoalNextSteps, built.metrics, withGoals, targets)).toMatch(/goals on file/i);
+    expect(missingHistoryCoverageError(narrativeCoverageError(withoutGoalNextSteps, built.metrics, withGoals, targets))).toBe(true);
+    expect(
+      narrativeCoverageError(withoutGoalNextSteps, built.metrics, withGoals, targets, { ignoreMissingHistory: true })
+    ).toBeNull();
     narrative.categories[1].interpretation[1] = "Visceral fat matters over time.";
     narrative.overallSummary = "Your scan is ready.";
+    narrative.nextSteps = `${narrative.nextSteps.replace(/, as this directly supports your goals of [^.]+/i, "")}`;
+    narrative.nextSteps = narrative.nextSteps.replace(/weight loss, strength gain and stress management/gi, "the plan ahead");
     expect(narrativeCoverageError(narrative, built.metrics, withGoals, targets)).toMatch(/goal|concern|weight|strength|stress/i);
     const wordy = presented();
     wordy.categories[1].interpretation[0] = Array.from({ length: 150 }, () => "word").join(" ");
@@ -422,5 +442,40 @@ describe("DEXA spec fixture", () => {
     expect(corrected.categories[0].recommendations[1]).toMatch(/accredited exercise physiologist or physiotherapist/);
     expect(corrected.categories[0].recommendations[1]).not.toMatch(/physiotherapist or physiotherapist/);
     expect(corrected.categories[0].recommendations[1]).not.toMatch(/physiotherapist or clinician/);
+  });
+
+  it("rewrites numbered next steps into personal advice and keeps a personal draft", () => {
+    const withGoals = {
+      ...member,
+      healthGoals: "Weight loss, strength gain and stress management",
+      healthConcerns: "Weight loss, strength gain and stress management",
+      familyHistory: "Diabetes",
+      familyHistoryAnswered: true,
+    };
+    const rewritten = presentDexaNarrative(
+      {
+        ...fallbackDexaNarrative(built.metrics, withGoals, targets),
+        nextSteps:
+          "Your top priorities from this scan are 1) Fat free mass index (FFMI) is low; 2) Total body fat % is slightly high. Your dedicated Sanative care partner will arrange a follow-up session to tackle these priorities, follow up with your training plan, and then arrange retesting.",
+      },
+      built.metrics,
+      withGoals,
+      targets
+    );
+    expect(rewritten.nextSteps).toMatch(/highest priority/i);
+    expect(rewritten.nextSteps).toMatch(/weight loss/i);
+    expect(rewritten.nextSteps).toMatch(/diabetes/i);
+    expect(rewritten.nextSteps).not.toMatch(/1\)/);
+    expect(narrativeCoverageError(rewritten, built.metrics, withGoals, targets)).toBeNull();
+
+    const personal =
+      "Our highest priority is to build lean mass through resistance training and a steady daily protein intake, because your fat-free mass index is low, as this directly supports your goals of weight loss, strength gain and stress management while also taking account of your family history of diabetes. Addressing this will also create favourable conditions for improving your total body fat, which is currently slightly high, so these priorities reinforce each other. Your dedicated Sanative care partner will arrange a follow-up session to tackle these priorities, follow up with your training plan, and then arrange retesting.";
+    const kept = presentDexaNarrative(
+      { ...fallbackDexaNarrative(built.metrics, withGoals, targets), nextSteps: personal },
+      built.metrics,
+      withGoals,
+      targets
+    );
+    expect(kept.nextSteps).toContain("Our highest priority is to build lean mass");
   });
 });

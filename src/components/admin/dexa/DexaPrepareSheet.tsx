@@ -13,7 +13,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { narrativeQualityError, optionalHistoryError } from "@/lib/dexa/spec-facts";
+import {
+  missingHistoryCoverageError,
+  missingHistoryError,
+  narrativeQualityError,
+  optionalHistoryError,
+} from "@/lib/dexa/spec-facts";
 import { narrativeCoverageError, narrativeShapeError } from "@/lib/dexa/spec-verify";
 import type { DexaScanView } from "@/lib/dexa/service";
 import type { DexaSpecAnalysis, DexaSpecMemberContext, DexaSpecNarrative, DexaSpecTargets } from "@/lib/dexa/spec-types";
@@ -61,6 +66,7 @@ async function pollDraftJob(userId: string, jobId: string) {
       context?: DexaSpecMemberContext;
       targets?: DexaSpecTargets;
       qualityWarning?: string | null;
+      coverageWarning?: string | null;
       generating?: boolean;
       jobId?: string;
       error?: string;
@@ -85,7 +91,9 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
   const [busy, setBusy] = useState<"preparing" | "saving" | "publishing" | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [ignoreOptionalHistory, setIgnoreOptionalHistory] = useState(false);
+  const [ignoreMissingHistory, setIgnoreMissingHistory] = useState(false);
   const [acceptQualityWarnings, setAcceptQualityWarnings] = useState(false);
+  const [coverageWarning, setCoverageWarning] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -94,7 +102,9 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
     setError(null);
     setUnmatched([]);
     setIgnoreOptionalHistory(false);
+    setIgnoreMissingHistory(false);
     setAcceptQualityWarnings(false);
+    setCoverageWarning(null);
   }, [open, stored, scan?.id]);
 
   useEffect(() => {
@@ -107,7 +117,7 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
     return () => window.clearInterval(timer);
   }, [busy]);
 
-  const prepare = async (ignoreOptional: boolean) => {
+  const prepare = async (ignoreMissing: boolean) => {
     if (!scan || busy) return;
     setBusy("preparing");
     setError(null);
@@ -118,7 +128,8 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
         body: JSON.stringify({
           report: scan.report,
           previous: analysis,
-          ignoreOptionalHistory: ignoreOptional,
+          ignoreOptionalHistory: ignoreMissing,
+          ignoreMissingHistory: ignoreMissing,
         }),
       });
       let body = await readApiBody<{
@@ -127,6 +138,7 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
         context?: DexaSpecMemberContext;
         targets?: DexaSpecTargets;
         qualityWarning?: string | null;
+        coverageWarning?: string | null;
         generating?: boolean;
         jobId?: string;
         error?: string;
@@ -145,8 +157,10 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
       setUnmatched(body.unmatched ?? []);
       setContext(body.context ?? null);
       setTargets(body.targets ?? null);
-      setIgnoreOptionalHistory(ignoreOptional);
+      setIgnoreOptionalHistory(ignoreMissing);
+      setIgnoreMissingHistory(ignoreMissing);
       setAcceptQualityWarnings(false);
+      setCoverageWarning(ignoreMissing ? null : body.coverageWarning ?? null);
 
       const saved = await fetch(
         `/api/admin/dexa/${encodeURIComponent(userId)}/${encodeURIComponent(scan.id)}`,
@@ -189,6 +203,7 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
             analysis,
             narrative,
             ignoreOptionalHistory,
+            ignoreMissingHistory,
             ignoreQuality: acceptQualityWarnings,
           }),
         }
@@ -212,8 +227,17 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
   const qualityWarning = narrative && analysis ? narrativeQualityError(narrative, analysis.metrics) : null;
   const coverageError =
     narrative && analysis && context && targets
-      ? narrativeCoverageError(narrative, analysis.metrics, context, targets, { ignoreQuality: true })
+      ? narrativeCoverageError(narrative, analysis.metrics, context, targets, {
+          ignoreQuality: true,
+          ignoreMissingHistory,
+        })
       : null;
+  const historyCoverageWarning =
+    coverageWarning ?? (coverageError && missingHistoryCoverageError(coverageError) ? coverageError : null);
+  const canResumeMissingHistory = Boolean(
+    (error && (missingHistoryError(error) || optionalHistoryError(error) || missingHistoryCoverageError(error))) ||
+      (historyCoverageWarning && !ignoreMissingHistory)
+  );
   const published = scan?.state === "published";
 
   return (
@@ -240,11 +264,46 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
           {error && (
             <div role="alert" className="space-y-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
               <p>{error}</p>
-              {optionalHistoryError(error) && (
-                <Button type="button" size="sm" onClick={() => void prepare(true)} disabled={busy !== null}>
-                  Resume
-                </Button>
+              {canResumeMissingHistory && (
+                <>
+                  <p>Resume to continue without the missing goals or Health background. You can edit the wording before publishing.</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      if (narrative && (historyCoverageWarning || missingHistoryCoverageError(error))) {
+                        setIgnoreMissingHistory(true);
+                        setIgnoreOptionalHistory(true);
+                        setCoverageWarning(null);
+                        setError(null);
+                        return;
+                      }
+                      void prepare(true);
+                    }}
+                    disabled={busy !== null}
+                  >
+                    Resume
+                  </Button>
+                </>
               )}
+            </div>
+          )}
+          {historyCoverageWarning && narrative && !ignoreMissingHistory && !error && (
+            <div role="alert" className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <p>{historyCoverageWarning}</p>
+              <p>Resume to continue without the missing goals or Health background. You can edit the wording before publishing.</p>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setIgnoreMissingHistory(true);
+                  setIgnoreOptionalHistory(true);
+                  setCoverageWarning(null);
+                }}
+                disabled={busy !== null}
+              >
+                Resume
+              </Button>
             </div>
           )}
           {qualityWarning && narrative && !acceptQualityWarnings && (
@@ -266,7 +325,9 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
                 <p className="text-sm text-red-800">The draft uses numbers that are not on the scan: {unmatched.join(", ")}</p>
               )}
               {shapeError && <p className="text-sm text-red-800">{shapeError}</p>}
-              {coverageError && <p className="text-sm text-red-800">{coverageError}</p>}
+              {coverageError && !missingHistoryCoverageError(coverageError) && (
+                <p className="text-sm text-red-800">{coverageError}</p>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="prepare-summary">Overall summary</Label>
                 <Textarea
@@ -325,7 +386,7 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
             Close
           </Button>
           {!published && (
-            <Button type="button" variant="outline" onClick={() => void prepare(ignoreOptionalHistory)} disabled={busy !== null}>
+            <Button type="button" variant="outline" onClick={() => void prepare(ignoreMissingHistory)} disabled={busy !== null}>
               {busy === "preparing" && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
               {narrative ? "Prepare again" : "Prepare report"}
             </Button>
@@ -339,7 +400,13 @@ export function DexaPrepareSheet({ userId, scan, analysis: stored, open, onOpenC
               <Button
                 type="button"
                 onClick={() => void save(true)}
-                disabled={busy !== null || Boolean(shapeError) || unmatched.length > 0 || (Boolean(qualityWarning) && !acceptQualityWarnings)}
+                disabled={
+                  busy !== null ||
+                  Boolean(shapeError) ||
+                  unmatched.length > 0 ||
+                  (Boolean(qualityWarning) && !acceptQualityWarnings) ||
+                  (Boolean(historyCoverageWarning) && !ignoreMissingHistory)
+                }
               >
                 {busy === "publishing" && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
                 Approve and publish

@@ -8,6 +8,7 @@ import {
   bloodTestsForMember,
   familyConditionFacts,
   limbPairFacts,
+  missingHistoryCoverageError,
   narrativeQualityError,
   presentDexaNarrative,
   practitionerRole,
@@ -29,7 +30,7 @@ import type {
   DexaSpecTargets,
 } from "./spec-types";
 
-export const DEXA_SPEC_PROMPT_VERSION = "interpret-v7";
+export const DEXA_SPEC_PROMPT_VERSION = "interpret-v8";
 
 const TOOL_NAME = "submit_dexa_analysis";
 const DRAFT_ATTEMPTS = 3;
@@ -112,6 +113,7 @@ export async function draftDexaNarrative(input: {
   metrics: DexaSpecMetric[];
   context: DexaSpecMemberContext;
   targets: DexaSpecTargets;
+  ignoreMissingHistory?: boolean;
 }): Promise<{ narrative: DexaSpecNarrative; model: string | null; tokens: { input: number; output: number } | null; fallback: boolean }> {
   if (!process.env.ANTHROPIC_API_KEY) {
     return {
@@ -217,7 +219,9 @@ export async function draftDexaNarrative(input: {
     if (!narrative) return "The draft did not match the required shape.";
     return (
       narrativeShapeError(narrative) ??
-      narrativeCoverageError(narrative, input.metrics, input.context, input.targets) ??
+      narrativeCoverageError(narrative, input.metrics, input.context, input.targets, {
+        ignoreMissingHistory: input.ignoreMissingHistory,
+      }) ??
       (() => {
         const unmatched = unmatchedNarrativeNumbers(narrative, input.metrics, extras, {
           ageYears: input.context.ageYears,
@@ -257,7 +261,13 @@ export async function draftDexaNarrative(input: {
       problem = draftError(result.narrative);
     }
     if (!result.narrative) throw new Error("The draft did not match the required shape.");
-    if (problem && narrativeQualityError(result.narrative, input.metrics) !== problem) throw new Error(problem);
+    if (
+      problem &&
+      narrativeQualityError(result.narrative, input.metrics) !== problem &&
+      !missingHistoryCoverageError(problem)
+    ) {
+      throw new Error(problem);
+    }
     return {
       narrative: result.narrative,
       model: DEXA_INTERPRET_MODEL,

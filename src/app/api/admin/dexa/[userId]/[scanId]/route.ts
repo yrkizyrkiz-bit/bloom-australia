@@ -15,7 +15,13 @@ import {
   narrativeShapeError,
   unmatchedNarrativeNumbers,
 } from "@/lib/dexa/spec-verify";
-import { historyOnFileError, narrativeQualityError, withIgnoredOptionalHistory } from "@/lib/dexa/spec-facts";
+import {
+  historyOnFileError,
+  narrativeQualityError,
+  operatorIgnoresMissingHistory,
+  withIgnoredMissingHistory,
+  withIgnoredOptionalHistory,
+} from "@/lib/dexa/spec-facts";
 import { dexaSpecTargets, loadDexaClinicalConfig } from "@/lib/dexa/spec-store";
 import { notifyMember } from "@/lib/notifications/member-notify";
 import { checkDexaReport } from "@/lib/dexa/report";
@@ -38,6 +44,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       analysis?: unknown;
       narrative?: unknown;
       ignoreOptionalHistory?: unknown;
+      ignoreMissingHistory?: unknown;
       ignoreQuality?: unknown;
     } | null;
     const publish = body?.action === "publish";
@@ -90,13 +97,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
       const recovered = await recoverDiagnosticBone(userId, checked.report);
       const ignoreOptionalHistory = body?.ignoreOptionalHistory === true;
+      const ignoreMissingHistory = operatorIgnoresMissingHistory(body ?? {});
       const loaded = await loadMemberDexaContext(userId, recovered);
-      const member = ignoreOptionalHistory ? withIgnoredOptionalHistory(loaded) : loaded;
-      const historyError = historyOnFileError(member, { ignoreOptionalHistory });
+      const member = ignoreMissingHistory
+        ? withIgnoredMissingHistory(loaded)
+        : ignoreOptionalHistory
+          ? withIgnoredOptionalHistory(loaded)
+          : loaded;
+      const historyError = historyOnFileError(member, { ignoreOptionalHistory, ignoreMissingHistory });
       if (historyError) return NextResponse.json({ error: historyError }, { status: 400, headers: NO_STORE });
       const ignoreQuality = body?.ignoreQuality === true;
       const coverage = narrativeCoverageError(analysis.narrative!, analysis.metrics, member, targets, {
         ignoreQuality,
+        ignoreMissingHistory,
       });
       if (coverage) return NextResponse.json({ error: coverage }, { status: 400, headers: NO_STORE });
       if (!ignoreQuality) {

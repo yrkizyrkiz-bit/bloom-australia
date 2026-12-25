@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { DexaReportData } from "./report";
 import { fallbackDexaNarrative } from "./spec-copy";
-import { presentDexaNarrative, withIgnoredOptionalHistory } from "./spec-facts";
+import { presentDexaNarrative, withIgnoredMissingHistory, withIgnoredOptionalHistory } from "./spec-facts";
 import { buildSpecMetrics } from "./spec-metrics";
 import { DEXA_SPEC_PROMPT_VERSION, draftDexaNarrative } from "./spec-interpret";
 import { dexaSpecTargets, loadDexaClinicalConfig, loadDexaRanges, seedDexaRangesIfEmpty } from "./spec-store";
@@ -126,7 +126,12 @@ export function presentReviewer(reviewer: DexaSpecReviewer | null | undefined): 
 export async function buildDexaAnalysis(
   userId: string,
   report: DexaReportData,
-  options?: { draftAi?: boolean; previous?: DexaSpecAnalysis | null; ignoreOptionalHistory?: boolean }
+  options?: {
+    draftAi?: boolean;
+    previous?: DexaSpecAnalysis | null;
+    ignoreOptionalHistory?: boolean;
+    ignoreMissingHistory?: boolean;
+  }
 ): Promise<DexaSpecAnalysis> {
   await seedDexaRangesIfEmpty().catch(() => undefined);
   const [ranges, config, loaded] = await Promise.all([
@@ -134,7 +139,11 @@ export async function buildDexaAnalysis(
     loadDexaClinicalConfig(),
     loadMemberDexaContext(userId, report),
   ]);
-  const context = options?.ignoreOptionalHistory ? withIgnoredOptionalHistory(loaded) : loaded;
+  const context = options?.ignoreMissingHistory
+    ? withIgnoredMissingHistory(loaded)
+    : options?.ignoreOptionalHistory
+      ? withIgnoredOptionalHistory(loaded)
+      : loaded;
   const built = buildSpecMetrics(report, ranges, { sex: context.sex, ageYears: context.ageYears });
   const targets = dexaSpecTargets(context.weightKg ?? report.weightKg, config);
 
@@ -146,7 +155,12 @@ export async function buildDexaAnalysis(
 
   if (options?.draftAi || !narrative) {
     const drafted = options?.draftAi
-      ? await draftDexaNarrative({ metrics: built.metrics, context, targets })
+      ? await draftDexaNarrative({
+          metrics: built.metrics,
+          context,
+          targets,
+          ignoreMissingHistory: options?.ignoreMissingHistory,
+        })
       : {
           narrative: presentDexaNarrative(fallbackDexaNarrative(built.metrics, context, targets), built.metrics, context, targets),
           model: null,

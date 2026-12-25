@@ -61,7 +61,11 @@ Recommendations:
 - Tie at least one recommendation in each flagged category to an on-file goal or concern when those are present.
 
 Next steps:
-- next_steps must list the top three priorities from flagged results, then: Your dedicated Sanative care partner will arrange a follow-up session to tackle these priorities, follow up with your training plan, and then arrange retesting.
+- Write next_steps as personal advice to this member, in two short paragraphs. Do not write a numbered clinical list such as "1) Fat free mass index is low; 2) Total body fat % is slightly high".
+- First paragraph: name the highest priority from the flagged results in plain language, say what to do, and why it matters for this member. Use on-file goals or concerns when those are present. If family history is on file and relevant to that priority, mention it once. If a second flagged finding is helped by the same work, say those priorities reinforce each other.
+- Write goals, concerns and family history in plain words. Do not copy field codes or leftover fragments such as hair_loss or Mon.
+- Keep next_steps under 120 words. Do not reprint table values. Do not invent a goal, concern or family history.
+- Second paragraph, exactly: Your dedicated Sanative care partner will arrange a follow-up session to tackle these priorities, follow up with your training plan, and then arrange retesting.
 
 Personal targets in the facts are already calculated. Use those numbers. Do not invent new targets.
 If a correction note is included, rewrite the whole draft so every missed item is addressed.

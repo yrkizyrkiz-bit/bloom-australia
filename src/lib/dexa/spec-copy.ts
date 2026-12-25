@@ -93,7 +93,7 @@ export function fallbackDexaNarrative(
     ]
       .filter(Boolean)
       .join(" "),
-    nextSteps: buildNextSteps(metrics),
+    nextSteps: buildNextSteps(metrics, context),
     categories: [
       {
         key: "muscle_longevity",

@@ -173,8 +173,9 @@ export function familyConditionFacts(familyHistory: string | null): FamilyCondit
 
 export function historyOnFileError(
   context: DexaSpecMemberContext,
-  options?: { ignoreOptionalHistory?: boolean }
+  options?: { ignoreOptionalHistory?: boolean; ignoreMissingHistory?: boolean }
 ): string | null {
+  if (options?.ignoreMissingHistory) return null;
   if (!context.healthGoals) return "Health goals are not on file. Complete Health background before drafting.";
   if (!context.healthConcerns) return "Health concerns are not on file. Complete Health background before drafting.";
   if (context.conditionsAnswered === null) return "Current or past medical conditions have not been answered on Health background.";
@@ -196,6 +197,40 @@ export function optionalHistoryError(error: string | null): boolean {
   return Boolean(error && /Medications have not been answered|Specialist care has not been answered/i.test(error));
 }
 
+export function missingHistoryError(error: string | null): boolean {
+  return Boolean(
+    error &&
+      (/Health goals are not on file/i.test(error) ||
+        /Health concerns are not on file/i.test(error) ||
+        /medical conditions have not been answered/i.test(error) ||
+        /Condition details are not on file/i.test(error) ||
+        /Medications have not been answered/i.test(error) ||
+        /Medication details are not on file/i.test(error) ||
+        /Specialist care has not been answered/i.test(error) ||
+        /Specialist care details are not on file/i.test(error) ||
+        /Family medical history has not been answered/i.test(error) ||
+        /Family history details are not on file/i.test(error))
+  );
+}
+
+export function missingHistoryCoverageError(error: string | null): boolean {
+  return Boolean(
+    error &&
+      (/next steps need the member's goals on file/i.test(error) ||
+        /next steps need the family history of/i.test(error) ||
+        /draft left out the member's (goals|health concerns|conditions|medications|specialist care)/i.test(error) ||
+        /draft left out the family history of/i.test(error) ||
+        /section left out the family history of/i.test(error))
+  );
+}
+
+export function operatorIgnoresMissingHistory(value: {
+  ignoreMissingHistory?: unknown;
+  ignoreOptionalHistory?: unknown;
+}): boolean {
+  return value.ignoreMissingHistory === true || value.ignoreOptionalHistory === true;
+}
+
 /** Treat unanswered medications or specialist care as none recorded for this draft only. */
 export function withIgnoredOptionalHistory(context: DexaSpecMemberContext): DexaSpecMemberContext {
   return {
@@ -204,6 +239,21 @@ export function withIgnoredOptionalHistory(context: DexaSpecMemberContext): Dexa
     specialistCareAnswered: context.specialistCareAnswered ?? false,
     medications: context.medicationsAnswered === true ? context.medications : null,
     specialistCare: context.specialistCareAnswered === true ? context.specialistCare : null,
+  };
+}
+
+/** Keep any history that is on file, and treat missing answers as none recorded for this draft. */
+export function withIgnoredMissingHistory(context: DexaSpecMemberContext): DexaSpecMemberContext {
+  return {
+    ...context,
+    conditionsAnswered: context.conditionsAnswered ?? false,
+    medicationsAnswered: context.medicationsAnswered ?? false,
+    specialistCareAnswered: context.specialistCareAnswered ?? false,
+    familyHistoryAnswered: context.familyHistoryAnswered ?? false,
+    conditions: context.conditionsAnswered === true ? context.conditions : null,
+    medications: context.medicationsAnswered === true ? context.medications : null,
+    specialistCare: context.specialistCareAnswered === true ? context.specialistCare : null,
+    familyHistory: context.familyHistoryAnswered === true ? context.familyHistory : null,
   };
 }
 
@@ -239,6 +289,9 @@ export function narrativeQualityError(narrative: DexaSpecNarrative, metrics: rea
       }
     }
   }
+  if (wordCount(narrative.nextSteps) > INTERPRETATION_WORD_LIMIT) {
+    return `Next steps are longer than ${INTERPRETATION_WORD_LIMIT} words.`;
+  }
   return null;
 }
 
@@ -260,18 +313,88 @@ export function flaggedPriorities(metrics: readonly DexaSpecMetric[]): DexaSpecM
     .slice(0, 3);
 }
 
-export function buildNextSteps(metrics: readonly DexaSpecMetric[]): string {
-  const priorities = flaggedPriorities(metrics);
-  if (priorities.length === 0) {
-    return `Keep the habits that support the results already in range. ${CARE_PARTNER_NEXT_STEP}`;
+export function isLegacyNextSteps(text: string): boolean {
+  return /top priorities from this scan are\s*\d\)/i.test(text);
+}
+
+function clipHistory(value: string, max = 160): string {
+  const trimmed = value.replace(/\s+/g, " ").trim();
+  return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max - 1).trim()}…`;
+}
+
+function readableHistoryPhrase(value: string): string {
+  const items = value
+    .split(/;|,| and /i)
+    .map((item) => item.replace(/_/g, " ").replace(/\s+/g, " ").trim())
+    .filter((item) => item.length >= 3 && !FAMILY_LEFTOVER_JUNK.test(item));
+  if (items.length === 0) return value.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  return joinLabels(items);
+}
+
+function plainPriorityName(metric: DexaSpecMetric): string {
+  const names: Record<string, string> = {
+    ffmi: "fat-free mass index",
+    rsmi: "limb muscle index",
+    body_fat_pct: "total body fat",
+    vat_mass: "visceral fat",
+    fmi: "fat mass index",
+    android_gynoid: "android to gynoid fat distribution",
+    bmi: "body mass index",
+  };
+  return names[metric.key] ?? metric.label.toLowerCase();
+}
+
+function priorityAction(metric: DexaSpecMetric): string {
+  if (["vat_mass", "body_fat_pct", "fmi", "android_gynoid"].includes(metric.key)) {
+    return "reduce visceral fat and total body fat through a structured combination of resistance training and nutrition";
   }
-  const list = priorities
-    .map((entry, index) => {
-      const wording = entry.status ? statusWording(entry.status, entry.value, entry.segments) : "needs review";
-      return `${index + 1}) ${entry.label} is ${wording}`;
-    })
-    .join("; ");
-  return `Your top priorities from this scan are ${list}. ${CARE_PARTNER_NEXT_STEP}`;
+  if (["ffmi", "rsmi", "total_lean_mass"].includes(metric.key)) {
+    return "build lean mass through resistance training and a steady daily protein intake";
+  }
+  if (metric.key.startsWith("spine_") || metric.key.startsWith("hip_") || /bone/i.test(metric.key)) {
+    return "protect bone density through weight-bearing and resistance exercise";
+  }
+  return `improve ${plainPriorityName(metric)}`;
+}
+
+function priorityWording(metric: DexaSpecMetric): string {
+  return metric.status ? statusWording(metric.status, metric.value, metric.segments) : "needs review";
+}
+
+/** Personal What's Next copy used when Claude has not written a usable paragraph. */
+export function buildNextSteps(
+  metrics: readonly DexaSpecMetric[],
+  context?: DexaSpecMemberContext | null
+): string {
+  const priorities = flaggedPriorities(metrics);
+  const goals = context?.healthGoals ? clipHistory(readableHistoryPhrase(context.healthGoals)) : null;
+  const familyLabels = familyConditionFacts(context?.familyHistory ?? null).map((entry) => entry.label);
+  const family = familyLabels.length > 0 ? joinLabels(familyLabels) : null;
+
+  if (priorities.length === 0) {
+    const goalLine = goals ? ` This continues to support your goals of ${goals}.` : "";
+    return `Keep the habits that support the results already in range.${goalLine} ${CARE_PARTNER_NEXT_STEP}`;
+  }
+
+  const lead = priorities[0];
+  const goalLine = goals ? `, as this directly supports your goals of ${goals}` : "";
+  const familyLine = family ? ` while also taking account of your family history of ${family}` : "";
+  const first = `Our highest priority is to ${priorityAction(lead)}, because your ${plainPriorityName(lead)} is ${priorityWording(lead)}${goalLine}${familyLine}.`;
+  const second = priorities[1];
+  const reinforce = second
+    ? ` Addressing this will also create favourable conditions for improving your ${plainPriorityName(second)}, which is currently ${priorityWording(second)}, so these priorities reinforce each other.`
+    : "";
+  return `${first}${reinforce} ${CARE_PARTNER_NEXT_STEP}`;
+}
+
+export function presentNextSteps(
+  text: string,
+  metrics: readonly DexaSpecMetric[],
+  context: DexaSpecMemberContext
+): string {
+  if (!text.trim() || isLegacyNextSteps(text)) return buildNextSteps(metrics, context);
+  if (!/\bcare partner\b/i.test(text)) return `${text.trim()} ${CARE_PARTNER_NEXT_STEP}`;
+  return text;
 }
 
 export function practitionerRole(context: DexaSpecMemberContext): string {
@@ -528,7 +651,7 @@ export function presentDexaNarrative(
   applyFamilyHistory(next, context);
   applyPractitionerNaming(next, context);
   mapNarrativeText(next, (text) => tidyNarrativeText(text));
-  next.nextSteps = buildNextSteps(metrics);
+  next.nextSteps = presentNextSteps(next.nextSteps, metrics, context);
   return next;
 }
 

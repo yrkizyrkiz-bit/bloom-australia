@@ -10,7 +10,12 @@ import {
   narrativeShapeError,
   unmatchedNarrativeNumbers,
 } from "@/lib/dexa/spec-verify";
-import { historyOnFileError, narrativeQualityError, withIgnoredOptionalHistory } from "@/lib/dexa/spec-facts";
+import {
+  historyOnFileError,
+  narrativeQualityError,
+  withIgnoredMissingHistory,
+  withIgnoredOptionalHistory,
+} from "@/lib/dexa/spec-facts";
 import { dexaSpecTargets, loadDexaClinicalConfig } from "@/lib/dexa/spec-store";
 import { notifyMember } from "@/lib/notifications/member-notify";
 import type { DexaSpecAnalysis, DexaSpecNarrative } from "@/lib/dexa/spec-types";
@@ -120,13 +125,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
       const recovered = await recoverDiagnosticBone(userId, checked.report);
       const ignoreOptionalHistory = form.get("ignoreOptionalHistory") === "true";
+      const ignoreMissingHistory =
+        form.get("ignoreMissingHistory") === "true" || ignoreOptionalHistory;
       const loaded = await loadMemberDexaContext(userId, recovered);
-      const context = ignoreOptionalHistory ? withIgnoredOptionalHistory(loaded) : loaded;
-      const historyError = historyOnFileError(context, { ignoreOptionalHistory });
+      const context = ignoreMissingHistory
+        ? withIgnoredMissingHistory(loaded)
+        : ignoreOptionalHistory
+          ? withIgnoredOptionalHistory(loaded)
+          : loaded;
+      const historyError = historyOnFileError(context, { ignoreOptionalHistory, ignoreMissingHistory });
       if (historyError) return NextResponse.json({ error: historyError }, { status: 400, headers: NO_STORE });
       const ignoreQuality = form.get("ignoreQuality") === "true";
       const coverage = narrativeCoverageError(analysis.narrative!, analysis.metrics, context, targets, {
         ignoreQuality,
+        ignoreMissingHistory,
       });
       if (coverage) {
         return NextResponse.json({ error: coverage }, { status: 400, headers: NO_STORE });
