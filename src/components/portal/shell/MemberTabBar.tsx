@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Ellipsis } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { mobileNavLabel } from "@/lib/portal/navigation";
 import { SECTION_ICON } from "./nav-icons";
 import type { MemberNav } from "./useMemberNav";
 
@@ -50,7 +51,7 @@ export function MemberTabBar({ nav, moreOpen, onMoreOpenChange }: MemberTabBarPr
                       <TabMarker active={active} />
                       <Icon className="h-5 w-5" aria-hidden />
                       <span className={cn("text-[11px] leading-none", active ? "font-semibold" : "font-medium")}>
-                        {item.id === "timeline" ? "Journey" : item.label}
+                        {mobileNavLabel(item)}
                       </span>
                     </Link>
                   </li>

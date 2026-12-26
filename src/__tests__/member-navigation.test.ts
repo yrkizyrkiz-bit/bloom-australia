@@ -24,6 +24,7 @@ import {
   resolveHealthTab,
   resolveHomeHref,
   resolveLegacyRoute,
+  mobileNavLabel,
   resolveMobileNav,
   resolveReportsTab,
   visibleHealthTabs,
@@ -269,19 +270,20 @@ describe("program areas", () => {
 });
 
 describe("phone tab bar", () => {
-  it("gives a member with results Home, Health, Health Journey and Plans, then More", () => {
+  it("gives a member with results Home, Health, Health Journey and The Clinic, then More", () => {
     const layout = resolveMobileNav(WITH_RESULTS);
-    expect(layout.tabs.map((tab) => tab.id)).toEqual(["overview", "health", "timeline", "plans"]);
+    expect(layout.tabs.map((tab) => tab.id)).toEqual(["overview", "health", "timeline", "services"]);
+    expect(layout.tabs.map((tab) => mobileNavLabel(tab))).toEqual(["Home", "Health", "Journey", "The Clinic"]);
     expect(layout.more.map((tab) => tab.id)).toEqual([
       "care-team",
-      "services",
+      "plans",
       "reports",
       "reminders",
       "refer",
     ]);
     expect(resolveMobileNav(WITH_WEARABLES).more.map((tab) => tab.id)).toEqual([
       "care-team",
-      "services",
+      "plans",
       "reports",
       "wearables",
       "reminders",
@@ -291,7 +293,8 @@ describe("phone tab bar", () => {
 
   it("gives a member without results the destinations they can open", () => {
     const layout = resolveMobileNav(WITHOUT_RESULTS);
-    expect(layout.tabs.map((tab) => tab.id)).toEqual(["services", "timeline", "plans", "care-team"]);
+    expect(layout.tabs.map((tab) => tab.id)).toEqual(["plans", "timeline", "services", "care-team"]);
+    expect(layout.tabs.map((tab) => mobileNavLabel(tab))).toEqual(["Plans", "Journey", "The Clinic", "Care team"]);
     expect(layout.more.map((tab) => tab.id)).toEqual(["reports", "reminders", "refer"]);
   });
 
@@ -308,7 +311,8 @@ describe("phone tab bar", () => {
   });
 
   it("highlights More when the current page has no tab of its own", () => {
-    expect(isMoreTabActive("/dashboard/services", WITH_RESULTS)).toBe(true);
+    expect(isMoreTabActive("/dashboard/services", WITH_RESULTS)).toBe(false);
+    expect(isMoreTabActive("/dashboard/plans", WITH_RESULTS)).toBe(true);
     expect(isMoreTabActive("/dashboard/reports", WITH_RESULTS)).toBe(true);
     expect(isMoreTabActive("/dashboard/settings", WITH_RESULTS)).toBe(true);
     expect(isMoreTabActive("/dashboard/care-team", WITH_RESULTS)).toBe(true);
@@ -320,6 +324,7 @@ describe("phone tab bar", () => {
     expect(isMoreTabActive("/dashboard", WITH_RESULTS)).toBe(false);
     expect(isMoreTabActive("/dashboard/health/organs/heart", WITH_RESULTS)).toBe(false);
     expect(isMoreTabActive("/dashboard/services", WITHOUT_RESULTS)).toBe(false);
+    expect(isMoreTabActive("/dashboard/plans", WITHOUT_RESULTS)).toBe(false);
     expect(isMoreTabActive("/dashboard/unknown", WITH_RESULTS)).toBe(false);
   });
 });
@@ -634,7 +639,10 @@ describe("member shell", () => {
   it("steps aside in program areas", () => {
     const tabBar = read(`${SHELL_DIR}/MemberTabBar.tsx`);
     expect(tabBar).toContain("if (programRoute || !user) return null;");
-    expect(tabBar).toContain('item.id === "timeline" ? "Journey" : item.label');
+    expect(tabBar).toContain("mobileNavLabel(item)");
+    expect(read(`${SHELL_DIR}/MemberMoreSheet.tsx`)).toContain("mobileNavLabel(item)");
+    expect(read("src/lib/portal/navigation.ts")).toContain('return "The Clinic"');
+    expect(read("src/lib/portal/navigation.ts")).toContain('return "Journey"');
     expect(read(`${SHELL_DIR}/MemberSidebar.tsx`)).toContain("{item.label}");
     const sidebar = read(`${SHELL_DIR}/MemberSidebar.tsx`);
     expect(sidebar).toContain("const wide = !collapsed && !programRoute;");

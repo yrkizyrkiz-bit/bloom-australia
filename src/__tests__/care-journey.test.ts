@@ -286,6 +286,11 @@ describe("health-check journey", () => {
     expect(overview).not.toContain("Next step");
     expect(overview).toContain("planTasks");
     expect(overview).toContain("Coming up");
+    expect(overview).toContain("coming-up-card");
+    expect(overview).toContain("#3a0a0a");
+    expect(overview).toContain("#7a1010");
+    expect(overview).toContain("#0f3d38");
+    expect(overview).toContain("#1f6f68");
     expect(overview).toContain("journeyLoading || plan.advice");
     expect(overview).toContain("h-[16rem]");
     expect(read("src/lib/portal/clinic-coming-up.ts")).not.toContain("your assessment is booked");

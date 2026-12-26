@@ -401,19 +401,26 @@ const MOBILE_ORDER_WITH_RESULTS: readonly SectionId[] = [
   "overview",
   "health",
   "timeline",
-  "plans",
-  "care-team",
   "services",
+  "care-team",
+  "plans",
   "reports",
 ];
 
 const MOBILE_ORDER_WITHOUT_RESULTS: readonly SectionId[] = [
-  "services",
-  "timeline",
   "plans",
+  "timeline",
+  "services",
   "care-team",
   "reports",
 ];
+
+/** Phone menu labels. Desktop keeps the sidebar names. */
+export function mobileNavLabel(item: Pick<NavItem, "id" | "label">): string {
+  if (item.id === "timeline") return "Journey";
+  if (item.id === "services") return "The Clinic";
+  return item.label;
+}
 
 export interface MobileNavLayout {
   /** Destinations with their own tab. */

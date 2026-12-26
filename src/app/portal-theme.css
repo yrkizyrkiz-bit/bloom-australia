@@ -458,13 +458,30 @@ html[data-portal-style="dark"] .home-result-card-detail {
   }
 }
 
-/* Keep the warm Coming up card readable inside the Dark Overview. */
-html[data-portal-style="dark"] .bg-\[\#fbf3f0\] { background-color:#fbf3f0 !important; color:#1a1a1a; }
-html[data-portal-style="dark"] .bg-\[\#fbf3f0\] .bg-white { background-color:#ffffff !important; }
-html[data-portal-style="dark"] .bg-\[\#fbf3f0\] .text-\[\#1a1a1a\] { color:#1a1a1a !important; }
-html[data-portal-style="dark"] .bg-\[\#fbf3f0\] .text-\[\#5c5c5c\] { color:#5c5c5c !important; }
-html[data-portal-style="dark"] .bg-\[\#fbf3f0\] .text-\[\#e10600\] { color:#e10600 !important; }
-html[data-portal-style="dark"] .bg-\[\#fbf3f0\] .border-\[\#eadfdc\] { border-color:#eadfdc !important; }
+/* Dark Coming up: Biomarkers dark red and VO2 turquoise, same as the highlighted result cards. */
+html[data-portal-style="dark"] .coming-up-card {
+  background-color: #3a0a0a !important;
+  background-image: linear-gradient(135deg, #3a0a0a 0%, #e10600 36%, #7a1010 50%, #0f3d38 68%, #1f6f68 100%) !important;
+  border-color: #1f6f68 !important;
+  color: #ffffff !important;
+}
+html[data-portal-style="dark"] .coming-up-card .coming-up-task {
+  background-color: #3a0a0a !important;
+  background-image: linear-gradient(135deg, #3a0a0a 0%, #7a1010 46%, #0f3d38 100%) !important;
+  border-color: rgb(61 219 200 / 0.35) !important;
+}
+html[data-portal-style="dark"] .coming-up-card .coming-up-title,
+html[data-portal-style="dark"] .coming-up-card .coming-up-advice {
+  color: #ffffff !important;
+}
+html[data-portal-style="dark"] .coming-up-card .coming-up-detail {
+  color: #3DDBC8 !important;
+}
+html[data-portal-style="dark"] .coming-up-card .coming-up-action,
+html[data-portal-style="dark"] .coming-up-card .coming-up-george {
+  color: #3DDBC8 !important;
+}
+html[data-portal-style="dark"] .coming-up-card .text-\[\#e10600\] { color:#e10600 !important; }
 
 html[data-portal-style="dark"] .mstatus-optimal {
   background-color: rgb(16 185 129 / 0.16) !important;

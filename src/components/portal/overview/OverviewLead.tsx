@@ -59,6 +59,10 @@ const CATEGORY_ICONS: Record<string, typeof Heart> = {
 const LIGHT_SHADOW = "shadow-[0_18px_40px_-24px_rgba(26,26,26,0.35)]";
 const DARK_SHADOW = "shadow-[0_28px_60px_-32px_rgba(0,0,0,0.55)]";
 const APP_TEAL = "#3DDBC8";
+const DARK_COMING_UP_CARD =
+  "linear-gradient(135deg, #3a0a0a 0%, #e10600 36%, #7a1010 50%, #0f3d38 68%, #1f6f68 100%)";
+const DARK_COMING_UP_TASK =
+  "linear-gradient(135deg, #3a0a0a 0%, #7a1010 46%, #0f3d38 100%)";
 
 const RESULT_CARDS = [
   {
@@ -164,12 +168,13 @@ export function OverviewLead({
         <div className="flex min-w-0 flex-col gap-4 md:gap-5">
           <section
             className={cn(
-              "relative flex h-[16rem] shrink-0 flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
+              "coming-up-card relative flex h-[16rem] shrink-0 flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
               cardShadow,
               dark
-                ? "border border-[#eadfdc] bg-[#fbf3f0] text-[#1a1a1a]"
+                ? "border border-[#1f6f68] text-white"
                 : "border border-[#e6ebe3] bg-gradient-to-br from-[#e6ebe3] to-[#cdd8c6] text-[#34412f]"
             )}
+            style={dark ? { backgroundColor: "#3a0a0a", backgroundImage: DARK_COMING_UP_CARD } : undefined}
           >
             {dark ? <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-[#e10600]" /> : null}
             <span
@@ -184,9 +189,9 @@ export function OverviewLead({
               <div className="flex items-center gap-3">
                 <GeorgeMascot size="sm" cropFace />
                 <div className="min-w-0">
-                  <p className={cn("text-xs font-medium", dark ? "text-[#e10600]" : "text-[#5c7a52]")}>{GEORGE_NAME}</p>
+                  <p className={cn("coming-up-george text-xs font-medium", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>{GEORGE_NAME}</p>
                   {journeyLoading || plan.advice ? (
-                    <p className={cn("text-sm leading-snug", dark ? "text-[#1a1a1a]" : "text-[#2c3628]")}>
+                    <p className={cn("coming-up-advice text-sm leading-snug", dark ? "text-white" : "text-[#2c3628]")}>
                       {journeyLoading ? "Checking your health check." : plan.advice}
                     </p>
                   ) : null}
@@ -385,28 +390,31 @@ function PlanTaskRow({
 }) {
   const dark = style === "dark";
   const className = dark
-    ? "flex items-center justify-between gap-3 rounded-2xl border border-[#eadfdc] bg-white px-3 py-2.5 shadow-[0_10px_24px_-20px_rgba(0,0,0,0.45)]"
+    ? "coming-up-task flex items-center justify-between gap-3 rounded-2xl border border-white/15 px-3 py-2.5 shadow-[0_10px_24px_-20px_rgba(0,0,0,0.45)]"
     : "flex items-center justify-between gap-3 rounded-2xl border border-[#e6ebe3]/80 bg-white/70 px-3 py-2.5";
+  const darkTaskStyle = dark
+    ? { backgroundColor: "#3a0a0a", backgroundImage: DARK_COMING_UP_TASK }
+    : undefined;
   const showWhen = task.id === "dexa-appointment" || task.id === "vo2-appointment";
   const body = (
     <>
       <span className="min-w-0">
-        <span className={cn("block text-sm font-medium", dark ? "text-[#1a1a1a]" : "text-[#2c3628]")}>{task.title}</span>
+        <span className={cn("coming-up-title block text-sm font-medium", dark ? "text-white" : "text-[#2c3628]")}>{task.title}</span>
         {showWhen && task.detail ? (
-          <span className={cn("mt-0.5 block text-xs", dark ? "text-[#5c5c5c]" : "text-[#5c7a52]")}>{task.detail}</span>
+          <span className={cn("coming-up-detail mt-0.5 block text-xs", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>{task.detail}</span>
         ) : null}
       </span>
-      <span className={cn("shrink-0 text-xs", dark ? "font-medium text-[#e10600]" : "text-[#5c7a52]")}>
+      <span className={cn("coming-up-action shrink-0 text-xs", dark ? "font-medium text-[#3DDBC8]" : "text-[#5c7a52]")}>
         {task.actionLabel}
       </span>
     </>
   );
   return task.href ? (
-    <Link href={task.href} className={className} onClick={onOpen}>
+    <Link href={task.href} className={className} style={darkTaskStyle} onClick={onOpen}>
       {body}
     </Link>
   ) : (
-    <div className={className}>{body}</div>
+    <div className={className} style={darkTaskStyle}>{body}</div>
   );
 }
 

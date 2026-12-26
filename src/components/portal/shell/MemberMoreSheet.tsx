@@ -10,7 +10,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { PROFILE_ITEMS, type NavItem } from "@/lib/portal/navigation";
+import { mobileNavLabel, PROFILE_ITEMS, type NavItem } from "@/lib/portal/navigation";
 import { PROFILE_ICON, SECTION_ICON } from "./nav-icons";
 import { memberInitials, type MemberNav } from "./useMemberNav";
 
@@ -63,7 +63,7 @@ export function MemberMoreSheet({ nav, destinations, open, onOpenChange }: Membe
                       onNavigate={close}
                       active={active}
                       icon={<Icon className="h-5 w-5 shrink-0" aria-hidden />}
-                      label={item.label}
+                      label={mobileNavLabel(item)}
                       description={item.description}
                     />
                   </li>
