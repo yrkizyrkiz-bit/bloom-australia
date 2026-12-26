@@ -49,20 +49,25 @@ const WITH_WEARABLES = { hasHealthResults: true, wearablesEnabled: true };
 describe("sidebar destinations", () => {
   it("lists the destinations in the agreed order", () => {
     expect(SIDEBAR_ITEMS.map((item) => item.label)).toEqual([
-      "Overview",
+      "Home",
       "Health",
       "Reports",
-      "Timeline",
+      "Health Journey",
       "Plans",
       "Services",
       "Care team",
     ]);
   });
 
-  it("puts Wearables and Refer a friend below the divider", () => {
-    expect(SECONDARY_ITEMS.map((item) => item.label)).toEqual(["Wearables", "Refer a friend"]);
+  it("puts Wearables, Reminders and Refer a friend below the divider", () => {
+    expect(SECONDARY_ITEMS.map((item) => item.label)).toEqual([
+      "Wearables",
+      "Reminders",
+      "Refer a friend",
+    ]);
     expect(SECONDARY_ITEMS.map((item) => item.href)).toEqual([
       "/dashboard/wearables",
+      "/dashboard/reminders",
       "/dashboard/refer",
     ]);
     const sidebar = read("src/components/portal/shell/MemberSidebar.tsx");
@@ -92,15 +97,16 @@ describe("sidebar destinations", () => {
   });
 
   it("offers Wearables only when device connections are switched on", () => {
-    expect(visibleSecondaryItems(WITH_RESULTS).map((item) => item.id)).toEqual(["refer"]);
-    expect(visibleSecondaryItems(WITHOUT_RESULTS).map((item) => item.id)).toEqual(["refer"]);
+    expect(visibleSecondaryItems(WITH_RESULTS).map((item) => item.id)).toEqual(["reminders", "refer"]);
+    expect(visibleSecondaryItems(WITHOUT_RESULTS).map((item) => item.id)).toEqual(["reminders", "refer"]);
     expect(visibleSecondaryItems(WITH_WEARABLES).map((item) => item.id)).toEqual([
       "wearables",
+      "reminders",
       "refer",
     ]);
     expect(
       visibleSecondaryItems({ hasHealthResults: false, wearablesEnabled: true }).map((item) => item.id)
-    ).toEqual(["wearables", "refer"]);
+    ).toEqual(["wearables", "reminders", "refer"]);
   });
 
   it("the server decides whether Wearables is on, from the key alone", () => {
@@ -184,6 +190,9 @@ describe("active section", () => {
     ["/dashboard/care-team", "care-team"],
     ["/dashboard/care-team?thread=abc", "care-team"],
     ["/dashboard/messages", "care-team"],
+    ["/dashboard/wearables", "wearables"],
+    ["/dashboard/reminders", "reminders"],
+    ["/dashboard/refer", "refer"],
     ["/dashboard/settings", "profile"],
     ["/dashboard/billing", "profile"],
     ["/dashboard/account", "profile"],
@@ -260,15 +269,22 @@ describe("program areas", () => {
 });
 
 describe("phone tab bar", () => {
-  it("gives a member with results Overview, Health, Timeline and Plans, then More", () => {
+  it("gives a member with results Home, Health, Health Journey and Plans, then More", () => {
     const layout = resolveMobileNav(WITH_RESULTS);
     expect(layout.tabs.map((tab) => tab.id)).toEqual(["overview", "health", "timeline", "plans"]);
-    expect(layout.more.map((tab) => tab.id)).toEqual(["care-team", "services", "reports", "refer"]);
+    expect(layout.more.map((tab) => tab.id)).toEqual([
+      "care-team",
+      "services",
+      "reports",
+      "reminders",
+      "refer",
+    ]);
     expect(resolveMobileNav(WITH_WEARABLES).more.map((tab) => tab.id)).toEqual([
       "care-team",
       "services",
       "reports",
       "wearables",
+      "reminders",
       "refer",
     ]);
   });
@@ -276,7 +292,7 @@ describe("phone tab bar", () => {
   it("gives a member without results the destinations they can open", () => {
     const layout = resolveMobileNav(WITHOUT_RESULTS);
     expect(layout.tabs.map((tab) => tab.id)).toEqual(["services", "timeline", "plans", "care-team"]);
-    expect(layout.more.map((tab) => tab.id)).toEqual(["reports", "refer"]);
+    expect(layout.more.map((tab) => tab.id)).toEqual(["reports", "reminders", "refer"]);
   });
 
   it("never drops or repeats a destination", () => {
@@ -297,6 +313,7 @@ describe("phone tab bar", () => {
     expect(isMoreTabActive("/dashboard/settings", WITH_RESULTS)).toBe(true);
     expect(isMoreTabActive("/dashboard/care-team", WITH_RESULTS)).toBe(true);
     expect(isMoreTabActive("/dashboard/refer", WITH_RESULTS)).toBe(true);
+    expect(isMoreTabActive("/dashboard/reminders", WITH_RESULTS)).toBe(true);
     expect(isMoreTabActive("/dashboard/wearables", WITH_WEARABLES)).toBe(true);
     expect(isMoreTabActive("/dashboard/timeline", WITH_RESULTS)).toBe(false);
     expect(isMoreTabActive("/dashboard/timeline/past", WITH_RESULTS)).toBe(false);
@@ -319,6 +336,7 @@ describe("breadcrumbs", () => {
       "/dashboard/plans",
       "/dashboard/services",
       "/dashboard/care-team",
+      "/dashboard/reminders",
       "/dashboard/settings",
     ]) {
       expect(resolveBreadcrumb(path), path).toBeNull();
@@ -332,8 +350,8 @@ describe("breadcrumbs", () => {
   });
 
   const cases: Array<[string, string[], string]> = [
-    ["/dashboard/biological-age", ["Overview"], "Biological age"],
-    ["/dashboard/biological-age/goals", ["Overview", "Biological age"], "Goals"],
+    ["/dashboard/biological-age", ["Home"], "Biological age"],
+    ["/dashboard/biological-age/goals", ["Home", "Biological age"], "Goals"],
     ["/dashboard/health/biomarkers/learn", ["Health", "Biomarkers"], "Biomarker guide"],
     ["/dashboard/health/organs/heart", ["Health", "Organs"], "Heart"],
     ["/dashboard/health/organs/liver?tab=goals", ["Health", "Organs"], "Liver"],

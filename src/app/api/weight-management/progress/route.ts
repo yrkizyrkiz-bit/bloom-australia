@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { prisma } from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
-import { overlayGoalWithActivePlan } from "@/lib/weight-management/apply-weight-plan";
+import { findCurrentWeightGoal, overlayGoalWithActivePlan } from "@/lib/weight-management/apply-weight-plan";
 import { weeklyAveragesFromWeightLogs } from "@/lib/program/program-week";
 
 // GET - Fetch comprehensive progress data
@@ -43,9 +43,7 @@ export async function GET(request: NextRequest) {
         orderBy: { weekNumber: "desc" },
         take: 12,
       }),
-      prisma.weightGoal.findFirst({
-        where: { userId, status: "IN_PROGRESS" },
-      }),
+      findCurrentWeightGoal(userId),
       prisma.weightManagementPlan.findFirst({
         where: { userId, status: "ACTIVE" },
         orderBy: { version: "desc" },
@@ -106,6 +104,7 @@ export async function GET(request: NextRequest) {
             ? Math.min(100, Math.max(0, Math.round((actualLost / totalToLose) * 100)))
             : 0,
         remainingToLose: Math.round(Math.max(0, latest - goal.targetWeight) * 10) / 10,
+        reached: latest <= goal.targetWeight,
       };
     }
 

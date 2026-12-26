@@ -100,6 +100,7 @@ interface Booking {
   bookedAt?: string | null;
   program?: string;
   source?: "consultation" | "appointment";
+  incomplete?: boolean;
 }
 
 interface DoctorOption {
@@ -113,6 +114,12 @@ const COMPLETED_STATUSES = new Set(["COMPLETED", "BOOKING_COMPLETED"]);
 
 function canManageBooking(booking: Booking): boolean {
   return !CANCELLED_STATUSES.has(booking.status) && !COMPLETED_STATUSES.has(booking.status);
+}
+
+function bookingTone(booking: Booking): { bg: string; text: string } {
+  if (booking.incomplete) return { bg: "bg-red-100", text: "text-red-700" };
+  const style = STATUS_STYLES[booking.status];
+  return { bg: style?.bg || "bg-gray-100", text: style?.text || "text-gray-700" };
 }
 
 interface DayBookings {
@@ -647,13 +654,15 @@ export default function BookingsCalendarPage() {
                     ) : (
                       day.bookings.map((booking) => {
                         const StatusIcon = STATUS_STYLES[booking.status]?.icon || Clock;
-                        const statusStyle = STATUS_STYLES[booking.status];
+                        const statusStyle = bookingTone(booking);
 
                         return (
                           <button
                             key={booking.id}
                             onClick={() => setSelectedBooking(booking)}
-                            className="w-full rounded-xl border bg-white p-4 text-left shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
+                            className={`w-full rounded-xl border p-4 text-left shadow-sm transition-all hover:border-primary/40 hover:shadow-md ${
+                              booking.incomplete ? "border-red-300 bg-red-50" : "bg-white"
+                            }`}
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
@@ -664,7 +673,7 @@ export default function BookingsCalendarPage() {
                               </div>
                               <Badge className={`${statusStyle?.bg} ${statusStyle?.text} shrink-0`}>
                                 <StatusIcon className="w-3 h-3 mr-1" />
-                                {formatStatusLabel(booking.status)}
+                                {booking.incomplete ? "Incomplete" : formatStatusLabel(booking.status)}
                               </Badge>
                             </div>
 
@@ -734,14 +743,18 @@ export default function BookingsCalendarPage() {
                             key={booking.id}
                             onClick={() => setSelectedBooking(booking)}
                             className={`p-2 rounded-lg cursor-pointer hover:shadow-md transition-all border ${
-                              STATUS_STYLES[booking.status]?.bg || "bg-gray-100"
+                              booking.incomplete
+                                ? "border-red-400 bg-red-100"
+                                : STATUS_STYLES[booking.status]?.bg || "bg-gray-100"
                             }`}
                           >
                             <div className="flex items-center gap-1 mb-1">
                               <Clock className="w-3 h-3" />
                               <span className="text-xs font-medium">{time}</span>
                             </div>
-                            <p className="text-sm font-medium truncate">{booking.patientName}</p>
+                            <p className={`text-sm font-medium truncate ${booking.incomplete ? "text-red-700" : ""}`}>
+                              {booking.patientName}
+                            </p>
                             <div className="flex items-center gap-1 mt-1">
                               {isOnlineBooking(booking) ? (
                                 <Video className="w-3 h-3 text-muted-foreground" />
@@ -780,12 +793,14 @@ export default function BookingsCalendarPage() {
               <div className="divide-y">
                 {filteredBookings.map((booking) => {
                   const StatusIcon = STATUS_STYLES[booking.status]?.icon || Clock;
-                  const statusStyle = STATUS_STYLES[booking.status];
+                  const statusStyle = bookingTone(booking);
 
                   return (
                     <div
                       key={booking.id}
-                      className="p-4 hover:bg-muted/30 transition-colors flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+                      className={`p-4 hover:bg-muted/30 transition-colors flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between ${
+                        booking.incomplete ? "bg-red-50" : ""
+                      }`}
                     >
                       <div className="flex items-start gap-3 sm:items-center sm:gap-4">
                         <Avatar className="h-10 w-10">
@@ -830,7 +845,7 @@ export default function BookingsCalendarPage() {
                           <Badge variant="outline">{bookingTypeLabel(booking)}</Badge>
                         <Badge className={`${statusStyle?.bg} ${statusStyle?.text}`}>
                           <StatusIcon className="w-3 h-3 mr-1" />
-                          {formatStatusLabel(booking.status)}
+                          {booking.incomplete ? "Incomplete" : formatStatusLabel(booking.status)}
                         </Badge>
                         </div>
                         <DropdownMenu>
@@ -981,7 +996,9 @@ export default function BookingsCalendarPage() {
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-sm text-muted-foreground">Status</span>
                   {!canUpdateStatus ? (
-                    <Badge variant="outline">{formatStatusLabel(selectedBooking.status)}</Badge>
+                    <Badge variant="outline">
+                      {selectedBooking.incomplete ? "Incomplete" : formatStatusLabel(selectedBooking.status)}
+                    </Badge>
                   ) : (
                     <Select
                       value={selectedBooking.status}

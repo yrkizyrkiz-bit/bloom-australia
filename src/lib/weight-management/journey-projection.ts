@@ -30,6 +30,7 @@ export function projectedWeightAt(
   tMonths: number,
   k: number
 ) {
+  if (startWeight <= targetWeight) return startWeight;
   return targetWeight + (startWeight - targetWeight) * Math.exp(-k * Math.max(0, tMonths));
 }
 
@@ -41,6 +42,12 @@ function sampleExponential(
   fromMonths: number,
   toMonths: number
 ): JourneyKnot[] {
+  if (fromWeight <= targetWeight) {
+    return [
+      { months: fromMonths, weight: fromWeight },
+      { months: toMonths, weight: fromWeight },
+    ];
+  }
   const span = Math.max(0.25, toMonths - fromMonths);
   const k = -Math.log(0.05) / span;
   const steps = 48;
@@ -58,7 +65,9 @@ function sampleExponential(
 /**
  * One curve for every member: smooth through their weigh-ins up to today,
  * then the quiz exponential from that latest weight to their target.
- * With no weigh-ins, the original start-to-target sketch is used.
+ * If the latest weight is already at or below the target, the line holds there
+ * so the sketch does not climb back up. With no weigh-ins, the original
+ * start-to-target sketch is used.
  */
 export function buildJourneyCurve(input: {
   startWeight: number;

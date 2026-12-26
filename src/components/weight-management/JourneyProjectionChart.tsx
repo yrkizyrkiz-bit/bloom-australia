@@ -217,6 +217,12 @@ export function JourneyProjectionChart({
   const goalX = toX(goalMonths);
   const goalY = toY(targetWeight);
   const ticks = monthAxisTicks(totalMonths);
+  const exceededGoal =
+    (currentWeight != null && currentWeight < targetWeight) ||
+    weeklyAverages.some((row) => row.avgWeight < targetWeight) ||
+    journeyCurve.some((point) => point.weight < targetWeight);
+  const beyondStroke = "#c9a227";
+  const journeyStroke = "#5c7a52";
 
   const readHover = (event: MouseEvent<SVGSVGElement>) => {
     const svg = event.currentTarget;
@@ -298,6 +304,16 @@ export function JourneyProjectionChart({
               <stop offset="0%" stopColor="#5c7a52" stopOpacity="0.2" />
               <stop offset="100%" stopColor="#5c7a52" stopOpacity="0" />
             </linearGradient>
+            <linearGradient id={`beyondGrad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={beyondStroke} stopOpacity="0.28" />
+              <stop offset="100%" stopColor={beyondStroke} stopOpacity="0" />
+            </linearGradient>
+            <clipPath id={`journeyAbove-${uid}`}>
+              <rect x={0} y={0} width={W} height={goalY + 5} />
+            </clipPath>
+            <clipPath id={`journeyBelow-${uid}`}>
+              <rect x={0} y={goalY - 5} width={W} height={H - goalY + 5} />
+            </clipPath>
           </defs>
           {ticks.map((m) => (
             <line
@@ -321,19 +337,41 @@ export function JourneyProjectionChart({
             opacity={0.45}
           />
           {projectionPoints.length > 1 ? (
-            <path
-              d={`${linePath} L${lastPt.x.toFixed(2)},${(H - padB).toFixed(2)} L${padL},${H - padB} Z`}
-              fill={`url(#journeyGrad-${uid})`}
-            />
+            <>
+              <path
+                d={`${linePath} L${lastPt.x.toFixed(2)},${(H - padB).toFixed(2)} L${padL},${H - padB} Z`}
+                fill={`url(#journeyGrad-${uid})`}
+                clipPath={`url(#journeyAbove-${uid})`}
+              />
+              {exceededGoal ? (
+                <path
+                  d={`${linePath} L${lastPt.x.toFixed(2)},${(H - padB).toFixed(2)} L${padL},${H - padB} Z`}
+                  fill={`url(#beyondGrad-${uid})`}
+                  clipPath={`url(#journeyBelow-${uid})`}
+                />
+              ) : null}
+            </>
           ) : null}
           <path
             d={linePath}
             fill="none"
-            stroke="#5c7a52"
+            stroke={journeyStroke}
             strokeWidth="8"
             strokeLinecap="round"
             strokeLinejoin="round"
+            clipPath={exceededGoal ? `url(#journeyAbove-${uid})` : undefined}
           />
+          {exceededGoal ? (
+            <path
+              d={linePath}
+              fill="none"
+              stroke={beyondStroke}
+              strokeWidth="8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              clipPath={`url(#journeyBelow-${uid})`}
+            />
+          ) : null}
           {visibleActual.map((point, i) => (
             <circle
               key={`p${i}`}
@@ -381,7 +419,14 @@ export function JourneyProjectionChart({
                 strokeDasharray="5,5"
                 opacity={0.45}
               />
-              <circle cx={hover.x} cy={hover.yGoal} r={12} fill="#5c7a52" stroke="white" strokeWidth={4} />
+              <circle
+                cx={hover.x}
+                cy={hover.yGoal}
+                r={12}
+                fill={hover.goalKg < targetWeight ? beyondStroke : journeyStroke}
+                stroke="white"
+                strokeWidth={4}
+              />
               {hover.yActual != null ? (
                 <circle cx={hover.x} cy={hover.yActual} r={11} fill="#c17a58" stroke="white" strokeWidth={4} />
               ) : null}
@@ -404,6 +449,12 @@ export function JourneyProjectionChart({
           <span className="inline-block h-0.5 w-4 rounded-full bg-[#5c7a52]" />
           Your journey
         </span>
+        {exceededGoal ? (
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-0.5 w-4 rounded-full bg-[#c9a227]" />
+            Beyond goal
+          </span>
+        ) : null}
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2 w-2 rounded-full bg-[#c17a58]" />
           Weigh-ins

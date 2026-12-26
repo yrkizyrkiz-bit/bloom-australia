@@ -24,6 +24,12 @@ describe("getWeightLossCurveParams", () => {
     expect(projectedWeightAt(start, target, 0, k)).toBeCloseTo(start, 5);
     expect(projectedWeightAt(start, target, goalMonths, k)).toBeCloseTo(target + (start - target) * 0.05, 5);
   });
+
+  it("does not project back up to the target after the member is already below it", () => {
+    const { k, goalMonths } = getWeightLossCurveParams(56.4, 58);
+    expect(projectedWeightAt(56.4, 58, 0, k)).toBe(56.4);
+    expect(projectedWeightAt(56.4, 58, goalMonths, k)).toBe(56.4);
+  });
 });
 
 describe("programHorizonMonths", () => {
@@ -67,6 +73,23 @@ describe("buildJourneyCurve", () => {
     expect(weightOnJourneyCurve(curve, 0.61)).toBeCloseTo(64.4, 1);
     expect(weightOnJourneyCurve(curve, 2.92)).toBeCloseTo(58 + (64.4 - 58) * 0.05, 1);
     expect(weightOnJourneyCurve(curve, 0.61)).toBeGreaterThan(weightOnJourneyCurve(curve, 2.92));
+  });
+
+  it("holds the latest weight when the member has already beaten the target", () => {
+    const curve = buildJourneyCurve({
+      startWeight: 66.7,
+      targetWeight: 58,
+      totalMonths: 3,
+      elapsedMonths: 2.4,
+      latestWeight: 56.4,
+      observed: [
+        { months: 1.2, weight: 61 },
+        { months: 2.4, weight: 56.4 },
+      ],
+    });
+    expect(weightOnJourneyCurve(curve, 2.4)).toBeCloseTo(56.4, 1);
+    expect(weightOnJourneyCurve(curve, 3)).toBeCloseTo(56.4, 1);
+    expect(weightOnJourneyCurve(curve, 3)).toBeLessThan(58);
   });
 });
 

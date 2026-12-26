@@ -35,6 +35,7 @@ import {
   isVo2NeedsBookingReminder,
   isVo2ReminderText,
 } from "@/lib/vo2/fulfilment-shared";
+import { isDerivedIncompleteReminderId } from "@/lib/appointments/visit-window";
 
 interface RemindersCardProps {
   userId: string;
@@ -67,7 +68,10 @@ export function RemindersCard({ userId, compact = false }: RemindersCardProps) {
         frequency: r.frequency?.toLowerCase() || "once",
         isCompleted: r.isCompleted,
         completedAt: r.completedAt,
-        createdAt: r.createdAt,
+        createdAt: r.createdAt || r.dueDate,
+        href: r.href,
+        hrefLabel: r.hrefLabel,
+        derived: Boolean(r.derived) || isDerivedIncompleteReminderId(r.id),
       })));
     } else if (!isLoading) {
       setReminders([]);
@@ -95,6 +99,7 @@ export function RemindersCard({ userId, compact = false }: RemindersCardProps) {
   };
 
   const completeReminder = async (id: string) => {
+    if (isDerivedIncompleteReminderId(id)) return;
     // Optimistic update
     setReminders(prev => prev.map(r =>
       r.id === id ? { ...r, isCompleted: true, completedAt: new Date().toISOString() } : r
@@ -114,6 +119,7 @@ export function RemindersCard({ userId, compact = false }: RemindersCardProps) {
   };
 
   const deleteReminder = async (id: string) => {
+    if (isDerivedIncompleteReminderId(id)) return;
     const reminder = reminders.find(r => r.id === id);
 
     // Optimistic update
@@ -305,7 +311,14 @@ export function RemindersCard({ userId, compact = false }: RemindersCardProps) {
             {upcomingReminders.map(reminder => {
               const dexa = isDexaReminderText(reminder.title, reminder.description);
               const vo2 = !dexa && isVo2ReminderText(reminder.title, reminder.description);
-              const clinicHref = dexa ? DEXA_BOOK_HREF : vo2 ? VO2_BOOK_HREF : null;
+              const derived = Boolean(reminder.derived) || isDerivedIncompleteReminderId(reminder.id);
+              const clinicHref = derived
+                ? reminder.href || "/dashboard/care-team"
+                : dexa
+                  ? DEXA_BOOK_HREF
+                  : vo2
+                    ? VO2_BOOK_HREF
+                    : null;
               const clinicNeedsBooking = dexa
                 ? isDexaNeedsBookingReminder(reminder.title, reminder.description)
                 : vo2 && isVo2NeedsBookingReminder(reminder.title, reminder.description);
@@ -340,7 +353,7 @@ export function RemindersCard({ userId, compact = false }: RemindersCardProps) {
                   {clinicHref ? (
                     <Button asChild size="sm" className="h-8 rounded-full px-3 text-xs">
                       <Link href={clinicHref}>
-                        {clinicNeedsBooking ? "Book" : "View"}
+                        {derived ? reminder.hrefLabel || "Message care team" : clinicNeedsBooking ? "Book" : "View"}
                       </Link>
                     </Button>
                   ) : null}
@@ -352,12 +365,16 @@ export function RemindersCard({ userId, compact = false }: RemindersCardProps) {
                     <Clock className="w-3 h-3 mr-1" />
                     {formatDueDate(reminder.dueDate)}
                   </Badge>
-                  <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => completeReminder(reminder.id)}>
-                    <Check className="w-4 h-4 text-green-600" />
-                  </Button>
-                  <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => deleteReminder(reminder.id)}>
-                    <Trash2 className="w-4 h-4 text-muted-foreground" />
-                  </Button>
+                  {derived ? null : (
+                    <>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => completeReminder(reminder.id)}>
+                        <Check className="w-4 h-4 text-green-600" />
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => deleteReminder(reminder.id)}>
+                        <Trash2 className="w-4 h-4 text-muted-foreground" />
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             );

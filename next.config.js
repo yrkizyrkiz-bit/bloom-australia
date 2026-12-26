@@ -58,6 +58,10 @@ const securityHeaders = [
 const nextConfig = {
   allowedDevOrigins: lanDevOrigins(),
   poweredByHeader: false,
+  // Brand identity HTML stays on the local machine and must not ship in a deploy.
+  outputFileTracingExcludes: {
+    "*": ["./docs/brand-identity/**/*", "./docs/Sanative-Brand-Identity.pdf"],
+  },
   eslint: {
     // Allow production builds to complete even with ESLint errors
     ignoreDuringBuilds: true,

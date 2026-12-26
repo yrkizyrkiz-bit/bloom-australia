@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       goals: goalsWithProgress,
       activeGoal: goalsWithProgress.find(g => g.status === "IN_PROGRESS") || null,
+      currentWeight: latestWeight?.weight ?? null,
     });
   } catch (error) {
     console.error("Error fetching weight goals:", error);

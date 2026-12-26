@@ -76,8 +76,10 @@ export function normaliseSearchText(text: string | null | undefined): string {
 
 /** Other words a member might type for a page. */
 const PAGE_KEYWORDS: Partial<Record<string, string[]>> = {
-  timeline: ["appointments", "bookings", "calendar", "upcoming", "schedule", "consultation"],
+  overview: ["overview", "dashboard", "scores"],
+  timeline: ["timeline", "appointments", "bookings", "calendar", "upcoming", "schedule", "consultation"],
   wearables: ["watch", "devices", "steps", "sleep", "heart rate", "fitness tracker"],
+  reminders: ["reminder", "alerts", "due", "upcoming"],
   refer: ["invite", "share", "referral", "friend link"],
 };
 

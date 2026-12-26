@@ -160,13 +160,54 @@ describe("consultations", () => {
     expect(find(past, "consultation:miss").state).toBe("missed");
   });
 
-  it("does not claim a past consultation happened when nobody recorded it", () => {
+  it("does not ask to rebook a leftover consult once the matching booking is closed", () => {
+    const timeline = build({
+      bookings: [
+        booking({
+          id: "closed",
+          scheduledAt: "2026-12-01T03:00:00.000Z",
+          status: "BOOKING_COMPLETED",
+        }),
+      ],
+      appointments: [
+        {
+          id: "legacy",
+          type: "CONSULTATION",
+          title: "Weight Management Doctor Review",
+          scheduledAt: "2026-12-01T03:00:00.000Z",
+          duration: 30,
+          status: "SCHEDULED",
+        },
+      ],
+    });
+    expect(timeline.action).toEqual([]);
+    expect(timeline.upcoming).toEqual([]);
+    expect(timeline.past[0].events[0].state).toBe("completed");
+  });
+
+  it("asks the member to rebook a past consultation that was never closed", () => {
     const timeline = build({
       bookings: [booking({ scheduledAt: "2026-12-01T03:00:00.000Z" })],
     });
-    const event = timeline.past[0].events[0];
-    expect(event.state).toBe("past");
-    expect(event.stateLabel).toBe("Past");
+    expect(timeline.upcoming).toEqual([]);
+    expect(timeline.action).toHaveLength(1);
+    expect(timeline.action[0]).toMatchObject({
+      id: "reminder:inc_bk_b1",
+      state: "to_book",
+      stateLabel: "Rebook",
+      href: "/dashboard/care-team",
+    });
+    expect(timeline.action[0].details).toContain(
+      "Send a message to your care team to rebook your appointment"
+    );
+  });
+
+  it("keeps a consultation coming up through its duration and 10 minute leeway", () => {
+    const timeline = build({
+      bookings: [booking({ scheduledAt: "2026-12-12T00:25:00.000Z", duration: 30 })],
+    });
+    expect(timeline.upcoming).toHaveLength(1);
+    expect(timeline.action).toEqual([]);
   });
 
   it("copes with a missing doctor, an unknown type and a broken date", () => {
@@ -226,10 +267,16 @@ describe("blood tests and appointments", () => {
     expect(timeline.past[0].events[0].state).toBe("completed");
   });
 
-  it("does not say a sample is at the lab when attendance was never recorded", () => {
+  it("asks the member to rebook a past blood test that was never closed", () => {
     const timeline = build({ appointments: [test({ status: "CONFIRMED" })] });
-    expect(timeline.action).toEqual([]);
-    expect(timeline.past[0].events[0].state).toBe("past");
+    expect(timeline.upcoming).toEqual([]);
+    expect(timeline.action[0]).toMatchObject({
+      id: "reminder:inc_ap_a1",
+      stateLabel: "Rebook",
+    });
+    expect(timeline.action[0].details).toContain(
+      "Send a message to your care team to rebook your appointment"
+    );
   });
 
   it("shows a booked test with where to go", () => {

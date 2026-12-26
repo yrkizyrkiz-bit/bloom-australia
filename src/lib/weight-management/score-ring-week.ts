@@ -1,3 +1,11 @@
+import {
+  addCalendarDays,
+  getDateKeyInTimezone,
+  isValidTimeZone,
+  startOfZonedWeekMonday,
+  weekdayShortInTimeZone,
+} from "@/lib/australia-timezone";
+
 export type RingDayScore = {
   date: string;
   day: string;
@@ -117,10 +125,9 @@ export function toDateKey(value: Date | string): string {
   return `${y}-${m}-${d}`;
 }
 
-function addDays(start: Date, days: number): Date {
-  const next = new Date(start);
-  next.setDate(start.getDate() + days);
-  return next;
+function localWeekdayLabel(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return DAY_LABELS[new Date(year, month - 1, day, 12).getDay()] ?? dateKey;
 }
 
 export function scoreRingWeek(
@@ -131,20 +138,25 @@ export function scoreRingWeek(
     weeklyTargetLoss?: number | null;
   },
   now = new Date(),
-  options?: { programStartedAt?: Date | string | null }
+  options?: { programStartedAt?: Date | string | null; timeZone?: string | null }
 ): RingWeekScore {
-  const weekStart = startOfWeekMonday(now);
-  const todayKey = toDateKey(now);
+  const requestedTimeZone = options?.timeZone;
+  const timeZone = isValidTimeZone(requestedTimeZone) ? requestedTimeZone.trim() : null;
+  const dateKeyFor = (value: Date | string) =>
+    timeZone ? getDateKeyInTimezone(value, timeZone) : toDateKey(value);
+  const weekStart = timeZone ? startOfZonedWeekMonday(now, timeZone) : startOfWeekMonday(now);
+  const weekStartKey = dateKeyFor(weekStart);
+  const todayKey = dateKeyFor(now);
   const programStartKey = options?.programStartedAt
-    ? toDateKey(options.programStartedAt)
+    ? dateKeyFor(options.programStartedAt)
     : null;
   const calorieGoal = Math.max(0, targets.dailyCalorieGoal);
   const exerciseGoal = Math.max(0, targets.dailyExerciseMin);
 
-  const weightDays = new Set(logs.weights.map((log) => toDateKey(log.measuredAt)));
+  const weightDays = new Set(logs.weights.map((log) => dateKeyFor(log.measuredAt)));
   const mealsByDay = new Map<string, { calories: number; count: number }>();
   for (const meal of logs.meals) {
-    const key = toDateKey(meal.loggedAt);
+    const key = dateKeyFor(meal.loggedAt);
     const current = mealsByDay.get(key) ?? { calories: 0, count: 0 };
     current.calories += meal.calories || 0;
     current.count += 1;
@@ -152,7 +164,7 @@ export function scoreRingWeek(
   }
   const exerciseByDay = new Map<string, { equivalent: number; clock: number }>();
   for (const session of logs.exercises) {
-    const key = toDateKey(session.loggedAt);
+    const key = dateKeyFor(session.loggedAt);
     const current = exerciseByDay.get(key) ?? { equivalent: 0, clock: 0 };
     current.clock += session.durationMinutes;
     current.equivalent += equivalentExerciseMinutes(session.durationMinutes, session.intensity);
@@ -160,7 +172,7 @@ export function scoreRingWeek(
   }
   const dosesByDay = new Map<string, { scheduled: number; taken: number }>();
   for (const dose of logs.doses) {
-    const key = toDateKey(dose.scheduledAt);
+    const key = dateKeyFor(dose.scheduledAt);
     const current = dosesByDay.get(key) ?? { scheduled: 0, taken: 0 };
     current.scheduled += 1;
     if (dose.takenAt) current.taken += 1;
@@ -168,8 +180,7 @@ export function scoreRingWeek(
   }
 
   const days: RingDayScore[] = Array.from({ length: 7 }, (_, index) => {
-    const date = addDays(weekStart, index);
-    const key = toDateKey(date);
+    const key = addCalendarDays(weekStartKey, index);
     const meals = mealsByDay.get(key) ?? { calories: 0, count: 0 };
     const exercise = exerciseByDay.get(key) ?? { equivalent: 0, clock: 0 };
     const dose = dosesByDay.get(key);
@@ -181,7 +192,7 @@ export function scoreRingWeek(
 
     return {
       date: key,
-      day: DAY_LABELS[date.getDay()] ?? key,
+      day: timeZone ? weekdayShortInTimeZone(key, timeZone) : localWeekdayLabel(key),
       isToday,
       isFuture,
       meds: dose && dose.taken > 0 ? 1 : 0,
@@ -199,7 +210,7 @@ export function scoreRingWeek(
   });
 
   return {
-    weekStart: toDateKey(weekStart),
+    weekStart: weekStartKey,
     weeklyTargetLoss: targets.weeklyTargetLoss ?? null,
     dailyCalorieGoal: calorieGoal,
     dailyExerciseMin: exerciseGoal,

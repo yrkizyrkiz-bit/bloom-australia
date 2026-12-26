@@ -54,6 +54,7 @@ export const MEMBER_ROUTES = {
   messages: "/dashboard/messages",
 
   wearables: "/dashboard/wearables",
+  reminders: "/dashboard/reminders",
   refer: "/dashboard/refer",
 
   settings: "/dashboard/settings",
@@ -106,6 +107,7 @@ export type SectionId =
   | "services"
   | "care-team"
   | "wearables"
+  | "reminders"
   | "refer"
   | "profile";
 
@@ -128,7 +130,7 @@ export interface NavItem {
 export const SIDEBAR_ITEMS: readonly NavItem[] = [
   {
     id: "overview",
-    label: "Overview",
+    label: "Home",
     href: MEMBER_ROUTES.overview,
     description: "Your scores, what needs attention and next steps",
     requires: "healthResults",
@@ -149,7 +151,7 @@ export const SIDEBAR_ITEMS: readonly NavItem[] = [
   },
   {
     id: "timeline",
-    label: "Timeline",
+    label: "Health Journey",
     href: MEMBER_ROUTES.timeline,
     description: "What is coming up and what has happened",
   },
@@ -184,6 +186,12 @@ export const SECONDARY_ITEMS: readonly NavItem[] = [
     href: MEMBER_ROUTES.wearables,
     description: "Steps, heart rate and sleep from your devices",
     requires: "wearables",
+  },
+  {
+    id: "reminders",
+    label: "Reminders",
+    href: MEMBER_ROUTES.reminders,
+    description: "Upcoming tests, appointments and daily reminders",
   },
   {
     id: "refer",
@@ -319,6 +327,7 @@ const SECTION_PREFIXES: ReadonlyArray<{ base: string; section: SectionId }> = [
   { base: MEMBER_ROUTES.careTeam, section: "care-team" },
   { base: MEMBER_ROUTES.messages, section: "care-team" },
   { base: MEMBER_ROUTES.wearables, section: "wearables" },
+  { base: MEMBER_ROUTES.reminders, section: "reminders" },
   { base: MEMBER_ROUTES.refer, section: "refer" },
   { base: MEMBER_ROUTES.settings, section: "profile" },
   { base: MEMBER_ROUTES.account, section: "profile" },
@@ -454,13 +463,13 @@ export interface Breadcrumb {
 }
 
 const SECTION_CRUMB: Record<
-  Exclude<SectionId, "profile" | "wearables" | "refer">,
+  Exclude<SectionId, "profile" | "wearables" | "reminders" | "refer">,
   Crumb
 > = {
-  overview: { label: "Overview", href: MEMBER_ROUTES.overview },
+  overview: { label: "Home", href: MEMBER_ROUTES.overview },
   health: { label: "Health", href: MEMBER_ROUTES.biomarkers },
   reports: { label: "Reports", href: MEMBER_ROUTES.reports },
-  timeline: { label: "Timeline", href: MEMBER_ROUTES.timeline },
+  timeline: { label: "Health Journey", href: MEMBER_ROUTES.timeline },
   plans: { label: "Plans", href: MEMBER_ROUTES.plans },
   services: { label: "Services", href: MEMBER_ROUTES.services },
   "care-team": { label: "Care team", href: MEMBER_ROUTES.careTeam },

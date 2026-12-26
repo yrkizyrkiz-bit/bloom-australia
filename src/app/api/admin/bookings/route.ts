@@ -12,6 +12,10 @@ import {
   personDisplayName,
   type AdminBookingKind,
 } from "@/lib/admin/booking-calendar";
+import {
+  isAppointmentIncomplete,
+  isBookingIncomplete,
+} from "@/lib/appointments/visit-window";
 import { listGymLocations } from "@/lib/dexa/gym-locations";
 import { CARE_PARTNER_ROSTER_STAFF_TYPE, DEXA_ROSTER_STAFF_TYPE } from "@/lib/dexa/roster";
 
@@ -36,6 +40,7 @@ type CalendarBooking = {
   bookedBy?: string | null;
   bookedAt?: string | null;
   source: "appointment" | "consultation";
+  incomplete?: boolean;
 };
 
 type StaffRecord = {
@@ -236,6 +241,7 @@ export async function GET(req: NextRequest) {
             bookedBy: patientName,
             bookedAt: apt.createdAt.toISOString(),
             source: "appointment" as const,
+            incomplete: isAppointmentIncomplete(apt.status, apt.scheduledAt, apt.duration),
           };
         });
     } catch (e) {
@@ -358,6 +364,7 @@ export async function GET(req: NextRequest) {
             bookedBy,
             bookedAt: booking.createdAt.toISOString(),
             source: "consultation" as const,
+            incomplete: isBookingIncomplete(booking.status, booking.scheduledAt, booking.duration),
           };
         });
       }

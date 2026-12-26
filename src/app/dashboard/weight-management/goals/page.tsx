@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Plus, Target, Trophy, Calendar, TrendingDown, Loader2, CheckCircle2, Pause, Play, X } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { GoalAchievedCheer, goalHasBeenReached } from "@/components/weight-management/GoalAchievedCheer";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface WeightGoal {
   id: string;
@@ -31,9 +34,12 @@ interface WeightGoal {
 interface GoalsData {
   goals: WeightGoal[];
   activeGoal: WeightGoal | null;
+  currentWeight?: number | null;
 }
 
 export default function GoalsPage() {
+  const { user } = useAuth();
+  const searchParams = useSearchParams();
   const [data, setData] = useState<GoalsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -47,6 +53,16 @@ export default function GoalsPage() {
   useEffect(() => {
     fetchGoals();
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get("new") === "1") setShowForm(true);
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!showForm || startWeight) return;
+    const current = data?.currentWeight ?? data?.goals[0]?.currentWeight;
+    if (current != null) setStartWeight(String(current));
+  }, [showForm, startWeight, data]);
 
   const fetchGoals = async () => {
     try {
@@ -139,6 +155,12 @@ export default function GoalsPage() {
   }
 
   const activeGoal = data?.activeGoal;
+  const latestGoal = data?.goals[0] ?? null;
+  const currentWeight = data?.currentWeight ?? latestGoal?.currentWeight ?? null;
+  const showCheer =
+    !activeGoal &&
+    latestGoal?.status === "ACHIEVED" &&
+    goalHasBeenReached(currentWeight, latestGoal.targetWeight);
 
   return (
     <div className="space-y-6 pb-20 md:pb-6">
@@ -156,6 +178,15 @@ export default function GoalsPage() {
           </Button>
         )}
       </div>
+
+      {showCheer && currentWeight != null && latestGoal ? (
+        <GoalAchievedCheer
+          firstName={user?.firstName}
+          targetWeight={latestGoal.targetWeight}
+          currentWeight={currentWeight}
+          startDate={latestGoal.startDate}
+        />
+      ) : null}
 
       {/* Active Goal */}
       {activeGoal && (

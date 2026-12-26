@@ -25,6 +25,10 @@
 *.pem
 *.zip
 
+# Local-only brand identity book. Never commit or deploy to the public web.
+/docs/brand-identity/
+/docs/Sanative-Brand-Identity.pdf
+
 # One-off dumps / local PHI tooling (never commit)
 /audit-package/
 /uploads/

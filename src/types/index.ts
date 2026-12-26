@@ -138,6 +138,9 @@ export interface Reminder {
   isCompleted: boolean;
   completedAt?: string;
   createdAt: string;
+  href?: string;
+  hrefLabel?: string;
+  derived?: boolean;
 }
 
 // AI Report Insights

@@ -5,6 +5,18 @@ import {
   parsePlanDate,
 } from "@/lib/weight-management/quiz-goal-defaults";
 
+/** Prefer the open goal; keep an achieved goal so the journey graph still has its dates. */
+export async function findCurrentWeightGoal(userId: string) {
+  const inProgress = await prisma.weightGoal.findFirst({
+    where: { userId, status: "IN_PROGRESS" },
+  });
+  if (inProgress) return inProgress;
+  return prisma.weightGoal.findFirst({
+    where: { userId, status: "ACHIEVED" },
+    orderBy: { completedAt: "desc" },
+  });
+}
+
 export function overlayGoalWithActivePlan<
   T extends {
     status: string;
@@ -23,6 +35,13 @@ export function overlayGoalWithActivePlan<
   } | null
 ): T {
   if (!plan || goal.status !== "IN_PROGRESS") return goal;
+  if (
+    plan.targetWeight != null &&
+    Number.isFinite(plan.targetWeight) &&
+    goal.targetWeight !== plan.targetWeight
+  ) {
+    return goal;
+  }
   return {
     ...goal,
     startWeight: plan.startWeight ?? goal.startWeight,

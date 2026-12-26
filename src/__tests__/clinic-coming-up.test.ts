@@ -54,15 +54,15 @@ const vo2Booked: Vo2FulfilmentStatus = {
   title: "VO2 Max & Physical Assessment",
 };
 
+const BEFORE_CLINIC_VISITS = new Date("2026-12-19T06:00:00.000Z");
+
 describe("clinic coming up", () => {
   it("lists a rescheduled VO2 visit ahead of a later DEXA visit", () => {
-    const tasks = clinicComingUpTasks(dexaBooked, vo2Booked);
+    const tasks = clinicComingUpTasks(dexaBooked, vo2Booked, { now: BEFORE_CLINIC_VISITS });
     expect(tasks.map((task) => task.id)).toEqual(["vo2-appointment", "dexa-appointment"]);
     expect(tasks[0]?.detail).toBe("Mon 21 Dec 2026, 9:00 am");
     expect(tasks[1]?.detail).toBe("Thu 24 Dec 2026, 9:00 am");
-    expect(clinicComingUpAdvice("Maria", tasks[0]!, dexaBooked, vo2Booked)).toContain(
-      "your assessment is booked"
-    );
+    expect(clinicComingUpAdvice("Maria", tasks[0]!, dexaBooked, vo2Booked)).toBe("");
   });
 
   it("keeps DEXA first when that visit is sooner", () => {
@@ -70,10 +70,9 @@ describe("clinic coming up", () => {
       ...vo2Booked,
       appointment: { ...vo2Booked.appointment!, scheduledAt: "2026-12-27T22:00:00.000Z" },
     };
-    expect(clinicComingUpTasks(dexaBooked, laterVo2).map((task) => task.id)).toEqual([
-      "dexa-appointment",
-      "vo2-appointment",
-    ]);
+    expect(
+      clinicComingUpTasks(dexaBooked, laterVo2, { now: BEFORE_CLINIC_VISITS }).map((task) => task.id)
+    ).toEqual(["dexa-appointment", "vo2-appointment"]);
   });
 
   it("formats the clinic visit in Sydney time", () => {
@@ -103,6 +102,14 @@ describe("clinic coming up", () => {
       appointment: { ...dexaBooked.appointment!, status: "COMPLETED" },
     };
     expect(clinicComingUpTasks(completed, null).map((task) => task.id)).toEqual([]);
+  });
+
+  it("takes an unmarked past DEXA visit off Coming up", () => {
+    expect(
+      clinicComingUpTasks(dexaBooked, null, { now: new Date("2026-12-24T00:00:00.000Z") }).map(
+        (task) => task.id
+      )
+    ).toEqual([]);
   });
 
   it("shows ready DEXA results until that visit has been opened", () => {

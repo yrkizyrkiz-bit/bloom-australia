@@ -26,7 +26,7 @@ function CardBone({ className, children }: { className?: string; children?: Reac
 
 export function OverviewSkeleton() {
   return (
-    <SkeletonRegion label="Loading your health overview" className="min-w-0 space-y-6">
+    <SkeletonRegion label="Loading Home" className="min-w-0 space-y-6">
       <Bone className="h-32 w-full rounded-3xl" />
       <Bone className="h-10 w-72 rounded-full" />
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -38,6 +38,26 @@ export function OverviewSkeleton() {
           </CardBone>
         ))}
       </div>
+    </SkeletonRegion>
+  );
+}
+
+export function BiomarkerGridSkeleton({ cards = 9 }: { cards?: number }) {
+  return (
+    <SkeletonRegion label="Loading your biomarker results" className="space-y-6 sm:space-y-8">
+      <div className="space-y-2">
+        <Bone className="h-8 w-56" />
+        <Bone className="h-4 w-80 max-w-full" />
+      </div>
+      <CardBone className="space-y-4">
+        <Bone className="h-5 w-40" />
+        <div className="grid grid-cols-3 gap-4">
+          {[0, 1, 2].map((item) => (
+            <Bone key={item} className="h-20 w-full rounded-xl" />
+          ))}
+        </div>
+        <Bone className="h-3 w-full rounded-full" />
+      </CardBone>
       <div className="space-y-4">
         <Bone className="h-6 w-40" />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -56,26 +76,6 @@ export function OverviewSkeleton() {
           ))}
         </div>
       </div>
-    </SkeletonRegion>
-  );
-}
-
-export function BiomarkerGridSkeleton({ cards = 9 }: { cards?: number }) {
-  return (
-    <SkeletonRegion label="Loading your biomarker results" className="space-y-6 sm:space-y-8">
-      <div className="space-y-2">
-        <Bone className="h-8 w-56" />
-        <Bone className="h-4 w-80 max-w-full" />
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {[0, 1, 2, 3, 4].map((item) => (
-          <CardBone key={item} className="space-y-2 p-4 text-center">
-            <Bone className="mx-auto h-7 w-10" />
-            <Bone className="mx-auto h-3 w-16" />
-          </CardBone>
-        ))}
-      </div>
-      <Bone className="h-12 w-full rounded-xl" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: cards }, (_, item) => (
           <CardBone key={item} className="space-y-3 p-4">

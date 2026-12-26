@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import prisma from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
+import { loadIncompleteAppointmentReminders } from "@/lib/appointments/incomplete-reminders";
+import { isDerivedIncompleteReminderId } from "@/lib/appointments/visit-window";
 
 // GET /api/reminders - Get user's reminders
 export async function GET(request: NextRequest) {
@@ -22,13 +24,16 @@ export async function GET(request: NextRequest) {
     if (!includeCompleted) where.isCompleted = false;
     if (upcoming) where.dueDate = { gte: new Date() };
 
-    const reminders = await prisma.reminder.findMany({
-      where,
-      orderBy: { dueDate: "asc" },
-      take: 50,
-    });
+    const [reminders, incomplete] = await Promise.all([
+      prisma.reminder.findMany({
+        where,
+        orderBy: { dueDate: "asc" },
+        take: 50,
+      }),
+      includeCompleted ? Promise.resolve([]) : loadIncompleteAppointmentReminders(userId),
+    ]);
 
-    return NextResponse.json({ reminders });
+    return NextResponse.json({ reminders: [...incomplete, ...reminders] });
   } catch (error) {
     console.error("Error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -87,6 +92,12 @@ export async function PATCH(request: NextRequest) {
     const { id, title, description, dueDate, frequency, isCompleted, isActive } = body;
 
     if (!id) return NextResponse.json({ error: "Reminder ID is required" }, { status: 400 });
+    if (isDerivedIncompleteReminderId(id)) {
+      return NextResponse.json(
+        { error: "This reminder stays until the appointment is rebooked or closed" },
+        { status: 400 }
+      );
+    }
 
     const existing = await prisma.reminder.findUnique({ where: { id } });
     if (!existing) return NextResponse.json({ error: "Reminder not found" }, { status: 404 });
@@ -124,6 +135,12 @@ export async function DELETE(request: NextRequest) {
     const id = searchParams.get("id");
 
     if (!id) return NextResponse.json({ error: "Reminder ID is required" }, { status: 400 });
+    if (isDerivedIncompleteReminderId(id)) {
+      return NextResponse.json(
+        { error: "This reminder stays until the appointment is rebooked or closed" },
+        { status: 400 }
+      );
+    }
 
     const existing = await prisma.reminder.findUnique({ where: { id } });
     if (!existing) return NextResponse.json({ error: "Reminder not found" }, { status: 404 });

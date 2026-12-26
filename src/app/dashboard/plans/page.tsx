@@ -25,6 +25,7 @@ import { defaultNextReviewDate } from "@/lib/goal-review";
 import { calculateGoalProgress } from "@/lib/goal-display";
 import { GoalReviewDialog } from "@/components/dashboard/GoalReviewDialog";
 import { HealthGoalCard } from "@/components/dashboard/HealthGoalCard";
+import { HealthCheckCard } from "@/components/portal/journey/HealthCheckCard";
 import { toast } from "sonner";
 import {
   Target,
@@ -313,9 +314,12 @@ export default function GoalsPage() {
     }
   };
 
+  const firstName = user?.firstName || "there";
+
   if (isLoading) {
     return (
       <div className="space-y-8">
+        <HealthCheckCard firstName={firstName} />
         <GoalsSkeleton />
       </div>
     );
@@ -323,6 +327,7 @@ export default function GoalsPage() {
 
   return (
     <div className="space-y-8">
+      <HealthCheckCard firstName={firstName} />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-serif text-foreground">Health Goals</h1>

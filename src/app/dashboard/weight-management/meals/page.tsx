@@ -26,6 +26,7 @@ import { getMealImage, getRandomMotivation } from "@/data/mealImages";
 import { RECIPE_CATALOG } from "@/lib/weight-management/recipe-catalog";
 import { useFavoriteMeals } from "@/hooks/useFavoriteMeals";
 import { readRingWeekCache, readWmHomeCache } from "@/lib/weight-management/wm-client-cache";
+import { withDeviceTimeZone } from "@/lib/weight-management/member-timezone";
 import type { SlimPlannedMeal } from "@/lib/weight-management/meal-plan-week";
 
 const FoodSearchDialog = dynamic(
@@ -237,7 +238,7 @@ export default function MealsPage() {
 
   const fetchMeals = useCallback(async (dateKey: string) => {
     try {
-      const res = await fetch(`/api/weight-management/meals?date=${dateKey}`);
+      const res = await fetch(withDeviceTimeZone(`/api/weight-management/meals?date=${dateKey}`));
       if (res.ok) {
         setData(await res.json());
       }

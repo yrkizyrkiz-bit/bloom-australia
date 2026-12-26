@@ -72,13 +72,13 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
     open(id);
   }
 
-  if (isLoading && !timeline) return <ListPageSkeleton label="Loading your timeline" />;
+  if (isLoading && !timeline) return <ListPageSkeleton label="Loading your health journey" />;
 
   if (error || !timeline) {
     return (
       <div className="space-y-6">
-        <PortalPageHeader title="Timeline" description={DESCRIPTION} />
-        <PortalErrorState title="We could not load your timeline" onRetry={refetch} />
+        <PortalPageHeader title="Health Journey" description={DESCRIPTION} />
+        <PortalErrorState title="We could not load your health journey" onRetry={refetch} />
       </div>
     );
   }
@@ -87,13 +87,13 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
 
   return (
     <div className="space-y-6">
-      <PortalPageHeader title="Timeline" description={DESCRIPTION} />
+      <PortalPageHeader title="Health Journey" description={DESCRIPTION} />
 
       {journeyData?.journey ? (
         <JourneyRail steps={journeyData.journey.steps} onRescheduled={() => void refetchJourney()} />
       ) : null}
 
-      <nav aria-label="Timeline" className="border-b border-border">
+      <nav aria-label="Health Journey" className="border-b border-border">
         <ul className="flex gap-6">
           <TimelineTab href={MEMBER_ROUTES.timeline} active={view === "now"} label="Now" count={nowCount} />
           <TimelineTab
@@ -410,7 +410,7 @@ function EventDrawer({
                   {event.title}
                 </SheetTitle>
                 <SheetDescription className="text-sm text-muted-foreground">
-                  {event.subtitle ?? "Details of this item on your timeline."}
+                  {event.subtitle ?? "Details of this item on your health journey."}
                 </SheetDescription>
               </div>
               <StateChip event={event} className="self-start" />

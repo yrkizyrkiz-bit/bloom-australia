@@ -30,6 +30,11 @@ import {
 } from "@/lib/vo2/fulfilment-shared";
 import { dayKeyLabel, monthYearLabel, parseDayKey } from "./date-labels";
 import { MEMBER_ROUTES } from "./navigation";
+import {
+  INCOMPLETE_REBOOK_MESSAGE,
+  isVisitStillCurrent,
+  sameUtcMinute,
+} from "@/lib/appointments/visit-window";
 
 export const DEFAULT_TIMELINE_TIMEZONE = "Australia/Sydney";
 
@@ -374,8 +379,7 @@ function bookingDraft(booking: TimelineBookingInput, now: Date): Draft | null {
   if (booking.status === "SLOT_HELD") return null;
 
   const duration = minutes(booking.duration);
-  const end = at.getTime() + (duration ?? 0) * 60_000;
-  const future = end >= now.getTime();
+  const future = isVisitStillCurrent(at, duration, now);
   const mode = CONSULT_MODE[booking.appointmentType ?? ""] ?? "Consultation";
   const doctor = cleanText(booking.doctorName, 80);
   const base = {
@@ -415,8 +419,18 @@ function bookingDraft(booking: TimelineBookingInput, now: Date): Draft | null {
       hrefLabel: "Message care team",
     };
   }
-  // The time has passed but nobody has recorded how it went.
-  return { ...base, state: "past", section: "past" };
+  // Past the visit and the 10 minute leeway, still not closed: ask to rebook.
+  return {
+    ...base,
+    kind: "reminder",
+    id: `reminder:inc_bk_${booking.id}`,
+    state: "to_book",
+    stateLabel: "Rebook",
+    section: "action",
+    details: [INCOMPLETE_REBOOK_MESSAGE],
+    href: MEMBER_ROUTES.careTeam,
+    hrefLabel: "Message care team",
+  };
 }
 
 /**
@@ -502,8 +516,7 @@ function appointmentDraft(
   const clinicBook = dexa || vo2;
   const clinicHref = dexa ? dexaBookHref(appointment.id) : vo2 ? vo2BookHref(appointment.id) : MEMBER_ROUTES.careTeam;
   const duration = minutes(appointment.duration);
-  const end = at.getTime() + (duration ?? 0) * 60_000;
-  const future = end >= now.getTime();
+  const future = isVisitStillCurrent(at, duration, now);
   const typeTitle = APPOINTMENT_TITLE[appointment.type] ?? "Appointment";
   const customTitle = cleanText(appointment.title, 80);
   const location = cleanText(appointment.location, 120);
@@ -652,14 +665,17 @@ function appointmentDraft(
     return { ...base, state: "completed", section: "past" };
   }
 
-  // Open booking whose slot has already ended (not yet marked complete).
+  // Open booking past the visit and the 10 minute leeway, still not closed.
   return {
     ...base,
-    state: "past",
-    section: "past",
-    details: [location ? `Where: ${location}` : null, durationLine(duration)],
-    href: clinicBook ? clinicHref : MEMBER_ROUTES.careTeam,
-    hrefLabel: clinicBook ? "View" : "Message care team",
+    kind: "reminder",
+    id: `reminder:inc_ap_${appointment.id}`,
+    state: "to_book",
+    stateLabel: "Rebook",
+    section: "action",
+    details: [INCOMPLETE_REBOOK_MESSAGE],
+    href: MEMBER_ROUTES.careTeam,
+    hrefLabel: "Message care team",
   };
 }
 
@@ -849,9 +865,19 @@ export function buildMemberTimeline(input: TimelineInput): MemberTimeline {
       status: appointment.status,
     }));
 
+  const bookings = input.bookings ?? [];
+  const appointments = (input.appointments ?? []).filter((appointment) => {
+    const consultLike =
+      appointment.type === "CONSULTATION" ||
+      appointment.type === "FOLLOW_UP" ||
+      /consult|doctor review/i.test(appointment.title ?? "");
+    if (!consultLike) return true;
+    return !bookings.some((booking) => sameUtcMinute(appointment.scheduledAt, booking.scheduledAt));
+  });
+
   const drafts: Array<Draft | null> = [
-    ...(input.bookings ?? []).map((booking) => bookingDraft(booking, now)),
-    ...(input.appointments ?? []).map((appointment) =>
+    ...bookings.map((booking) => bookingDraft(booking, now)),
+    ...appointments.map((appointment) =>
       appointmentDraft(
         appointment,
         now,

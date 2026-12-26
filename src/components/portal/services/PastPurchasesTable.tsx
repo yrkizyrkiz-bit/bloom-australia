@@ -25,7 +25,7 @@ export function PastPurchasesTable() {
       <h2 id="past-purchases-heading" className="font-serif text-xl text-[#2c3628] sm:text-2xl">
         Past purchases
       </h2>
-      <p className="mt-1 text-sm text-[#5c7a52]">Finished services stay on your timeline.</p>
+      <p className="mt-1 text-sm text-[#5c7a52]">Finished services stay on your health journey.</p>
       <div className="mt-4 overflow-x-auto rounded-[20px] border border-border bg-card">
         <table className="w-full min-w-[32rem] text-left text-sm">
           <thead className="border-b border-border text-muted-foreground">
@@ -49,7 +49,7 @@ export function PastPurchasesTable() {
                     href={row.timelineHref}
                     className="font-medium text-primary underline-offset-2 hover:underline"
                   >
-                    View on Timeline
+                    View on Health Journey
                   </Link>
                 </td>
               </tr>

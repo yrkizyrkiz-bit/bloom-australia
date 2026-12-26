@@ -1,4 +1,5 @@
 import type { RingWeekScore } from "@/lib/weight-management/score-ring-week";
+import { withDeviceTimeZone } from "@/lib/weight-management/member-timezone";
 
 const RING_WEEK_CACHE_KEY = "sanative_wm_ring_week_v1";
 const HOME_CACHE_KEY = "sanative_wm_home_v3";
@@ -74,7 +75,7 @@ export function fetchWmHome(force = false): Promise<WmHomeCachePayload | null> {
 
   inflightHome = (async () => {
     try {
-      const res = await fetch("/api/weight-management/home", { cache: "no-store" });
+      const res = await fetch(withDeviceTimeZone("/api/weight-management/home"), { cache: "no-store" });
       if (!res.ok) return null;
       const data = (await res.json()) as WmHomeCachePayload;
       writeWmHomeCache(data);

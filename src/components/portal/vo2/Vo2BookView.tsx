@@ -192,7 +192,7 @@ export function Vo2BookView() {
             No VO2 purchase yet
           </h2>
           <p className="mt-3 max-w-xl text-sm text-[#5c7a52]">
-            Once you buy a VO2 Max & Physical Assessment, a Book card appears on Timeline and George will remind you here.
+            Once you buy a VO2 Max & Physical Assessment, a Book card appears on Health Journey and George will remind you here.
           </p>
           <Button asChild className="mt-6 rounded-full bg-[#34412f] text-[#f8f4ec] hover:bg-[#2c3628]">
             <Link href={`${MEMBER_ROUTES.services}/vo2-max`}>View VO2 Max & Physical Assessment</Link>

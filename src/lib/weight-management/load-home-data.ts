@@ -1,12 +1,17 @@
 import { prisma } from "@/lib/prisma";
 import { STAGE_DESCRIPTIONS } from "@/lib/portal-context";
 import { resolveWeightManagementClinicalStatus } from "@/lib/programs/quizzes/weight-management-clinical-quiz";
-import { overlayGoalWithActivePlan } from "@/lib/weight-management/apply-weight-plan";
+import { findCurrentWeightGoal, overlayGoalWithActivePlan } from "@/lib/weight-management/apply-weight-plan";
 import {
   defaultPlanTargetDate,
   parsePlanDate,
   resolveQuizTargetWeightKg,
 } from "@/lib/weight-management/quiz-goal-defaults";
+import {
+  getDateKeyInTimezone,
+  resolveMemberTimeZone,
+  startOfZonedWeekMonday,
+} from "@/lib/australia-timezone";
 import { scoreRingWeek, startOfWeekMonday, toDateKey } from "@/lib/weight-management/score-ring-week";
 import { weeklyAveragesFromWeightLogs } from "@/lib/program/program-week";
 import { isWeightManagementApproved } from "@/lib/weight-management/ring-approval";
@@ -133,8 +138,12 @@ function buildSlimProgress(input: {
     weeklyTargetLoss: number | null;
   } | null;
   days: number;
+  timeZone?: string;
 }) {
   const { weightLogs, exerciseLogs, checkIns, days } = input;
+  const timeZone = input.timeZone;
+  const dateKeyFor = (value: Date | string) =>
+    timeZone ? getDateKeyInTimezone(value, timeZone) : toDateKey(value);
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
 
@@ -153,7 +162,7 @@ function buildSlimProgress(input: {
 
   const weeklyAverages = weeklyAveragesFromLogs(chartLogs);
 
-  const weekStart = startOfWeekMonday();
+  const weekStart = timeZone ? startOfZonedWeekMonday(new Date(), timeZone) : startOfWeekMonday();
   const elapsedWeekDays = Math.min(
     7,
     Math.max(1, Math.floor((Date.now() - weekStart.getTime()) / (1000 * 60 * 60 * 24)) + 1)
@@ -161,8 +170,8 @@ function buildSlimProgress(input: {
   const exerciseThisWeek = exerciseLogs.filter((log) => log.loggedAt >= weekStart);
   const weightsThisWeek = weightLogs.filter((log) => log.measuredAt >= weekStart);
   const totalCaloriesBurned = exerciseThisWeek.reduce((sum, l) => sum + (l.caloriesBurned || 0), 0);
-  const exerciseDays = new Set(exerciseThisWeek.map((l) => toDateKey(l.loggedAt))).size;
-  const weightLogDays = new Set(weightsThisWeek.map((l) => toDateKey(l.measuredAt))).size;
+  const exerciseDays = new Set(exerciseThisWeek.map((l) => dateKeyFor(l.loggedAt))).size;
+  const weightLogDays = new Set(weightsThisWeek.map((l) => dateKeyFor(l.measuredAt))).size;
   const checkedInThisWeek = checkIns.some((c) => c.checkedInAt >= weekStart);
   const consistencyScore = Math.round(
     (weightLogDays / elapsedWeekDays) * 40 +
@@ -178,7 +187,7 @@ function buildSlimProgress(input: {
       ? {
           startWeight: input.activePlan.startWeight,
           targetWeight: input.activePlan.targetWeight,
-          startDate: new Date(),
+          startDate: goalStart ?? new Date(),
           targetDate: input.activePlan.targetDate ?? new Date(),
         }
       : null
@@ -200,6 +209,7 @@ function buildSlimProgress(input: {
           : 0,
       remainingToLose: Math.round(Math.max(0, latest - planned.targetWeight) * 10) / 10,
       actualLost: Math.round(actualLost * 10) / 10,
+      reached: latest <= planned.targetWeight,
     };
   }
 
@@ -231,7 +241,7 @@ type RingWeekContext = {
     dailyExerciseMin?: number | null;
     weeklyTargetLoss?: number | null;
   } | null;
-  member?: { journeyStatus: string | null; approvalStatus: string | null } | null;
+  member?: { journeyStatus: string | null; approvalStatus: string | null; timezone?: string | null } | null;
   programStartedAt?: Date | null;
   activeGoalMeta?: { weeklyTargetLoss: number | null; startDate: Date } | null;
   weekWeights?: Array<{ measuredAt: Date }>;
@@ -240,11 +250,24 @@ type RingWeekContext = {
     durationMinutes: number;
     intensity?: string | null;
   }>;
+  deviceTimeZone?: string | null;
+  storedTimeZone?: string | null;
 };
 
 /** Always return a week. Grey it until the doctor approves the program. */
 export async function loadRingWeek(userId: string, ctx?: RingWeekContext) {
-  const weekStart = startOfWeekMonday();
+  const storedTimeZone =
+    ctx?.storedTimeZone ??
+    ctx?.member?.timezone ??
+    (
+      await prisma.user.findUnique({
+        where: { id: userId },
+        select: { timezone: true },
+      })
+    )?.timezone ??
+    null;
+  const timeZone = resolveMemberTimeZone(ctx?.deviceTimeZone, storedTimeZone);
+  const weekStart = startOfZonedWeekMonday(new Date(), timeZone);
 
   const [preferences, activePlan, member, program, activeGoalMeta, weights, meals, exercises, doses] =
     await Promise.all([
@@ -268,7 +291,7 @@ export async function loadRingWeek(userId: string, ctx?: RingWeekContext) {
         ? Promise.resolve(ctx.member)
         : prisma.user.findUnique({
             where: { id: userId },
-            select: { journeyStatus: true, approvalStatus: true },
+            select: { journeyStatus: true, approvalStatus: true, timezone: true },
           }),
       ctx?.programStartedAt !== undefined
         ? Promise.resolve(
@@ -322,13 +345,16 @@ export async function loadRingWeek(userId: string, ctx?: RingWeekContext) {
         weeklyTargetLoss: activePlan?.weeklyTargetLoss ?? activeGoalMeta?.weeklyTargetLoss ?? null,
       },
       new Date(),
-      { programStartedAt }
+      { programStartedAt, timeZone }
     ),
     locked,
   };
 }
 
-export async function loadWeightManagementHome(userId: string) {
+export async function loadWeightManagementHome(
+  userId: string,
+  options?: { deviceTimeZone?: string | null }
+) {
   const [user, prescription, intake, pendingTestsTasks, preferences, doctorSetGoal] =
     await Promise.all([
       prisma.user.findUnique({
@@ -338,6 +364,7 @@ export async function loadWeightManagementHome(userId: string) {
           journeyStatus: true,
           subscriptionStatus: true,
           approvalStatus: true,
+          timezone: true,
         },
       }),
       prisma.prescription.findFirst({
@@ -408,9 +435,11 @@ export async function loadWeightManagementHome(userId: string) {
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
 
+  const timeZone = resolveMemberTimeZone(options?.deviceTimeZone, user.timezone);
   const memberCtx = {
     journeyStatus: user.journeyStatus,
     approvalStatus: user.approvalStatus,
+    timezone: user.timezone,
   };
 
   let progress = null;
@@ -421,6 +450,8 @@ export async function loadWeightManagementHome(userId: string) {
   const ringsPromise = loadRingWeek(userId, {
     preferences,
     member: memberCtx,
+    deviceTimeZone: options?.deviceTimeZone,
+    storedTimeZone: user.timezone,
   }).catch((error) => {
     console.error("[ringWeek]", error);
     return null;
@@ -450,9 +481,7 @@ export async function loadWeightManagementHome(userId: string) {
         take: 12,
         select: { weekNumber: true, checkedInAt: true },
       }),
-      prisma.weightGoal.findFirst({
-        where: { userId, status: "IN_PROGRESS" },
-      }),
+      findCurrentWeightGoal(userId),
       prisma.weightManagementPlan.findFirst({
         where: { userId, status: "ACTIVE" },
         orderBy: { version: "desc" },
@@ -468,13 +497,23 @@ export async function loadWeightManagementHome(userId: string) {
     ]);
 
     ringWeek = rings;
+    const goalStart = activeGoal?.startDate;
+    const chartWeightLogs =
+      goalStart && goalStart < startDate
+        ? await prisma.weightLog.findMany({
+            where: { userId, measuredAt: { gte: goalStart } },
+            select: { measuredAt: true, weight: true },
+            orderBy: { measuredAt: "asc" },
+          })
+        : weightLogs;
     progress = buildSlimProgress({
-      weightLogs,
+      weightLogs: chartWeightLogs,
       exerciseLogs,
       checkIns,
       activeGoal,
       activePlan,
       days,
+      timeZone,
     });
     if (progress && !progress.goalProgress) {
       progress = {

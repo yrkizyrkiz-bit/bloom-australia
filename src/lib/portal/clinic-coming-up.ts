@@ -2,6 +2,7 @@ import type { PlanTask } from "@/lib/portal/care-journey";
 import { dateKeyInZone, formatDateKey, formatTimeInZone } from "@/lib/portal/timeline";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
+import { isVisitStillCurrent } from "@/lib/appointments/visit-window";
 
 const CLINIC_ZONE = "Australia/Sydney";
 
@@ -37,7 +38,8 @@ export function clinicComingUpReminderDueAt(appointmentAt: Date, now = new Date(
 
 function dexaTask(
   dexa: DexaFulfilmentStatus,
-  resultsViewed: boolean
+  resultsViewed: boolean,
+  now: Date
 ): ClinicComingUpTask | null {
   if (!dexa.purchased) return null;
   if (dexa.reportReady) {
@@ -53,7 +55,17 @@ function dexaTask(
   }
   // A completed scan stays off Coming up until its report is ready.
   if (dexa.scanCompleted) return null;
-  const booked = Boolean(dexa.appointment) && openBooked(dexa.appointment?.status);
+  if (
+    dexa.appointment &&
+    openBooked(dexa.appointment.status) &&
+    !isVisitStillCurrent(dexa.appointment.scheduledAt, dexa.appointment.durationMinutes, now)
+  ) {
+    return null;
+  }
+  const booked =
+    Boolean(dexa.appointment) &&
+    openBooked(dexa.appointment?.status) &&
+    isVisitStillCurrent(dexa.appointment!.scheduledAt, dexa.appointment!.durationMinutes, now);
   if (booked && dexa.appointment) {
     const when = formatClinicComingUpWhen(dexa.appointment.scheduledAt);
     return {
@@ -77,7 +89,8 @@ function dexaTask(
 
 function vo2Task(
   vo2: Vo2FulfilmentStatus,
-  resultsViewed: boolean
+  resultsViewed: boolean,
+  now: Date
 ): ClinicComingUpTask | null {
   if (!vo2.purchased) return null;
   if (vo2.reportReady) {
@@ -93,7 +106,17 @@ function vo2Task(
   }
   // A completed assessment stays off Coming up until its report is ready.
   if (vo2.assessmentCompleted) return null;
-  const booked = Boolean(vo2.appointment) && openBooked(vo2.appointment?.status);
+  if (
+    vo2.appointment &&
+    openBooked(vo2.appointment.status) &&
+    !isVisitStillCurrent(vo2.appointment.scheduledAt, vo2.appointment.durationMinutes, now)
+  ) {
+    return null;
+  }
+  const booked =
+    Boolean(vo2.appointment) &&
+    openBooked(vo2.appointment?.status) &&
+    isVisitStillCurrent(vo2.appointment!.scheduledAt, vo2.appointment!.durationMinutes, now);
   if (booked && vo2.appointment) {
     const when = formatClinicComingUpWhen(vo2.appointment.scheduledAt);
     return {
@@ -126,11 +149,12 @@ function byComingUpOrder(a: ClinicComingUpTask, b: ClinicComingUpTask): number {
 export function clinicComingUpTasks(
   dexa: DexaFulfilmentStatus | null | undefined,
   vo2: Vo2FulfilmentStatus | null | undefined,
-  options?: { dexaResultsViewed?: boolean; vo2ResultsViewed?: boolean }
+  options?: { dexaResultsViewed?: boolean; vo2ResultsViewed?: boolean; now?: Date }
 ): PlanTask[] {
+  const now = options?.now ?? new Date();
   const tasks = [
-    dexa ? dexaTask(dexa, Boolean(options?.dexaResultsViewed)) : null,
-    vo2 ? vo2Task(vo2, Boolean(options?.vo2ResultsViewed)) : null,
+    dexa ? dexaTask(dexa, Boolean(options?.dexaResultsViewed), now) : null,
+    vo2 ? vo2Task(vo2, Boolean(options?.vo2ResultsViewed), now) : null,
   ].filter((task): task is ClinicComingUpTask => task != null);
   tasks.sort(byComingUpOrder);
   return tasks.map(({ sortAt: _sortAt, ...task }) => task);
@@ -147,7 +171,7 @@ export function clinicComingUpAdvice(
   }
   if (lead.id.startsWith("vo2")) {
     if (vo2?.appointment) {
-      return `${firstName}, your assessment is booked — I’ve kept the details handy.`;
+      return "";
     }
     return `${firstName}, book your VO2 Max & Physical Assessment next so we can keep your plan moving.`;
   }

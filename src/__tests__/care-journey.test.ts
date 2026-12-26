@@ -176,27 +176,35 @@ describe("health-check journey", () => {
       video: null,
     });
     expect(meet?.action).toEqual({ href: null, label: "Reschedule" });
-    const waiting = attachVisits(steps, [
-      {
-        bookingId: "booked-visit",
-        scheduledAt: new Date("2026-12-16T22:30:00.000Z"),
-        duration: 30,
-        appointmentType: "PHONE_CONSULT",
-        meetUrl: "https://meet.google.com/example",
-        doctorStartedAt: null,
-      },
-    ]);
+    const waiting = attachVisits(
+      steps,
+      [
+        {
+          bookingId: "booked-visit",
+          scheduledAt: new Date("2026-12-16T22:30:00.000Z"),
+          duration: 30,
+          appointmentType: "PHONE_CONSULT",
+          meetUrl: "https://meet.google.com/example",
+          doctorStartedAt: null,
+        },
+      ],
+      new Date("2026-12-16T22:35:00.000Z")
+    );
     expect(waiting.find((step) => step.stepType === "MEET_DOCTOR")?.visit?.video).toBe("ready");
-    const ready = attachVisits(steps, [
-      {
-        bookingId: "booked-visit",
-        scheduledAt: new Date("2026-12-16T22:30:00.000Z"),
-        duration: 30,
-        appointmentType: "PHONE_CONSULT",
-        meetUrl: "https://meet.google.com/example",
-        doctorStartedAt: new Date("2026-12-17T00:00:00.000Z"),
-      },
-    ]);
+    const ready = attachVisits(
+      steps,
+      [
+        {
+          bookingId: "booked-visit",
+          scheduledAt: new Date("2026-12-16T22:30:00.000Z"),
+          duration: 30,
+          appointmentType: "PHONE_CONSULT",
+          meetUrl: "https://meet.google.com/example",
+          doctorStartedAt: new Date("2026-12-16T22:40:00.000Z"),
+        },
+      ],
+      new Date("2026-12-16T22:45:00.000Z")
+    );
     expect(ready.find((step) => step.stepType === "MEET_DOCTOR")?.visit?.video).toBe("ready");
     expect(ready.find((step) => step.stepType === "MEET_DOCTOR")?.visit?.detail).toContain("Video consult");
     expect(withVisit.filter((step) => step.visit).length).toBe(1);
@@ -275,12 +283,23 @@ describe("health-check journey", () => {
     expect(read("src/lib/portal/care-journey.ts")).not.toMatch(/everlab/i);
     const overview = read("src/components/portal/overview/OverviewLead.tsx");
     expect(overview).toContain("/api/portal/journey");
-    expect(overview).toContain("Next step");
+    expect(overview).not.toContain("Next step");
     expect(overview).toContain("planTasks");
     expect(overview).toContain("Coming up");
+    expect(overview).toContain("journeyLoading || plan.advice");
+    expect(overview).toContain("h-[16rem]");
+    expect(read("src/lib/portal/clinic-coming-up.ts")).not.toContain("your assessment is booked");
+    expect(overview).toContain("overflow-y-auto");
     expect(overview).toContain("items-stretch");
-    expect(overview).toContain("md:justify-evenly");
     expect(overview).toContain("GeorgeMascot");
+    expect(overview).toContain("My Results");
+    expect(overview).toContain("categoryScores");
+    expect(overview).toContain("getProgressColor");
+    expect(overview).toContain("Biomarkers");
+    expect(overview).toContain("DEXA");
+    expect(overview).toContain("VO2");
+    expect(overview).toContain("VALD");
+    expect(overview).toContain("group-hover:opacity-100");
     expect(overview).not.toContain("The step due now on your health check");
     expect(overview).not.toContain("useReminders");
     expect(overview).toContain("md:grid-cols-2");
@@ -290,5 +309,31 @@ describe("health-check journey", () => {
     expect(overview).toContain("#141414");
     expect(overview).toContain("useOverviewStyle");
     expect(overview).not.toMatch(/everlab/i);
+    const healthCheck = read("src/components/portal/journey/HealthCheckCard.tsx");
+    expect(healthCheck).toContain("/api/portal/journey");
+    expect(healthCheck).toContain("Next step");
+    expect(healthCheck).toContain("md:justify-evenly");
+    expect(read("src/app/dashboard/plans/page.tsx")).toContain("HealthCheckCard");
+    expect(read("src/app/dashboard/page.tsx")).not.toContain("BiomarkerSummaryCard");
+    expect(read("src/app/dashboard/page.tsx")).not.toContain("Results Summary");
+    expect(read("src/app/dashboard/page.tsx")).not.toContain("Results out of range");
+    expect(read("src/app/dashboard/page.tsx")).not.toContain("CategoryCard");
+    expect(read("src/app/dashboard/page.tsx")).not.toContain("RemindersCard");
+    expect(read("src/app/dashboard/reminders/page.tsx")).toContain("RemindersCard");
+    const biomarkers = read("src/app/dashboard/health/biomarkers/page.tsx");
+    expect(biomarkers).toContain("BiomarkerSummaryCard");
+    expect(biomarkers).toContain("CategoryCard");
+    expect(biomarkers).toContain("Categories");
+    expect(biomarkers).toContain("biomarker-category-");
+    expect(biomarkers).toContain("showViewAll={false}");
+    expect(biomarkers).not.toContain("By program");
+    expect(biomarkers).not.toContain("Category:");
+    expect(biomarkers).not.toContain("BiomarkerProgramEssentialView");
+    expect(biomarkers).not.toContain("Your results:");
+    expect(biomarkers).not.toContain("coverage");
+    expect(biomarkers).not.toContain("Summary Stats - Based on Your Test Results");
+    expect(read("src/components/dashboard/BiomarkerSummaryCard.tsx")).not.toContain(
+      "VISIBLE_ORGAN_METABOLIC_HEALTH_PANELS"
+    );
   });
 });

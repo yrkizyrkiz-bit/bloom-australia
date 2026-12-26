@@ -57,9 +57,122 @@ export function resolveAustralianTimezone(
   return CLINIC_TIMEZONE;
 }
 
+export function isValidTimeZone(timeZone: string | null | undefined): timeZone is string {
+  const candidate = timeZone?.trim();
+  if (!candidate) return false;
+  try {
+    new Intl.DateTimeFormat("en-AU", { timeZone: candidate });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Device timezone first, then the stored member timezone, then clinic Sydney. */
+export function resolveMemberTimeZone(
+  deviceTimeZone?: string | null,
+  storedTimeZone?: string | null
+): string {
+  if (isValidTimeZone(deviceTimeZone)) return deviceTimeZone.trim();
+  if (isValidTimeZone(storedTimeZone)) return storedTimeZone.trim();
+  return CLINIC_TIMEZONE;
+}
+
 export function getDateKeyInTimezone(date: Date | string, timeZone: string): string {
   const d = typeof date === "string" ? new Date(date) : date;
   return d.toLocaleDateString("en-CA", { timeZone });
+}
+
+export function addCalendarDays(dateKey: string, days: number): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1, day + days, 12, 0, 0));
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Wall-clock time in `timeZone` → UTC Date.
+ * month is 0-indexed (JS convention).
+ */
+export function zonedLocalToUtc(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone: string
+): Date {
+  let utc = new Date(Date.UTC(year, month, day, hour, minute, 0, 0));
+
+  const formatter = new Intl.DateTimeFormat("en-AU", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const parts = formatter.formatToParts(utc);
+    const read = (type: Intl.DateTimeFormatPartTypes) =>
+      parseInt(parts.find((p) => p.type === type)?.value || "0", 10);
+
+    const y = read("year");
+    const m = read("month") - 1;
+    const d = read("day");
+    const h = read("hour") % 24;
+    const min = read("minute");
+
+    if (y === year && m === month && d === day && h === hour && min === minute) {
+      return utc;
+    }
+
+    const desired = Date.UTC(year, month, day, hour, minute);
+    const actual = Date.UTC(y, m, d, h, min);
+    utc = new Date(utc.getTime() + (desired - actual));
+  }
+
+  return utc;
+}
+
+export function zonedDayBounds(dateKey: string, timeZone: string): { start: Date; end: Date } {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const start = zonedLocalToUtc(year, month - 1, day, 0, 0, timeZone);
+  const nextKey = addCalendarDays(dateKey, 1);
+  const [nextYear, nextMonth, nextDay] = nextKey.split("-").map(Number);
+  const end = new Date(zonedLocalToUtc(nextYear, nextMonth - 1, nextDay, 0, 0, timeZone).getTime() - 1);
+  return { start, end };
+}
+
+export function weekdayShortInTimeZone(dateKey: string, timeZone: string): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const noon = zonedLocalToUtc(year, month - 1, day, 12, 0, timeZone);
+  return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(noon);
+}
+
+/** Monday 00:00 in `timeZone` of the week containing `anchor`. */
+export function startOfZonedWeekMonday(anchor: Date | string, timeZone: string): Date {
+  const date = typeof anchor === "string" ? new Date(anchor) : anchor;
+  const todayKey = getDateKeyInTimezone(date, timeZone);
+  const [year, month, day] = todayKey.split("-").map(Number);
+  const noon = zonedLocalToUtc(year, month - 1, day, 12, 0, timeZone);
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(noon);
+  const mondayOffset: Record<string, number> = {
+    Mon: 0,
+    Tue: -1,
+    Wed: -2,
+    Thu: -3,
+    Fri: -4,
+    Sat: -5,
+    Sun: -6,
+  };
+  const mondayKey = addCalendarDays(todayKey, mondayOffset[weekday] ?? 0);
+  const [mondayYear, mondayMonth, mondayDay] = mondayKey.split("-").map(Number);
+  return zonedLocalToUtc(mondayYear, mondayMonth - 1, mondayDay, 0, 0, timeZone);
 }
 
 export function getHourInTimezone(isoString: string, timeZone: string): number {

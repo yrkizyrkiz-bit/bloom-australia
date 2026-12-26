@@ -76,4 +76,24 @@ describe("overlayGoalWithActivePlan", () => {
     expect(overlaid.targetDate).toEqual(new Date(2027, 2, 2));
     expect(overlaid.weeklyTargetLoss).toBe(0.6);
   });
+
+  it("keeps a newly set goal when its target differs from the old plan", () => {
+    const overlaid = overlayGoalWithActivePlan(
+      {
+        status: "IN_PROGRESS",
+        startWeight: 56.4,
+        targetWeight: 54,
+        targetDate: new Date("2027-04-01"),
+        weeklyTargetLoss: 0.4,
+      },
+      {
+        startWeight: 66.7,
+        targetWeight: 58,
+        targetDate: new Date("2026-12-03"),
+        weeklyTargetLoss: 0.6,
+      }
+    );
+    expect(overlaid.targetWeight).toBe(54);
+    expect(overlaid.startWeight).toBe(56.4);
+  });
 });

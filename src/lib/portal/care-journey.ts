@@ -2,6 +2,7 @@ import { serviceById } from "@/lib/portal/service-catalogue";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import { dateKeyInZone, formatDateKey, formatTimeInZone } from "@/lib/portal/timeline";
 import { memberMeetState } from "@/lib/telehealth/access";
+import { isVisitStillCurrent } from "@/lib/appointments/visit-window";
 
 /**
  * The health-check plan shown on Timeline.
@@ -311,9 +312,8 @@ export function attachVisits<T extends { stepType: CareJourneyStepType; state: C
   sources: readonly VisitSource[],
   now = new Date()
 ): Array<T & { visit: StepVisit | null }> {
-  const cutoff = now.getTime() - 60 * 60 * 1000;
   const next = sources
-    .filter((source) => source.scheduledAt.getTime() >= cutoff)
+    .filter((source) => isVisitStillCurrent(source.scheduledAt, source.duration, now))
     .sort((left, right) => left.scheduledAt.getTime() - right.scheduledAt.getTime())[0];
   const target = steps.find(
     (step) =>

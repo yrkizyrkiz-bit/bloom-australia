@@ -20,6 +20,7 @@ describe("Timeline, Records, Wearables and Refer a friend: pages", () => {
       "src/app/dashboard/health/records/page.tsx",
       "src/app/dashboard/health/records/[id]/page.tsx",
       "src/app/dashboard/wearables/page.tsx",
+      "src/app/dashboard/reminders/page.tsx",
       "src/app/dashboard/refer/page.tsx",
     ]) {
       expect(existsSync(join(ROOT, file)), file).toBe(true);
@@ -33,6 +34,7 @@ describe("Timeline, Records, Wearables and Refer a friend: pages", () => {
     expect(resolveActiveSection("/dashboard/health/records")).toBe("health");
     expect(resolveActiveSection("/dashboard/health/records/2026-12-01")).toBe("health");
     expect(resolveActiveSection("/dashboard/wearables")).toBe("wearables");
+    expect(resolveActiveSection("/dashboard/reminders")).toBe("reminders");
     expect(resolveActiveSection("/dashboard/refer")).toBe("refer");
     // Similar-looking addresses do not.
     expect(resolveActiveSection("/dashboard/timelines")).not.toBe("timeline");
@@ -55,6 +57,7 @@ describe("Timeline, Records, Wearables and Refer a friend: pages", () => {
       "/dashboard/timeline",
       "/dashboard/timeline/past",
       "/dashboard/wearables",
+      "/dashboard/reminders",
       "/dashboard/refer",
     ]) {
       expect(resolveBreadcrumb(top), top).toBeNull();
@@ -64,15 +67,17 @@ describe("Timeline, Records, Wearables and Refer a friend: pages", () => {
   it("search finds them, and Wearables only when it is switched on", () => {
     const titles = (query: string, access = { hasHealthResults: true, wearablesEnabled: false }) =>
       searchPortal(buildSearchIndex({ access }), query).map((result) => result.title);
-    expect(titles("timeline")).toContain("Timeline");
+    expect(titles("timeline")).toContain("Health Journey");
+    expect(titles("health journey")).toContain("Health Journey");
     expect(titles("records")).toContain("Records");
     expect(titles("pathology")).toContain("Records");
     expect(titles("refer")).toContain("Refer a friend");
+    expect(titles("reminders")).toContain("Reminders");
     expect(titles("wearables")).not.toContain("Wearables");
     expect(titles("wearables", { hasHealthResults: true, wearablesEnabled: true })).toContain("Wearables");
     // Everyday words work too.
-    expect(titles("appointments")[0]).toBe("Timeline");
-    expect(titles("calendar")).toContain("Timeline");
+    expect(titles("appointments")[0]).toBe("Health Journey");
+    expect(titles("calendar")).toContain("Health Journey");
     expect(titles("invite")).toContain("Refer a friend");
     expect(titles("steps")).not.toContain("Wearables");
     expect(titles("steps", { hasHealthResults: true, wearablesEnabled: true })).toContain("Wearables");

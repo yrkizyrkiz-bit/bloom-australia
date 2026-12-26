@@ -20,6 +20,7 @@ import { OnboardingFlow } from "@/components/weight-management/OnboardingFlow";
 import { ClinicalAssessmentPrompt } from "@/components/weight-management/ClinicalAssessmentPrompt";
 import { GoalRings } from "@/components/weight-management/GoalRings";
 import { JourneyProjectionChart } from "@/components/weight-management/JourneyProjectionChart";
+import { GoalAchievedCheer, goalHasBeenReached } from "@/components/weight-management/GoalAchievedCheer";
 import {
   averageDailyWeightLossKg,
   formatAverageDailyLoss,
@@ -32,6 +33,7 @@ import {
   fetchWmHome,
   type WmHomeCachePayload,
 } from "@/lib/weight-management/wm-client-cache";
+import { withDeviceTimeZone } from "@/lib/weight-management/member-timezone";
 import { ProgramTodayCard } from "@/components/program/ProgramTodayCard";
 import { ProgramBiomarkerStrip } from "@/components/program/ProgramBiomarkerStrip";
 import {
@@ -87,6 +89,7 @@ interface ProgressData {
     percentComplete: number;
     remainingToLose: number;
     actualLost: number;
+    reached?: boolean;
   } | null;
   weightProgress: {
     logs?: Array<{ measuredAt: string; weight: number }>;
@@ -201,7 +204,7 @@ export default function WeightManagementPage() {
 
   const fetchRings = useCallback(async () => {
     try {
-      const ringsRes = await fetch("/api/weight-management/rings", { cache: "no-store" });
+      const ringsRes = await fetch(withDeviceTimeZone("/api/weight-management/rings"), { cache: "no-store" });
       if (ringsRes.ok) {
         const rings = await ringsRes.json();
         applyRingWeek(rings.ringWeek);
@@ -567,6 +570,16 @@ export default function WeightManagementPage() {
 
       {ringWeek ? <GoalRings week={ringWeek} /> : null}
 
+      {progress?.goalProgress &&
+      goalHasBeenReached(progress.summary.currentWeight, progress.goalProgress.targetWeight) ? (
+        <GoalAchievedCheer
+          firstName={user?.firstName}
+          targetWeight={progress.goalProgress.targetWeight}
+          currentWeight={progress.summary.currentWeight!}
+          startDate={progress.goalProgress.startDate}
+        />
+      ) : null}
+
       {/* Goal Progress Card - Encouraging */}
       {progress?.goalProgress && (
         <Card className="border-[#cdd8c6] bg-gradient-to-br from-[#f8f4ec] to-[#e6ebe3]">
@@ -576,7 +589,11 @@ export default function WeightManagementPage() {
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-5 h-5 text-[#4a6243]" />
-                    <span className="font-semibold text-[#2c3628]">You&apos;re making progress!</span>
+                    <span className="font-semibold text-[#2c3628]">
+                      {goalHasBeenReached(progress.summary.currentWeight, progress.goalProgress.targetWeight)
+                        ? "You reached your goal!"
+                        : "You're making progress!"}
+                    </span>
                   </div>
                   <span className="text-xs font-medium text-[#4a6243]">
                     {formatAverageDailyLoss(
@@ -589,7 +606,9 @@ export default function WeightManagementPage() {
                 </div>
                 <Progress value={progress.goalProgress.percentComplete} className="mb-2 h-2 bg-[#cdd8c6] [&>div]:bg-[#4a6243]" />
                 <p className="text-xs text-[#5c7a52]">
-                  {progress.goalProgress.actualLost} kg down — keep going!
+                  {goalHasBeenReached(progress.summary.currentWeight, progress.goalProgress.targetWeight)
+                    ? `${progress.goalProgress.actualLost} kg down — goal reached.`
+                    : `${progress.goalProgress.actualLost} kg down — keep going!`}
                 </p>
               </>
             ) : (

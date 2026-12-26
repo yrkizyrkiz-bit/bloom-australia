@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { prisma } from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
+import {
+  addCalendarDays,
+  getDateKeyInTimezone,
+  resolveMemberTimeZone,
+  zonedDayBounds,
+} from "@/lib/australia-timezone";
+import { readRequestTimeZone } from "@/lib/weight-management/member-timezone";
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 // GET - Fetch meal logs
 export async function GET(request: NextRequest) {
@@ -20,19 +29,26 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const owner = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { timezone: true },
+    });
+    const timeZone = resolveMemberTimeZone(
+      userId === session.user.id ? readRequestTimeZone(request) : null,
+      owner?.timezone
+    );
+
     let startDate: Date;
     let endDate: Date;
+    const todayKey = getDateKeyInTimezone(new Date(), timeZone);
 
-    if (date) {
-      startDate = new Date(date);
-      startDate.setHours(0, 0, 0, 0);
-      endDate = new Date(date);
-      endDate.setHours(23, 59, 59, 999);
+    if (date && DATE_KEY.test(date)) {
+      const bounds = zonedDayBounds(date, timeZone);
+      startDate = bounds.start;
+      endDate = bounds.end;
     } else {
-      startDate = new Date();
-      startDate.setDate(startDate.getDate() - days);
-      startDate.setHours(0, 0, 0, 0);
-      endDate = new Date();
+      startDate = zonedDayBounds(addCalendarDays(todayKey, -days), timeZone).start;
+      endDate = zonedDayBounds(todayKey, timeZone).end;
     }
 
     const mealLogs = await prisma.mealLog.findMany({
@@ -45,7 +61,7 @@ export async function GET(request: NextRequest) {
 
     const mealsByDate: Record<string, typeof mealLogs> = {};
     mealLogs.forEach((meal) => {
-      const dateKey = new Date(meal.loggedAt).toISOString().split("T")[0];
+      const dateKey = getDateKeyInTimezone(meal.loggedAt, timeZone);
       if (!mealsByDate[dateKey]) mealsByDate[dateKey] = [];
       mealsByDate[dateKey].push(meal);
     });
@@ -61,7 +77,6 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    const todayKey = new Date().toISOString().split("T")[0];
     const todayTotals = dailyTotals[todayKey] || { calories: 0, protein: 0, carbs: 0, fat: 0, mealCount: 0 };
 
     return NextResponse.json({ mealLogs, mealsByDate, dailyTotals, todayTotals });

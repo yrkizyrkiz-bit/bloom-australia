@@ -1,10 +1,11 @@
 import {
   Activity,
+  Bell,
   CalendarClock,
   CreditCard,
   FileText,
   Gift,
-  LayoutDashboard,
+  Home,
   LayoutGrid,
   LifeBuoy,
   MessageSquare,
@@ -17,7 +18,7 @@ import type { ProfileItem, SectionId } from "@/lib/portal/navigation";
 
 /** One line-icon per destination, the same on every surface that lists it. */
 export const SECTION_ICON: Record<Exclude<SectionId, "profile">, LucideIcon> = {
-  overview: LayoutDashboard,
+  overview: Home,
   health: Activity,
   reports: FileText,
   timeline: CalendarClock,
@@ -25,6 +26,7 @@ export const SECTION_ICON: Record<Exclude<SectionId, "profile">, LucideIcon> = {
   services: LayoutGrid,
   "care-team": LifeBuoy,
   wearables: Watch,
+  reminders: Bell,
   refer: Gift,
 };
 
