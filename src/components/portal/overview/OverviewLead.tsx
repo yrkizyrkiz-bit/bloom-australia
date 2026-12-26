@@ -66,28 +66,40 @@ const RESULT_CARDS = [
     href: MEMBER_ROUTES.biomarkers,
     image: "/images/portal/results/biomarkers.jpg",
     rest: "from-[#e4eee6] via-[#f2f9f4] to-[#e4eee6]",
+    darkRest: "from-[#1a2422] via-[#1c1c1c] to-[#161616]",
+    detail: "Analysis of 85+ health markers",
     hover: "linear-gradient(167deg, #194737 -3.36%, #3b5b50 33.89%, #3b5b50 79.75%, #194737 95.99%)",
+    darkHover: "linear-gradient(167deg, #3a0a0a -3.36%, #e10600 48%, #7a1010 95.99%)",
   },
   {
     label: "DEXA",
     href: MEMBER_ROUTES.dexa,
     image: "/images/portal/results/dexa.jpg",
     rest: "from-[#f4f1e6] via-[#faf8f2] to-[#f4f1e6]",
-    hover: "linear-gradient(167deg, #5c4a3d -3.36%, #c17a58 48%, #8a5a42 95.99%)",
+    darkRest: "from-[#241c18] via-[#1c1c1c] to-[#161616]",
+    detail: "Track bone health and body composition",
+    hover: "linear-gradient(167deg, #5c4a3d -3.36%, #8a5a42 48%, #5c4a3d 95.99%)",
+    darkHover: "linear-gradient(167deg, #5c4a3d -3.36%, #8a5a42 48%, #5c4a3d 95.99%)",
   },
   {
     label: "VO2",
     href: MEMBER_ROUTES.vo2,
     image: "/images/portal/results/vo2.jpg",
     rest: "from-[#e6f3ee] via-[#f3faf7] to-[#e6f3ee]",
-    hover: "linear-gradient(167deg, #1d4a45 -3.36%, #3DDBC8 52%, #1f6f68 95.99%)",
+    darkRest: "from-[#142422] via-[#1c1c1c] to-[#161616]",
+    detail: "measure your cardiovascular fitness",
+    hover: "linear-gradient(167deg, #1d4a45 -3.36%, #1f6f68 52%, #1d4a45 95.99%)",
+    darkHover: "linear-gradient(167deg, #0f3d38 -3.36%, #1f6f68 52%, #0f3d38 95.99%)",
   },
   {
     label: "VALD",
     href: MEMBER_ROUTES.vald,
     image: "/images/portal/results/vald.jpg",
     rest: "from-[#eee8df] via-[#f7f3ec] to-[#eee8df]",
+    darkRest: "from-[#1c1c1c] via-[#222222] to-[#161616]",
+    detail: "measure your strength and balance",
     hover: "linear-gradient(167deg, #2c3628 -3.36%, #5c7a52 48%, #34412f 95.99%)",
+    darkHover: "linear-gradient(167deg, #3a0a0a -3.36%, #e10600 48%, #4a1010 95.99%)",
   },
 ] as const;
 
@@ -213,19 +225,27 @@ export function OverviewLead({
               <Link
                 key={card.label}
                 href={card.href}
+                aria-label={`${card.label}. ${card.detail}`}
                 className={cn(
-                  "group relative flex h-20 items-center justify-between overflow-hidden rounded-3xl bg-gradient-to-br px-4 text-[#2c3628] transition-colors duration-300",
-                  card.rest,
+                  "home-result-card group relative flex h-20 items-center justify-between overflow-hidden rounded-3xl bg-gradient-to-br px-4 transition-colors duration-300",
+                  dark
+                    ? cn("border border-white/12 text-white", card.darkRest)
+                    : cn("text-[#2c3628]", card.rest),
                   cardShadow
                 )}
               >
                 <span
                   aria-hidden
-                  className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                  style={{ backgroundImage: card.hover }}
+                  className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-focus-visible:opacity-100"
+                  style={{ backgroundImage: dark ? card.darkHover : card.hover }}
                 />
-                <span className="relative z-10 text-sm font-medium tracking-tight transition-colors duration-300 group-hover:text-white">
-                  {card.label}
+                <span className="relative z-10 min-w-0 pr-2">
+                  <span className="block text-sm font-medium tracking-tight transition-colors duration-300 group-hover:text-white group-focus-visible:text-white">
+                    {card.label}
+                  </span>
+                  <span className="home-result-card-detail mt-0.5 hidden text-xs leading-snug group-hover:block group-hover:text-white group-focus-visible:block group-focus-visible:text-white">
+                    {card.detail}
+                  </span>
                 </span>
                 <span className="relative z-10 flex items-center gap-1.5">
                   <img
@@ -233,7 +253,12 @@ export function OverviewLead({
                     alt=""
                     className="h-12 w-12 rounded-xl object-cover shadow-[0_10px_12px_rgba(0,0,0,0.18)]"
                   />
-                  <ChevronRight className="h-4 w-4 text-[#5c7a52] transition-colors duration-300 group-hover:text-white" />
+                  <ChevronRight
+                    className={cn(
+                      "h-4 w-4 transition-colors duration-300 group-hover:text-white group-focus-visible:text-white",
+                      dark ? "text-white/80" : "text-[#5c7a52]"
+                    )}
+                  />
                 </span>
               </Link>
             ))}

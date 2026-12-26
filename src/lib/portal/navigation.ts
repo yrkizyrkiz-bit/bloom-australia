@@ -145,7 +145,7 @@ export const SIDEBAR_ITEMS: readonly NavItem[] = [
   },
   {
     id: "reports",
-    label: "Reports",
+    label: "Insights",
     href: MEMBER_ROUTES.reports,
     description: "Doctor-reviewed reports on your results",
   },
@@ -239,7 +239,7 @@ export interface ReportsTab {
 
 /** Tabs inside Reports. Trends shows results, so it needs results access. */
 export const REPORTS_TABS: readonly ReportsTab[] = [
-  { id: "reports", label: "Reports", href: MEMBER_ROUTES.reports },
+  { id: "reports", label: "Insights", href: MEMBER_ROUTES.reports },
   // Open to every member: a scan is enough, and the page explains itself when there is none.
   { id: "dexa", label: "DEXA report", href: MEMBER_ROUTES.dexaReport },
   // Open to every member: a fitness test is enough, and the page explains itself when there is none.
@@ -468,7 +468,7 @@ const SECTION_CRUMB: Record<
 > = {
   overview: { label: "Home", href: MEMBER_ROUTES.overview },
   health: { label: "Health", href: MEMBER_ROUTES.biomarkers },
-  reports: { label: "Reports", href: MEMBER_ROUTES.reports },
+  reports: { label: "Insights", href: MEMBER_ROUTES.reports },
   timeline: { label: "Health Journey", href: MEMBER_ROUTES.timeline },
   plans: { label: "Plans", href: MEMBER_ROUTES.plans },
   services: { label: "Services", href: MEMBER_ROUTES.services },

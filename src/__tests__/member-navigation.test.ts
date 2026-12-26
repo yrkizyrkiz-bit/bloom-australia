@@ -51,7 +51,7 @@ describe("sidebar destinations", () => {
     expect(SIDEBAR_ITEMS.map((item) => item.label)).toEqual([
       "Home",
       "Health",
-      "Reports",
+      "Insights",
       "Health Journey",
       "Plans",
       "Services",
@@ -634,6 +634,8 @@ describe("member shell", () => {
   it("steps aside in program areas", () => {
     const tabBar = read(`${SHELL_DIR}/MemberTabBar.tsx`);
     expect(tabBar).toContain("if (programRoute || !user) return null;");
+    expect(tabBar).toContain('item.id === "timeline" ? "Journey" : item.label');
+    expect(read(`${SHELL_DIR}/MemberSidebar.tsx`)).toContain("{item.label}");
     const sidebar = read(`${SHELL_DIR}/MemberSidebar.tsx`);
     expect(sidebar).toContain("const wide = !collapsed && !programRoute;");
     const shell = read(`${SHELL_DIR}/MemberShell.tsx`);
@@ -654,7 +656,7 @@ describe("member shell", () => {
 describe("Reports and Trends", () => {
   it("Reports has tabs for the doctor-reviewed reports, the DEXA report, the VO2 report and trends", () => {
     expect(REPORTS_TABS.map((tab) => [tab.label, tab.href])).toEqual([
-      ["Reports", "/dashboard/reports"],
+      ["Insights", "/dashboard/reports"],
       ["DEXA report", "/dashboard/reports/dexa"],
       ["VO2 report", "/dashboard/reports/vo2"],
       ["Trends and compare", "/dashboard/reports/trends"],
@@ -692,7 +694,7 @@ describe("Reports and Trends", () => {
 
   it("Health and Reports draw their tabs with the same row", () => {
     expect(read("src/components/portal/shell/HealthTabs.tsx")).toContain("<SectionTabs label=\"Health\"");
-    expect(read("src/components/portal/shell/ReportsTabs.tsx")).toContain("<SectionTabs label=\"Reports\"");
+    expect(read("src/components/portal/shell/ReportsTabs.tsx")).toContain("<SectionTabs label=\"Insights\"");
   });
 
   it("the shared view still shows all three parts when not told otherwise", () => {

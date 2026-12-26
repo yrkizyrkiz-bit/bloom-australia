@@ -77,6 +77,7 @@ export function normaliseSearchText(text: string | null | undefined): string {
 /** Other words a member might type for a page. */
 const PAGE_KEYWORDS: Partial<Record<string, string[]>> = {
   overview: ["overview", "dashboard", "scores"],
+  reports: ["reports", "insights"],
   timeline: ["timeline", "appointments", "bookings", "calendar", "upcoming", "schedule", "consultation"],
   wearables: ["watch", "devices", "steps", "sleep", "heart rate", "fitness tracker"],
   reminders: ["reminder", "alerts", "due", "upcoming"],
@@ -132,7 +133,7 @@ export function buildSearchIndex(input: SearchIndexInput): SearchEntry[] {
       id: `page:reports-${tab.id}`,
       group: "pages",
       title: tab.label,
-      subtitle: "Reports",
+      subtitle: "Insights",
       href: tab.href,
       keywords:
         tab.id === "trends"

@@ -442,6 +442,22 @@ html[data-portal-style="dark"] .journey-step-card--current {
   border-top-color: #e10600;
 }
 
+/* Keep Home result cards readable: dark fills with light labels. */
+html[data-portal-style="dark"] .home-result-card {
+  color: #f5f5f5 !important;
+}
+html[data-portal-style="dark"] .home-result-card svg {
+  color: rgb(255 255 255 / 0.8) !important;
+}
+html[data-portal-style="dark"] .home-result-card-detail {
+  color: #ffffff !important;
+}
+@media (hover: none) {
+  .home-result-card .home-result-card-detail {
+    display: block !important;
+  }
+}
+
 /* Keep the warm Coming up card readable inside the Dark Overview. */
 html[data-portal-style="dark"] .bg-\[\#fbf3f0\] { background-color:#fbf3f0 !important; color:#1a1a1a; }
 html[data-portal-style="dark"] .bg-\[\#fbf3f0\] .bg-white { background-color:#ffffff !important; }

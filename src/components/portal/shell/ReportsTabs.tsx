@@ -20,5 +20,5 @@ export function ReportsTabs() {
 
   // One tab is not a choice, so the row is left out.
   if (tabs.length < 2) return null;
-  return <SectionTabs label="Reports" tabs={tabs} activeId={activeTab} />;
+  return <SectionTabs label="Insights" tabs={tabs} activeId={activeTab} />;
 }

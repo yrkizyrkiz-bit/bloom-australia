@@ -214,7 +214,7 @@ export function Vo2BookView() {
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[#5c7a52] sm:text-base">
             {reportReady
-              ? "Your assessment report is ready. Open it anytime from Reports."
+              ? "Your assessment report is ready. Open it anytime from Insights."
               : assessmentCompleted
                 ? "Your assessment is complete. Results will appear once your care team uploads the report."
                 : "Book your 90-minute assessment at a clinic near you."}

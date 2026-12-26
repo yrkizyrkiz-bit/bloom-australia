@@ -105,7 +105,7 @@ describe("vo2 fulfilment helpers", () => {
     expect(health).toContain("/api/portal/vo2/fulfilment");
     expect(health).toContain("Awaiting your VO2 results");
     expect(health).toContain("Book your assessment");
-    expect(book).toContain("Open it anytime from Reports.");
+    expect(book).toContain("Open it anytime from Insights.");
     expect(book).toContain("appointmentId");
     expect(fulfilment).toContain("vo2AppointmentHasReport");
     expect(fulfilment).toContain("vo2BookHref(appointment?.id)");

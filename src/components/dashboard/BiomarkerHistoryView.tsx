@@ -117,7 +117,7 @@ export function BiomarkerHistoryView({
   const introCopy = !showsReports
     ? "See every test on file, how each result is moving, and compare two tests"
     : !showsResultsTools
-      ? "Reports on your results, reviewed by your doctor"
+      ? "Insights on your results, reviewed by your doctor"
       : "View your test history and generate AI-powered health reports";
 
   const { user } = useAuth();

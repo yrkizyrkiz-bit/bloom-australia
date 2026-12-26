@@ -235,7 +235,7 @@ export function DexaBookView() {
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[#5c7a52] sm:text-base">
             {reportReady
-              ? "Your DEXA report is ready. Open it anytime from Reports."
+              ? "Your DEXA report is ready. Open it anytime from Insights."
               : scanCompleted
                 ? "Your scan is complete. Results will appear once your care team uploads the report."
                 : "Book your scan and keep your Sanative referral ready for the clinic."}

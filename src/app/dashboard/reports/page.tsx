@@ -6,7 +6,7 @@ import { BiomarkerHistoryView } from "@/components/dashboard/BiomarkerHistoryVie
 export default function ReportsPage() {
   return (
     <div className="space-y-8">
-      <BiomarkerHistoryView pageTitle="Reports" sections={["reports"]} />
+      <BiomarkerHistoryView pageTitle="Insights" sections={["reports"]} />
     </div>
   );
 }

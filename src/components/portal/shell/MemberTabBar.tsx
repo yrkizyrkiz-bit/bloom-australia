@@ -50,7 +50,7 @@ export function MemberTabBar({ nav, moreOpen, onMoreOpenChange }: MemberTabBarPr
                       <TabMarker active={active} />
                       <Icon className="h-5 w-5" aria-hidden />
                       <span className={cn("text-[11px] leading-none", active ? "font-semibold" : "font-medium")}>
-                        {item.label}
+                        {item.id === "timeline" ? "Journey" : item.label}
                       </span>
                     </Link>
                   </li>
