@@ -229,7 +229,7 @@ export function stepAction(
     case "MEET_DOCTOR":
     case "DOCTOR_CONSULT":
       return {
-        href: MEMBER_ROUTES.careTeam,
+        href: step.state === "DONE" ? MEMBER_ROUTES.careTeam : MEMBER_ROUTES.consultBook,
         label: step.state === "DONE" ? "Message care team" : "Book",
       };
     case "BIOMARKER_INSIGHTS":
@@ -322,7 +322,7 @@ export function attachVisits<T extends { stepType: CareJourneyStepType; state: C
       step.state !== "SKIPPED"
   );
   return steps.map((step) => {
-    const chosen = Boolean(next && target && step.stepType === target.stepType);
+    const chosen = Boolean(next && target && step === target);
     const visit = chosen && next ? describeVisit(next) : null;
     if (!visit || !("action" in step)) return { ...step, visit };
     const action = (step as { action?: CareJourneyStepAction }).action;
@@ -359,6 +359,8 @@ export type PlanTask = {
   detail: string;
   href: string | null;
   actionLabel: string;
+  bookingId?: string | null;
+  video?: "waiting" | "ready" | null;
 };
 
 export type PlanTaskList = {
@@ -395,16 +397,30 @@ export function planTasks(steps: readonly CareJourneyStepView[]): PlanTaskList {
 function taskFor(step: CareJourneyStepView): PlanTask {
   const booked = stepIsBooked(step);
   const copy = taskCopy(step, booked);
+  const bookingId = step.visit?.bookingId ?? null;
+  const video = step.visit?.video ?? null;
+  const canJoin = Boolean(bookingId && video === "ready");
   return {
     id: step.id,
     title: copy.title,
     detail: copy.detail,
-    href: step.action.href,
-    actionLabel: booked
-      ? step.action.label === "Book" || step.action.label === "Book or reschedule"
-        ? "View"
-        : step.action.label
-      : step.action.label,
+    href:
+      step.action.href ??
+      (booked && (step.stepType === "MEET_DOCTOR" || step.stepType === "DOCTOR_CONSULT")
+        ? MEMBER_ROUTES.consultBook
+        : null),
+    actionLabel: canJoin
+      ? "Join consultation"
+      : booked
+        ? step.stepType === "DOCTOR_CONSULT" ||
+          step.action.label === "Book" ||
+          step.action.label === "Book or reschedule" ||
+          step.action.label === "Reschedule"
+          ? "View"
+          : step.action.label
+        : step.action.label,
+    bookingId,
+    video,
   };
 }
 
@@ -450,8 +466,12 @@ function taskCopy(step: CareJourneyStepView, booked: boolean): { title: string; 
     case "DOCTOR_CONSULT":
       return booked
         ? {
-            title: "Get ready for your doctor appointment",
-            detail: "Your consultation is booked. Look over your results, then message your care team if you need to move the time.",
+            title: step.visit
+              ? `Your doctor consultation is booked for ${step.visit.when}`
+              : "Your doctor consultation is booked",
+            detail: step.visit
+              ? step.visit.when
+              : "Your consultation is booked.",
           }
         : {
             title: "Book your doctor consultation",

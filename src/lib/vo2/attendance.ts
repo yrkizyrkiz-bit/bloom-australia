@@ -9,6 +9,7 @@ import {
   getSydneyYmd,
   sydneyLocalToUtc,
 } from "@/lib/sydney-time";
+import { sendClinicStageSms } from "@/lib/portal/clinic-stage-sms";
 
 export const VO2_ATTENDANCE_STATUSES = ["COMPLETED", "NO_SHOW", "CANCELLED"] as const;
 export type Vo2AttendanceStatus = (typeof VO2_ATTENDANCE_STATUSES)[number];
@@ -190,6 +191,20 @@ export async function markVo2Attendance(input: {
     },
   });
 
+  await sendClinicStageSms({
+    userId: existing.userId,
+    service: "vo2",
+    kind:
+      input.status === "COMPLETED"
+        ? "in_review"
+        : input.status === "NO_SHOW"
+          ? "missed"
+          : "cancelled",
+    scheduledAt: updated.scheduledAt,
+    location: updated.location,
+    appointmentId: updated.id,
+  });
+
   if (input.status === "NO_SHOW") {
     const careTeam = await prisma.user.findMany({
       where: { role: { in: [...CARE_TEAM_ROLES] } },
@@ -235,8 +250,10 @@ export async function nudgeUnmarkedVo2Attendance(now = new Date()): Promise<{
     },
     select: {
       id: true,
+      userId: true,
       scheduledAt: true,
       duration: true,
+      location: true,
       user: { select: { firstName: true, lastName: true } },
     },
   });

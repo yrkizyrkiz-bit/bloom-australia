@@ -15,6 +15,7 @@ import {
 import { gymLocationLabel, listGymLocations, resolveGymLocationId } from "@/lib/dexa/gym-locations";
 import { parseDexaClinicLocation } from "@/lib/dexa/roster";
 import { clinicComingUpReminderDueAt } from "@/lib/portal/clinic-coming-up";
+import { sendClinicStageSms } from "@/lib/portal/clinic-stage-sms";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 
 export * from "@/lib/vo2/fulfilment-shared";
@@ -435,6 +436,14 @@ export async function confirmVo2Booking(input: ConfirmVo2BookingInput) {
         category: "APPOINTMENT",
         actionUrl: vo2BookHref(appointment.id),
       },
+    });
+    await sendClinicStageSms({
+      userId: input.userId,
+      service: "vo2",
+      kind: existing ? "rescheduled" : "booked",
+      scheduledAt: at,
+      location,
+      appointmentId: appointment.id,
     });
   }
 

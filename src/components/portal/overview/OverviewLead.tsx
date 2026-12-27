@@ -15,12 +15,16 @@ import {
 } from "lucide-react";
 import { GeorgeMascot } from "@/components/george/GeorgeMascot";
 import { useAuth } from "@/contexts/AuthContext";
-import { useApi } from "@/hooks/useApi";
 import { useOverviewStyle } from "@/hooks/useOverviewStyle";
 import { GEORGE_NAME } from "@/lib/george";
 import { planTasks, type MemberCareJourney, type PlanTask } from "@/lib/portal/care-journey";
+import { ConsultationVideo } from "@/components/portal/journey/ConsultationVideo";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
+import {
+  healthCheckComingUpTask,
+  type HealthCheckMembershipStatus,
+} from "@/lib/portal/health-check-membership-shared";
 import { clinicComingUpAdvice, clinicComingUpTasks } from "@/lib/portal/clinic-coming-up";
 import { markDexaResultsViewed, readDexaResultsViewed } from "@/lib/portal/dexa-results-viewed";
 import { markVo2ResultsViewed, readVo2ResultsViewed } from "@/lib/portal/vo2-results-viewed";
@@ -46,6 +50,11 @@ type OverviewLeadProps = {
   biologicalAge: number | null;
   chronologicalAge: number | null;
   categoryScores: OverviewCategoryScore[];
+  journey: MemberCareJourney | null;
+  journeyLoading?: boolean;
+  dexaStatus: DexaFulfilmentStatus | null;
+  vo2Status: Vo2FulfilmentStatus | null;
+  healthCheckStatus?: HealthCheckMembershipStatus | null;
 };
 
 const CATEGORY_ICONS: Record<string, typeof Heart> = {
@@ -116,18 +125,18 @@ export function OverviewLead({
   biologicalAge,
   chronologicalAge,
   categoryScores,
+  journey,
+  journeyLoading = false,
+  dexaStatus,
+  vo2Status,
+  healthCheckStatus = null,
 }: OverviewLeadProps) {
   const { user } = useAuth();
   const [style] = useOverviewStyle(user?.id);
   const dark = style === "dark";
   const cardShadow = dark ? DARK_SHADOW : LIGHT_SHADOW;
-  const { data, isLoading: journeyLoading } = useApi<{ journey: MemberCareJourney | null }>(
-    "/api/portal/journey"
-  );
-  const { data: dexaData } = useApi<{ status: DexaFulfilmentStatus }>("/api/portal/dexa/fulfilment");
-  const { data: vo2Data } = useApi<{ status: Vo2FulfilmentStatus }>("/api/portal/vo2/fulfilment");
-  const dexaAppointmentId = dexaData?.status?.appointment?.id ?? null;
-  const vo2AppointmentId = vo2Data?.status?.appointment?.id ?? null;
+  const dexaAppointmentId = dexaStatus?.appointment?.id ?? null;
+  const vo2AppointmentId = vo2Status?.appointment?.id ?? null;
   const [dexaResultsViewed, setDexaResultsViewed] = useState<boolean | null>(null);
   const [vo2ResultsViewed, setVo2ResultsViewed] = useState<boolean | null>(null);
   useEffect(() => {
@@ -136,25 +145,42 @@ export function OverviewLead({
   useEffect(() => {
     setVo2ResultsViewed(readVo2ResultsViewed(user?.id, vo2AppointmentId));
   }, [vo2AppointmentId, user?.id]);
-  const steps = data?.journey?.steps ?? [];
+  const steps = journey?.steps ?? [];
   const plan = useMemo(() => {
     const base = planTasks(journeyLoading ? [] : steps);
-    const dexa = dexaData?.status;
-    const vo2 = vo2Data?.status;
+    const dexa = dexaStatus;
+    const vo2 = vo2Status;
     const clinicTasks = clinicComingUpTasks(dexa, vo2, {
       // Hold the ready row until this browser has checked whether it was already opened.
       dexaResultsViewed: dexaResultsViewed !== false,
       vo2ResultsViewed: vo2ResultsViewed !== false,
     });
+    const renewTask = healthCheckComingUpTask(healthCheckStatus);
+    const leadTasks = [...clinicTasks, ...(renewTask ? [renewTask] : [])];
 
-    if (clinicTasks.length === 0) return base;
+    if (leadTasks.length === 0) return base;
 
-    const tasks = [
-      ...clinicTasks,
-      ...base.tasks.filter((task) => !task.id.startsWith("dexa-") && !task.id.startsWith("vo2-")),
-    ].slice(0, 2);
-    return { advice: clinicComingUpAdvice(firstName, clinicTasks[0], dexa, vo2), tasks };
-  }, [dexaData?.status, dexaResultsViewed, firstName, journeyLoading, steps, vo2Data?.status, vo2ResultsViewed]);
+    const rest = base.tasks.filter(
+      (task) => !task.id.startsWith("dexa-") && !task.id.startsWith("vo2-") && task.id !== "membership-renew"
+    );
+    const consult = rest.find(
+      (task) =>
+        task.href === MEMBER_ROUTES.consultBook ||
+        task.title === "Book your doctor consultation" ||
+        task.title.startsWith("Your doctor consultation is booked")
+    );
+    const others = rest.filter((task) => task !== consult);
+    const merged = [...leadTasks, ...(consult ? [consult] : []), ...others];
+    // Keep a doctor-consult Book row on Coming up even when clinic visits fill the first two slots.
+    const limit = consult && leadTasks.length >= 2 ? 3 : 2;
+    const tasks = merged.slice(0, limit);
+    const advice = renewTask && leadTasks[0]?.id === "membership-renew"
+      ? `${firstName}, your Sanative membership is due for renewal.`
+      : clinicTasks[0]
+        ? clinicComingUpAdvice(firstName, clinicTasks[0], dexa, vo2, clinicTasks)
+        : base.advice;
+    return { advice, tasks };
+  }, [dexaStatus, dexaResultsViewed, firstName, healthCheckStatus, journeyLoading, steps, vo2Status, vo2ResultsViewed]);
 
   const ageGap =
     biologicalAge != null && chronologicalAge != null
@@ -168,7 +194,8 @@ export function OverviewLead({
         <div className="flex min-w-0 flex-col gap-4 md:gap-5">
           <section
             className={cn(
-              "coming-up-card relative flex h-[16rem] shrink-0 flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
+              "coming-up-card relative flex shrink-0 flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
+              plan.tasks.length > 2 ? "h-[21.5rem]" : "h-[16rem]",
               cardShadow,
               dark
                 ? "border border-[#1f6f68] text-white"
@@ -199,7 +226,7 @@ export function OverviewLead({
               </div>
               {plan.tasks.length > 0 ? (
                 <ul className="mt-3 flex flex-col gap-1.5">
-                  {plan.tasks.slice(0, 2).map((task) => (
+                  {plan.tasks.map((task) => (
                     <li key={task.id}>
                       <PlanTaskRow
                         task={task}
@@ -396,17 +423,34 @@ function PlanTaskRow({
     ? { backgroundColor: "#3a0a0a", backgroundImage: DARK_COMING_UP_TASK }
     : undefined;
   const showWhen = task.id === "dexa-appointment" || task.id === "vo2-appointment";
+  const canJoin = Boolean(task.bookingId && task.video === "ready");
+  const title = (
+    <span className="min-w-0">
+      <span className={cn("coming-up-title block text-sm font-medium", dark ? "text-white" : "text-[#2c3628]")}>{task.title}</span>
+      {showWhen && task.detail ? (
+        <span className={cn("coming-up-detail mt-0.5 block text-xs", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>{task.detail}</span>
+      ) : null}
+    </span>
+  );
+  const actionClass = cn("coming-up-action shrink-0 text-xs", dark ? "font-medium text-[#3DDBC8]" : "text-[#5c7a52]");
+  if (canJoin && task.bookingId && task.video) {
+    return (
+      <div className={className} style={darkTaskStyle}>
+        {task.href ? (
+          <Link href={task.href} className="min-w-0 flex-1" onClick={onOpen}>
+            {title}
+          </Link>
+        ) : (
+          title
+        )}
+        <ConsultationVideo bookingId={task.bookingId} video={task.video} className={actionClass} />
+      </div>
+    );
+  }
   const body = (
     <>
-      <span className="min-w-0">
-        <span className={cn("coming-up-title block text-sm font-medium", dark ? "text-white" : "text-[#2c3628]")}>{task.title}</span>
-        {showWhen && task.detail ? (
-          <span className={cn("coming-up-detail mt-0.5 block text-xs", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>{task.detail}</span>
-        ) : null}
-      </span>
-      <span className={cn("coming-up-action shrink-0 text-xs", dark ? "font-medium text-[#3DDBC8]" : "text-[#5c7a52]")}>
-        {task.actionLabel}
-      </span>
+      {title}
+      <span className={actionClass}>{task.actionLabel}</span>
     </>
   );
   return task.href ? (

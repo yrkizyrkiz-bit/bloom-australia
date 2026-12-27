@@ -18,6 +18,7 @@ import {
 } from "@/lib/dexa/spec-facts";
 import { dexaSpecTargets, loadDexaClinicalConfig } from "@/lib/dexa/spec-store";
 import { notifyMember } from "@/lib/notifications/member-notify";
+import { sendClinicStageSms } from "@/lib/portal/clinic-stage-sms";
 import type { DexaSpecAnalysis, DexaSpecNarrative } from "@/lib/dexa/spec-types";
 import { checkDexaReport } from "@/lib/dexa/report";
 
@@ -185,6 +186,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
         message: "Your reviewed DEXA analysis is ready to view.",
         actionUrl: "/dashboard/reports/dexa",
       }).catch(() => undefined);
+      await sendClinicStageSms({
+        userId,
+        service: "dexa",
+        kind: "ready",
+      });
     }
     return NextResponse.json({ scan: saved.value }, { headers: NO_STORE });
   } catch {

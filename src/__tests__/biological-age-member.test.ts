@@ -176,9 +176,11 @@ describe("Overview Biological Age card", () => {
 
 describe("one source for biological age", () => {
   it("Overview's API and the Biological Age API both use the shared calculation", () => {
-    const stats = read("src/app/api/dashboard/stats/route.ts");
+    const stats = read("src/lib/dashboard/member-dashboard-stats.ts");
     expect(stats).toContain("computeMemberBiologicalAge(");
     expect(stats).toContain("biologicalAgeForOverview(");
+    expect(read("src/app/api/dashboard/stats/route.ts")).toContain("buildMemberDashboardStats");
+    expect(read("src/app/api/portal/home/route.ts")).toContain("buildMemberDashboardStats");
     // The saved snapshot is not what Overview shows any more.
     expect(stats).not.toMatch(/latestHealthScore\?\.biologicalAge/);
     expect(stats).not.toMatch(/savedBiologicalAge/);
@@ -208,10 +210,15 @@ describe("one source for biological age", () => {
 });
 
 describe("other walkthrough fixes", () => {
-  it("the Biomarkers page counts each marker once in 'Showing n of m'", () => {
+  it("the Biomarkers page omits the panel count, range, and unit labels", () => {
     const page = read("src/app/dashboard/health/biomarkers/page.tsx");
-    expect(page).toContain("Showing {shownBiomarkerCount} of {counts.totalInPanel} biomarkers");
-    expect(page).not.toContain("Showing {filteredBiomarkers.length}");
+    expect(page).not.toContain("Showing {shownBiomarkerCount} of {counts.totalInPanel} biomarkers");
+    expect(page).not.toContain("Australian SI units");
+    expect(page).not.toContain("Female'} ranges");
+    expect(page).not.toContain("Male' : 'Female'} ranges");
+    expect(page).toContain('data-biomarker-search="mobile"');
+    expect(page).toContain('className="sm:hidden"');
+    expect(page).toContain('data-biomarker-search="desktop"');
   });
 
   it("the liver page only says every marker is healthy when every marker is optimal", () => {

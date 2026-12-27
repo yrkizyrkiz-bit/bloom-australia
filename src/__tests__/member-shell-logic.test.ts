@@ -88,7 +88,7 @@ describe("search index", () => {
     expect(limitedIndex.some((entry) => entry.group === "biomarkers")).toBe(false);
     expect(limitedIndex.some((entry) => entry.href.startsWith("/dashboard/health"))).toBe(false);
     expect(limitedIndex.some((entry) => entry.href === "/dashboard")).toBe(false);
-    expect(limitedIndex.some((entry) => entry.title === "Services")).toBe(true);
+    expect(limitedIndex.some((entry) => entry.title === "The Clinic")).toBe(true);
     expect(limitedIndex.some((entry) => entry.title === "Account settings")).toBe(true);
   });
 

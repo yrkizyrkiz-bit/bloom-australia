@@ -1,25 +1,34 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { useDashboardStats } from "@/hooks/useApi";
 import { calculateAllHealthTestScores } from "@/lib/healthTestScoring";
-import { useBiomarkerSummary } from "@/contexts/BiomarkerSummaryProvider";
+import { useSeedBiomarkerSummary } from "@/contexts/BiomarkerSummaryProvider";
 import type { BiomarkerSummary } from "@/lib/biomarkers/status";
 import { OverviewSkeleton } from "@/components/portal/skeletons/PortalSkeletons";
 import { OverviewLead } from "@/components/portal/overview/OverviewLead";
 import type { BiomarkerResult, HealthScore } from "@/types";
 import { EnhancedAIReportDialog } from "@/components/dashboard/EnhancedAIReportDialog";
+import { usePortalHome } from "@/hooks/usePortalHome";
+import type { PortalHomeStats } from "@/lib/portal/home-client-cache";
+import type { MemberCareJourney } from "@/lib/portal/care-journey";
+import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
+import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
+import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-membership-shared";
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { data: dashboardData, isLoading, error } = useDashboardStats();
+  const { data: home, isLoading, error } = usePortalHome();
 
   return (
     <>
       <DashboardPageContent
         user={user}
-        dashboardData={dashboardData}
+        dashboardData={home?.stats ?? null}
+        journey={home?.journey ?? null}
+        dexaStatus={home?.dexa ?? null}
+        vo2Status={home?.vo2 ?? null}
+        healthCheckStatus={home?.healthCheck ?? null}
         isLoading={isLoading}
         error={error}
       />
@@ -30,16 +39,25 @@ export default function DashboardPage() {
 function DashboardPageContent({
   user,
   dashboardData,
+  journey,
+  dexaStatus,
+  vo2Status,
+  healthCheckStatus,
   isLoading,
   error,
 }: {
   user: ReturnType<typeof useAuth>["user"];
-  dashboardData: ReturnType<typeof useDashboardStats>["data"];
+  dashboardData: PortalHomeStats | null;
+  journey: MemberCareJourney | null;
+  dexaStatus: DexaFulfilmentStatus | null;
+  vo2Status: Vo2FulfilmentStatus | null;
+  healthCheckStatus: HealthCheckMembershipStatus | null;
   isLoading: boolean;
   error: string | null;
 }) {
 
   const [showAIReport, setShowAIReport] = useState(false);
+  const seedSummary = useSeedBiomarkerSummary();
 
   const gender = user?.gender === "female" ? "female" : "male";
 
@@ -60,10 +78,10 @@ function DashboardPageContent({
         biomarkerId: r.biomarkerId,
         userId: r.userId,
         value: r.value,
-        status: r.status?.toLowerCase() || "normal",
+        status: (r.status?.toLowerCase() || "normal") as BiomarkerResult["status"],
         testedAt: r.testedAt,
         uploadedAt: r.uploadedAt,
-        uploadedBy: r.uploadedBy,
+        uploadedBy: r.uploadedBy ?? undefined,
       }));
     }
     // Return empty array for real users - no mock data
@@ -126,9 +144,12 @@ function DashboardPageContent({
 
   // Every count on this page is read from the one server-computed summary,
   // the same object the Biomarkers page reads. Nothing is recounted here.
-  const { summary: liveSummary } = useBiomarkerSummary();
   const summary: BiomarkerSummary | null =
-    liveSummary ?? (dashboardData?.biomarkerSummary as BiomarkerSummary | undefined) ?? null;
+    (dashboardData?.biomarkerSummary as BiomarkerSummary | undefined) ?? null;
+
+  useEffect(() => {
+    if (summary) seedSummary(summary);
+  }, [summary, seedSummary]);
 
   const testedCount = summary?.counts.tested ?? 0;
 
@@ -163,6 +184,11 @@ function DashboardPageContent({
           trend: category.trend,
           color: category.color,
         }))}
+        journey={journey}
+        journeyLoading={false}
+        dexaStatus={dexaStatus}
+        vo2Status={vo2Status}
+        healthCheckStatus={healthCheckStatus}
       />
       {error ? <p className="text-xs text-[#5c7a52]">Showing the last results we could load.</p> : null}
 

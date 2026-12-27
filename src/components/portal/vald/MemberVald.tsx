@@ -39,7 +39,7 @@ export function MemberVald() {
           message="After a strength and balance testing session, your care team adds the report here."
           action={
             <Button asChild className="rounded-full">
-              <Link href={MEMBER_ROUTES.services}>See tests in Services</Link>
+              <Link href={MEMBER_ROUTES.services}>See tests in The Clinic</Link>
             </Button>
           }
         />

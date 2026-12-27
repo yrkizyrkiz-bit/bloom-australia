@@ -45,6 +45,7 @@ export const MEMBER_ROUTES = {
   services: "/dashboard/services",
   dexaBook: "/dashboard/services/dexa-scan/book",
   vo2Book: "/dashboard/services/vo2-max/book",
+  consultBook: "/dashboard/consult/book",
   programIntake: "/dashboard/programs",
   supplements: "/dashboard/supplements",
   biomarkerIntake: "/dashboard/biomarkers/quiz",
@@ -157,13 +158,13 @@ export const SIDEBAR_ITEMS: readonly NavItem[] = [
   },
   {
     id: "plans",
-    label: "Plans",
+    label: "Goals",
     href: MEMBER_ROUTES.plans,
     description: "Your health goals and progress",
   },
   {
     id: "services",
-    label: "Services",
+    label: "The Clinic",
     href: MEMBER_ROUTES.services,
     description: "Programs, tests and supplements",
   },
@@ -317,6 +318,7 @@ const SECTION_PREFIXES: ReadonlyArray<{ base: string; section: SectionId }> = [
   { base: MEMBER_ROUTES.reports, section: "reports" },
   { base: MEMBER_ROUTES.timeline, section: "timeline" },
   { base: MEMBER_ROUTES.journey, section: "timeline" },
+  { base: MEMBER_ROUTES.consultBook, section: "timeline" },
   { base: MEMBER_ROUTES.plans, section: "plans" },
   { base: MEMBER_ROUTES.services, section: "services" },
   { base: MEMBER_ROUTES.programIntake, section: "services" },
@@ -415,7 +417,7 @@ const MOBILE_ORDER_WITHOUT_RESULTS: readonly SectionId[] = [
   "reports",
 ];
 
-/** Phone menu labels. Desktop keeps the sidebar names. */
+/** Phone menu labels. Journey is shortened; other names match the sidebar. */
 export function mobileNavLabel(item: Pick<NavItem, "id" | "label">): string {
   if (item.id === "timeline") return "Journey";
   if (item.id === "services") return "The Clinic";
@@ -477,8 +479,8 @@ const SECTION_CRUMB: Record<
   health: { label: "Health", href: MEMBER_ROUTES.biomarkers },
   reports: { label: "Insights", href: MEMBER_ROUTES.reports },
   timeline: { label: "Health Journey", href: MEMBER_ROUTES.timeline },
-  plans: { label: "Plans", href: MEMBER_ROUTES.plans },
-  services: { label: "Services", href: MEMBER_ROUTES.services },
+  plans: { label: "Goals", href: MEMBER_ROUTES.plans },
+  services: { label: "The Clinic", href: MEMBER_ROUTES.services },
   "care-team": { label: "Care team", href: MEMBER_ROUTES.careTeam },
 };
 
@@ -513,6 +515,10 @@ const FIXED_BREADCRUMBS: Readonly<Record<string, Breadcrumb>> = {
   [MEMBER_ROUTES.vo2Book]: {
     trail: [SECTION_CRUMB.overview],
     current: "VO2 Max & Physical Assessment",
+  },
+  [MEMBER_ROUTES.consultBook]: {
+    trail: [SECTION_CRUMB.timeline],
+    current: "Doctor consultation",
   },
 };
 

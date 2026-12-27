@@ -32,11 +32,12 @@ describe("service catalogue", () => {
       "vo2-max",
       "nutrition-consult",
     ]);
-    expect(SERVICE_CATALOGUE.map((service) => service.priceAud)).toEqual([365, 1199, 199, 279, 449, 249]);
+    expect(SERVICE_CATALOGUE.map((service) => service.priceAud)).toEqual([299, 1199, 199, 279, 449, 249]);
     expect(serviceById("health-check")?.virginActivePriceAud).toBe(199);
     expect(serviceById("sanative-360")?.virginActivePriceAud).toBe(699);
     expect(servicePriceAud(serviceById("health-check")!, true)).toBe(199);
     expect(servicePriceAud(serviceById("sanative-360")!, true)).toBe(699);
+    expect(quoteServices(["health-check"])?.amountAud).toBe(299);
     expect(quoteServices(["health-check"], { virginActiveMember: true })?.amountAud).toBe(199);
     expect(quoteServices(["sanative-360"], { virginActiveMember: true })?.amountAud).toBe(699);
     expect(expandPurchasedServiceIds(["sanative-360"])).toEqual(["sanative-360", "dexa-scan", "vo2-max"]);
@@ -54,8 +55,19 @@ describe("service catalogue", () => {
       expect(existsSync(join(ROOT, "public", service.image.src.replace(/^\//, "")))).toBe(true);
     }
     expect(SERVICE_CATALOGUE.filter((service) => service.image).map((service) => service.id)).toEqual([
+      "health-check",
+      "dexa-scan",
+      "vo2-max",
       "nutrition-consult",
     ]);
+    expect(serviceById("health-check")?.image?.src).toBe("/images/portal/services/biomarkers.webp");
+    expect(serviceById("dexa-scan")?.image?.src).toBe("/images/portal/services/dexa-scan.webp");
+    expect(serviceById("vo2-max")?.image?.src).toBe("/images/portal/services/vo2-max.webp");
+    expect(
+      serviceById("dexa-scan")
+        ?.sections.flatMap((section) => section.bullets)
+        .some((bullet) => bullet.href || bullet.hrefLabel)
+    ).toBe(false);
     expect(PRICE_TO_BE_CONFIRMED).toBe("Price to be confirmed");
     expect(formatServicePrice(279)).toBe("$279");
     expect(quoteServices(["doctor-consult", "nutrition-consult"])).toMatchObject({
@@ -123,6 +135,7 @@ describe("service catalogue", () => {
     expect(panel).toContain("h-64");
     expect(panel).toContain("h-14");
     expect(read("src/components/portal/services/ServiceCatalogue.tsx")).toContain("CatalogueIcon");
+    expect(read("src/components/portal/services/ServiceCatalogue.tsx")).toContain("The Clinic");
     const catalogue = read("src/components/portal/services/ServiceCatalogue.tsx");
     const programs = read("src/components/portal/services/MembershipRows.tsx");
     const row = read("src/components/portal/services/CatalogueRow.tsx");
@@ -130,6 +143,10 @@ describe("service catalogue", () => {
     expect(programs).toContain("getProgramCardsForGender");
     expect(programs).toContain("hasLiverBiomarkerInsights");
     expect(programs.indexOf("liverRow")).toBeLessThan(programs.indexOf("supplementsRow"));
+    expect(programs).not.toContain("BIOMARKERS_HERO");
+    expect(programs).not.toContain("/dashboard/biomarkers/quiz");
+    expect(read("src/lib/programs/catalog.ts")).toContain('title: "Get My Biomarkers"');
+    expect(read("src/components/dashboard/ProgramGridDashboard.tsx")).toContain("Get my biomarkers");
     expect(row).toContain("h-[192px]");
     expect(row).toContain("rounded-2xl border");
     expect(programs).toContain("ProgramPanel");

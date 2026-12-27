@@ -96,7 +96,7 @@ export async function GET() {
           select: { id: true, biomarkerId: true, value: true, testedAt: true },
         }),
         prisma.dexaScan.findMany({
-          where: { userId },
+          where: { userId, state: "published" },
           orderBy: { createdAt: "desc" },
           select: { scanDate: true, createdAt: true },
         }),

@@ -13,6 +13,9 @@ export const CLOSED_BOOKING_STATUSES = new Set([
 export const INCOMPLETE_REBOOK_MESSAGE =
   "Send a message to your care team to rebook your appointment";
 
+export const CLINIC_INCOMPLETE_ATTENDANCE_MESSAGE =
+  "Your care team will update this visit once attendance is marked. Message them if you need to rebook.";
+
 function toDate(value: Date | string): Date | null {
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;

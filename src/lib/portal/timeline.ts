@@ -31,6 +31,7 @@ import {
 import { dayKeyLabel, monthYearLabel, parseDayKey } from "./date-labels";
 import { MEMBER_ROUTES } from "./navigation";
 import {
+  CLINIC_INCOMPLETE_ATTENDANCE_MESSAGE,
   INCOMPLETE_REBOOK_MESSAGE,
   isVisitStillCurrent,
   sameUtcMinute,
@@ -69,6 +70,13 @@ export const TIMELINE_STATE_LABEL: Record<TimelineState, string> = {
   past: "Past",
 };
 
+/** Clinic visit rows name the report stage, not the appointment status. */
+export const CLINIC_STAGE_LABEL = {
+  booked: "Booked",
+  inReview: "Report in review",
+  ready: "Report ready",
+} as const;
+
 export type TimelineSection = "action" | "upcoming" | "past";
 
 export interface TimelineEvent {
@@ -100,7 +108,7 @@ export interface TimelineEvent {
   hrefLabel: string | null;
   /** The link goes into Health, which needs results access. */
   hrefNeedsHealth: boolean;
-  /** Extra action, e.g. booking & referral beside View scans. */
+  /** Extra action, e.g. booking & referral beside View DEXA report. */
   secondaryHref: string | null;
   secondaryHrefLabel: string | null;
 }
@@ -549,6 +557,7 @@ function appointmentDraft(
     return {
       ...base,
       state: "booked",
+      stateLabel: clinicBook ? CLINIC_STAGE_LABEL.booked : undefined,
       section: "upcoming",
       details: [location ? `Where: ${location}` : null, durationLine(duration), CHANGE_HELP],
       href: clinicBook ? clinicHref : MEMBER_ROUTES.careTeam,
@@ -581,6 +590,7 @@ function appointmentDraft(
         return {
           ...base,
           state: "booked",
+          stateLabel: CLINIC_STAGE_LABEL.booked,
           section: "upcoming",
           details: [location ? `Where: ${location}` : null, durationLine(duration), CHANGE_HELP],
           href: clinicHref,
@@ -595,11 +605,11 @@ function appointmentDraft(
         latestDexaScanCreatedAt,
         latestDexaScanAt
       );
-      const recent = now.getTime() - at.getTime() <= AWAITING_RESULTS_WINDOW_DAYS * 86_400_000;
-      if (!reportIn && recent) {
+      if (!reportIn) {
         return {
           ...base,
           state: "awaiting_results",
+          stateLabel: CLINIC_STAGE_LABEL.inReview,
           section: "action",
           details: [
             "Your scan is complete. Open your record for the referral and progress — results appear once your care team uploads the report.",
@@ -608,14 +618,14 @@ function appointmentDraft(
           hrefLabel: "View",
         };
       }
-      // Timeline keeps the chronological appointment. Drawer offers scans + booking/referral.
+      // Timeline keeps the chronological appointment. Drawer offers the Insights report + booking/referral.
       return {
         ...base,
         state: "completed",
+        stateLabel: CLINIC_STAGE_LABEL.ready,
         section: "past",
-        href: MEMBER_ROUTES.dexa,
-        hrefLabel: "View scans",
-        hrefNeedsHealth: true,
+        href: MEMBER_ROUTES.dexaReport,
+        hrefLabel: "View DEXA report",
         secondaryHref: clinicHref,
         secondaryHrefLabel: "Booking & referral",
       };
@@ -626,6 +636,7 @@ function appointmentDraft(
         return {
           ...base,
           state: "booked",
+          stateLabel: CLINIC_STAGE_LABEL.booked,
           section: "upcoming",
           details: [location ? `Where: ${location}` : null, durationLine(duration), CHANGE_HELP],
           href: clinicHref,
@@ -638,11 +649,11 @@ function appointmentDraft(
         vo2TestCreatedAts,
         latestVo2TestCreatedAt
       );
-      const recent = now.getTime() - at.getTime() <= AWAITING_RESULTS_WINDOW_DAYS * 86_400_000;
-      if (!reportIn && recent) {
+      if (!reportIn) {
         return {
           ...base,
           state: "awaiting_results",
+          stateLabel: CLINIC_STAGE_LABEL.inReview,
           section: "action",
           details: [
             "Your assessment is complete. Results appear once your care team uploads the report.",
@@ -654,10 +665,10 @@ function appointmentDraft(
       return {
         ...base,
         state: "completed",
+        stateLabel: CLINIC_STAGE_LABEL.ready,
         section: "past",
-        href: MEMBER_ROUTES.vo2,
-        hrefLabel: "View VO2",
-        hrefNeedsHealth: true,
+        href: MEMBER_ROUTES.vo2Report,
+        hrefLabel: "View VO2 report",
         secondaryHref: clinicHref,
         secondaryHrefLabel: "Booking details",
       };
@@ -666,6 +677,21 @@ function appointmentDraft(
   }
 
   // Open booking past the visit and the 10 minute leeway, still not closed.
+  if (clinicBook) {
+    return {
+      ...base,
+      kind: "reminder",
+      id: `reminder:inc_ap_${appointment.id}`,
+      state: "to_book",
+      stateLabel: "Waiting for clinic",
+      section: "action",
+      details: [CLINIC_INCOMPLETE_ATTENDANCE_MESSAGE],
+      href: MEMBER_ROUTES.careTeam,
+      hrefLabel: "Message care team",
+      secondaryHref: clinicHref,
+      secondaryHrefLabel: dexa ? "Booking & referral" : "Booking details",
+    };
+  }
   return {
     ...base,
     kind: "reminder",

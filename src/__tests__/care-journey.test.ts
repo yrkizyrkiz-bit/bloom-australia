@@ -90,8 +90,16 @@ describe("health-check journey", () => {
       "/dashboard/health/biomarkers"
     );
     expect(stepAction({ stepType: "MEET_DOCTOR", state: "CURRENT" }, false)).toEqual({
-      href: "/dashboard/care-team",
+      href: "/dashboard/consult/book",
       label: "Book",
+    });
+    expect(stepAction({ stepType: "DOCTOR_CONSULT", state: "CURRENT" }, true)).toEqual({
+      href: "/dashboard/consult/book",
+      label: "Book",
+    });
+    expect(stepAction({ stepType: "DOCTOR_CONSULT", state: "DONE" }, true)).toEqual({
+      href: "/dashboard/care-team",
+      label: "Message care team",
     });
     expect(stepAction({ stepType: "ONBOARDING", state: "CURRENT" }, false).href).toBe(
       "/dashboard/settings?tab=health"
@@ -223,6 +231,57 @@ describe("health-check journey", () => {
     expect(past.every((step) => step.visit === null)).toBe(true);
   });
 
+  it("puts a later doctor booking on the doctor consultation step only", () => {
+    const steps = inferHealthCheckSteps({
+      ...EMPTY,
+      onboardingComplete: true,
+      completedConsultations: 1,
+      completedBloodDraws: 1,
+      hasBiomarkerResults: true,
+    }).map((step, index) => toStepView({ ...step, id: String(index), position: index }, true));
+    const withRepeat = [
+      ...steps,
+      toStepView(
+        {
+          id: "repeat",
+          position: steps.length,
+          stepType: "DOCTOR_CONSULT",
+          title: "Repeat Blood test",
+          note: "Discuss Iron Levels",
+          state: "UPCOMING",
+          serviceIds: [],
+        },
+        true
+      ),
+    ];
+    const attached = attachVisits(
+      withRepeat,
+      [
+        {
+          bookingId: "later-consult",
+          scheduledAt: new Date("2026-12-28T04:30:00.000Z"),
+          duration: 30,
+          appointmentType: "VIDEO_CONSULT",
+          meetUrl: "https://meet.google.com/example",
+        },
+      ],
+      new Date("2026-12-26T00:00:00.000Z")
+    );
+    const consult = attached.find((step) => step.title === "Doctor consultation");
+    const repeat = attached.find((step) => step.title === "Repeat Blood test");
+    expect(consult?.visit?.when).toBe("Mon 28 Dec 2026, 3:30 pm");
+    expect(consult?.action).toEqual({ href: null, label: "Reschedule" });
+    expect(repeat?.visit).toBeNull();
+    expect(repeat?.action.label).toBe("Book");
+    expect(planTasks(attached).tasks[0]).toMatchObject({
+      title: "Your doctor consultation is booked for Mon 28 Dec 2026, 3:30 pm",
+      href: "/dashboard/consult/book",
+      actionLabel: "Join consultation",
+      bookingId: "later-consult",
+      video: "ready",
+    });
+  });
+
   it("turns the due plan step into a task the member can start", () => {
     const fresh = inferHealthCheckSteps(EMPTY).map((step, index) =>
       toStepView({ ...step, id: String(index), position: index }, false)
@@ -235,7 +294,7 @@ describe("health-check journey", () => {
       "Book your doctor visit",
     ]);
     expect(starting.tasks[0]?.href).toBe("/dashboard/settings?tab=health");
-    expect(starting.tasks[1]?.href).toBe("/dashboard/care-team");
+    expect(starting.tasks[1]?.href).toBe("/dashboard/consult/book");
 
     const booked = inferHealthCheckSteps({ ...EMPTY, onboardingComplete: true, openConsultations: 1 }).map(
       (step, index) => toStepView({ ...step, id: String(index), position: index }, false)
@@ -243,7 +302,7 @@ describe("health-check journey", () => {
     const ready = planTasks(booked);
     expect(ready.tasks[0]).toMatchObject({
       title: "Get ready for your doctor appointment",
-      href: "/dashboard/care-team",
+      href: "/dashboard/consult/book",
     });
 
     const waiting = inferHealthCheckSteps({
@@ -282,7 +341,10 @@ describe("health-check journey", () => {
     expect(frame).not.toContain("rounded-full");
     expect(read("src/lib/portal/care-journey.ts")).not.toMatch(/everlab/i);
     const overview = read("src/components/portal/overview/OverviewLead.tsx");
-    expect(overview).toContain("/api/portal/journey");
+    expect(read("src/app/dashboard/page.tsx")).toContain("usePortalHome");
+    expect(read("src/app/api/portal/home/route.ts")).toContain("loadMemberCareJourney");
+    expect(read("src/lib/portal/home-client-cache.ts")).toContain("/api/portal/home");
+    expect(overview).not.toContain("/api/portal/journey");
     expect(overview).not.toContain("Next step");
     expect(overview).toContain("planTasks");
     expect(overview).toContain("Coming up");
@@ -293,6 +355,15 @@ describe("health-check journey", () => {
     expect(overview).toContain("#1f6f68");
     expect(overview).toContain("journeyLoading || plan.advice");
     expect(overview).toContain("h-[16rem]");
+    expect(overview).toContain("h-[21.5rem]");
+    expect(overview).toContain("MEMBER_ROUTES.consultBook");
+    expect(overview).toContain("Your doctor consultation is booked");
+    expect(overview).toContain("ConsultationVideo");
+    expect(read("src/components/portal/consult/ConsultBookView.tsx")).toContain("ConsultationVideo");
+    expect(overview).toContain("plan.tasks.map");
+    expect(read("src/lib/portal/care-journey-service.ts")).toContain(
+      "presentMemberJourneySteps(\n      live.map((step) => toStepView(step, resultsReady)),\n      closedConsults"
+    );
     expect(read("src/lib/portal/clinic-coming-up.ts")).not.toContain("your assessment is booked");
     expect(overview).toContain("overflow-y-auto");
     expect(overview).toContain("items-stretch");
@@ -339,6 +410,13 @@ describe("health-check journey", () => {
     expect(biomarkers).toContain("Categories");
     expect(biomarkers).toContain("biomarker-category-");
     expect(biomarkers).toContain("showViewAll={false}");
+    expect(biomarkers).toContain('data-biomarker-search="mobile"');
+    expect(biomarkers.indexOf("<BiomarkerSummaryCard")).toBeLessThan(
+      biomarkers.indexOf('data-biomarker-search="mobile"')
+    );
+    expect(biomarkers.indexOf('data-biomarker-search="mobile"')).toBeLessThan(
+      biomarkers.indexOf(">Categories</h2>")
+    );
     expect(biomarkers).not.toContain("By program");
     expect(biomarkers).not.toContain("Category:");
     expect(biomarkers).not.toContain("BiomarkerProgramEssentialView");

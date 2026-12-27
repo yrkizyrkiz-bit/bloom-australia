@@ -7,12 +7,9 @@ import { programTileCta } from "@/components/dashboard/ProgramGridDashboard";
 import { CatalogueIcon, CatalogueRow } from "@/components/portal/services/CatalogueRow";
 import { ProgramPanel } from "@/components/portal/services/ProgramPanel";
 import { usePortalContext } from "@/hooks/usePortalContext";
-import { usePortalReadiness } from "@/hooks/usePortalReadiness";
-import type { ReadinessAssessment } from "@/lib/membership/biomarker-readiness";
 import type { ProgramKey } from "@/lib/membership/keys";
 import { hasProgramMembership } from "@/lib/membership/program-access";
 import {
-  BIOMARKERS_HERO,
   LIVER_BIOMARKER_INSIGHTS_CARD,
   SUPPLEMENTS_CARD,
   getProgramCardsForGender,
@@ -52,10 +49,8 @@ export function MembershipRows({
 }) {
   const { user } = useAuth();
   const router = useRouter();
-  const { data: portal, isLoading: portalLoading } = usePortalContext();
+  const { data: portal } = usePortalContext();
   const membership = portal?.membership;
-  const membershipLoading = portalLoading || !portal;
-  const { data: readiness } = usePortalReadiness(!membershipLoading);
 
   useEffect(() => {
     if (!hasProgramMembership(membership, "WEIGHT_MANAGEMENT")) return;
@@ -69,11 +64,6 @@ export function MembershipRows({
   const [openProgram, setOpenProgram] = useState<DashboardProgramCard | null>(null);
   const cards = getProgramCardsForGender(user?.gender, { entitledProgramKeys });
   const rows = [
-    biomarkersRow(
-      membership,
-      membershipLoading,
-      readiness?.biologicalClock ?? membership?.biologicalClock
-    ),
     ...cards.map((card) => programRow(card, membership, () => setOpenProgram(card))),
     ...(portal?.hasLiverBiomarkerInsights ? [liverRow()] : []),
     supplementsRow(),
@@ -136,43 +126,6 @@ function programRow(
     action: purchasable ? "Purchase" : cta.ctaLabel,
     media: programMedia(card),
     onActivate: purchasable ? onPurchase : undefined,
-  };
-}
-
-function biomarkersRow(
-  membership: Parameters<typeof programTileCta>[1],
-  membershipLoading: boolean,
-  clock: ReadinessAssessment | null | undefined
-): RowModel {
-  const hasEntitlement = Boolean(membership?.scopes?.BIOLOGICAL_CLOCK?.hasEntitlement);
-  const isReady = clock?.state === "ready";
-  const coverage = clock?.coverage;
-  const scope = membership?.scopes?.BIOLOGICAL_CLOCK;
-  const enrolled = hasEntitlement
-    ? scope?.status === "INACTIVE"
-      ? "Paused"
-      : scope?.subscriptionStatus === "PAST_DUE"
-        ? "Enrolled · payment overdue"
-        : "Enrolled"
-    : null;
-  const status =
-    coverage && coverage.requiredCount > 0
-      ? isReady
-        ? "Your biological age is ready to view."
-        : hasEntitlement
-          ? "Your panel is active. Results will appear here."
-          : `${coverage.availableCount} of ${coverage.requiredCount} core markers ready.`
-      : null;
-
-  return {
-    id: "biomarkers",
-    href: membershipLoading || hasEntitlement ? BIOMARKERS_HERO.route : BIOMARKERS_HERO.biomarkersRoute,
-    title: BIOMARKERS_HERO.title,
-    description: status ? `${BIOMARKERS_HERO.tagline}. ${status}` : BIOMARKERS_HERO.tagline,
-    tag: enrolled ? `Biomarkers · ${enrolled}` : "Biomarkers",
-    price: null,
-    action: hasEntitlement ? (isReady ? "View my biomarkers" : "View biomarkers") : "Get my biomarkers",
-    media: <CatalogueIcon icon={BIOMARKERS_HERO.icon} />,
   };
 }
 

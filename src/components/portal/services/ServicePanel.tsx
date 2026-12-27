@@ -24,6 +24,7 @@ import {
   type ServiceOffering,
   type ServiceResource,
 } from "@/lib/portal/service-catalogue";
+import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-membership-shared";
 import { cn } from "@/lib/utils";
 
 function paidServiceHref(serviceId: string): string {
@@ -70,6 +71,9 @@ function ServiceImage({
       <img
         src={service.image.src}
         alt={service.image.alt}
+        width={800}
+        height={800}
+        decoding="async"
         className="absolute inset-0 h-full w-full object-cover object-center"
       />
     </span>
@@ -79,10 +83,12 @@ function ServiceImage({
 export function ServicePanel({
   service,
   virginActiveMember = false,
+  healthCheckStatus = null,
   onClose,
 }: {
   service: ServiceOffering;
   virginActiveMember?: boolean;
+  healthCheckStatus?: HealthCheckMembershipStatus | null;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -116,6 +122,17 @@ export function ServicePanel({
   const { data: vo2Fulfilment, isLoading: vo2FulfilmentLoading } = useApi<{ status: Vo2FulfilmentStatus }>(
     service.id === "vo2-max" ? "/api/portal/vo2/fulfilment" : null
   );
+  const { data: loadedHealthCheck, isLoading: healthCheckStatusLoading } = useApi<{
+    status: HealthCheckMembershipStatus;
+  }>(service.id === "health-check" && !healthCheckStatus ? "/api/portal/health-check/status" : null);
+  const resolvedHealthCheck = healthCheckStatus ?? loadedHealthCheck?.status ?? null;
+  const healthCheckAction = service.id === "health-check" ? resolvedHealthCheck?.action ?? "purchase" : "purchase";
+  const healthCheckActionLabel =
+    service.id === "health-check"
+      ? healthCheckStatusLoading && !resolvedHealthCheck
+        ? "Checking"
+        : resolvedHealthCheck?.actionLabel ?? "Purchase"
+      : "Purchase";
   const vo2StatusPending = service.id === "vo2-max" && vo2FulfilmentLoading && !vo2Fulfilment;
   const vo2InProgress =
     service.id === "vo2-max" &&
@@ -164,7 +181,11 @@ export function ServicePanel({
         return;
       }
       setPaid(true);
-      if (service.id === "dexa-scan" || service.id === "vo2-max" || service.id === "sanative-360" || service.id === "health-check") {
+      if (service.id === "dexa-scan" || service.id === "vo2-max" || service.id === "sanative-360") {
+        router.push(paidServiceHref(service.id));
+        return;
+      }
+      if (service.id === "health-check" && healthCheckAction === "purchase") {
         router.push(paidServiceHref(service.id));
         return;
       }
@@ -446,9 +467,15 @@ export function ServicePanel({
                   ? "Paid. Opening your DEXA booking…"
                   : service.id === "vo2-max"
                     ? "Paid. Opening your assessment booking…"
-                    : service.id === "sanative-360" || service.id === "health-check"
+                    : service.id === "sanative-360"
                       ? "Paid. Opening your next steps…"
-                      : "Paid. Your care team will arrange this."
+                      : service.id === "health-check" && healthCheckAction === "retest"
+                        ? "Paid. Your care team will arrange your retest."
+                        : service.id === "health-check" && healthCheckAction === "renew"
+                          ? "Paid. Your membership is renewed."
+                          : service.id === "health-check"
+                            ? "Paid. Opening your next steps…"
+                            : "Paid. Your care team will arrange this."
                 : savedCard
                   ? `Card on file: ${savedCard.brand ? savedCard.brand.charAt(0).toUpperCase() + savedCard.brand.slice(1) : "Card"} ending ${savedCard.last4}`
                   : cardReady
@@ -465,10 +492,22 @@ export function ServicePanel({
             <Button
               type="button"
               className="h-14 w-full rounded-[14px] text-base"
-              disabled={paid || charging || !consentChecked || !savedCard}
+              disabled={
+                paid ||
+                charging ||
+                !consentChecked ||
+                !savedCard ||
+                (service.id === "health-check" && !resolvedHealthCheck)
+              }
               onClick={() => void purchase()}
             >
-              {charging ? <Loader2 className="h-4 w-4 animate-spin" /> : paid ? "Paid" : `Purchase ${priceLabel}`}
+              {charging ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : paid ? (
+                "Paid"
+              ) : (
+                `${healthCheckActionLabel} ${priceLabel}`
+              )}
             </Button>
             <p className="text-center text-xs leading-relaxed text-muted-foreground">
               {paid

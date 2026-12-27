@@ -37,7 +37,7 @@ import { UntestedBiomarkerCard } from "@/components/dashboard/UntestedBiomarkerC
 import { isCatalogBiomarker } from "@/lib/catalog-biomarkers";
 import { shouldShowPortalMarkerCard, CATEGORY_ORDER } from "@/lib/biomarkers/panel-biomarker-display";
 import { buildEvaluatedHistory, type EvaluatedHistoryPoint } from "@/lib/biomarkers/history";
-import { Search, Filter, X, Info, User, LayoutGrid, List } from "lucide-react";
+import { Search, Filter, X, LayoutGrid, List } from "lucide-react";
 
 type FilterStatus = "all" | "optimal" | "suboptimal" | "out_of_range" | "not_tested";
 
@@ -47,6 +47,31 @@ const FILTER_LABEL: Record<Exclude<FilterStatus, "all">, string> = {
   out_of_range: STATUS_LABEL.out_of_range,
   not_tested: NOT_TESTED_LABEL,
 };
+
+function BiomarkerSearchField({
+  value,
+  onChange,
+  inputRef,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  inputRef: (node: HTMLInputElement | null) => void;
+}) {
+  return (
+    <div className="relative">
+      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        ref={inputRef}
+        placeholder="Search biomarkers..."
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="pl-10"
+        aria-label="Search biomarkers"
+      />
+    </div>
+  );
+}
+
 export default function BiomarkersPage() {
   return (
     <Suspense fallback={<BiomarkerGridSkeleton />}>
@@ -119,7 +144,10 @@ function BiomarkersPageContent() {
         }
         if (!scrollKey && hashResults) {
           resultsFilterRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-          searchInputRef.current?.focus({ preventScroll: true });
+          const visibleSearch = [...document.querySelectorAll<HTMLInputElement>("[data-biomarker-search] input")].find(
+            (input) => input.getClientRects().length > 0
+          );
+          (visibleSearch ?? searchInputRef.current)?.focus({ preventScroll: true });
         }
       });
     });
@@ -405,13 +433,6 @@ function BiomarkersPageContent() {
     setCategoryScrollNonce((count) => count + 1);
   };
 
-  // A marker listed under two categories is still one marker, so "Showing n of m"
-  // can never show more than the panel holds.
-  const shownBiomarkerCount = useMemo(
-    () => new Set(filteredBiomarkers.map((item) => item.biomarker.id)).size,
-    [filteredBiomarkers]
-  );
-
   const handleBiomarkerClick = (
     biomarkerDef: BiomarkerDefinition | undefined,
     _result: BiomarkerResult | null,
@@ -510,6 +531,16 @@ function BiomarkersPageContent() {
         showViewAll={false}
       />
 
+      <div className="sm:hidden" data-biomarker-search="mobile">
+        <BiomarkerSearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          inputRef={(node) => {
+            if (node && node.getClientRects().length > 0) searchInputRef.current = node;
+          }}
+        />
+      </div>
+
       {categoryCards.length > 0 ? (
         <div>
           <h2 className="mb-4 text-xl font-serif text-foreground">Categories</h2>
@@ -538,16 +569,15 @@ function BiomarkersPageContent() {
       {/* Filters */}
       <Card>
         <CardContent className="pt-6">
-          <div className="space-y-4">
-            {/* Search */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                ref={searchInputRef}
-                placeholder="Search biomarkers..."
+          <div className="flex flex-col gap-4">
+            {/* Search stays with the filters on desktop. */}
+            <div className="hidden sm:block" data-biomarker-search="desktop">
+              <BiomarkerSearchField
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
+                onChange={setSearchQuery}
+                inputRef={(node) => {
+                  if (node && node.getClientRects().length > 0) searchInputRef.current = node;
+                }}
               />
             </div>
 
@@ -616,25 +646,12 @@ function BiomarkersPageContent() {
       </Card>
       </div>
 
-      {/* Results Count with Gender Indicator + Layout Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Showing {shownBiomarkerCount} of {counts.totalInPanel} biomarkers
-        </p>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <div className="flex items-center gap-1">
-            <User className="w-3 h-3" />
-            <span>{gender === 'male' ? 'Male' : 'Female'} ranges</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <Info className="w-3 h-3" />
-            <span>Australian SI units</span>
-          </div>
-          <div
-            className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5"
-            role="group"
-            aria-label="Biomarker layout"
-          >
+      <div className="flex justify-end">
+        <div
+          className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5"
+          role="group"
+          aria-label="Biomarker layout"
+        >
             <button
               type="button"
               onClick={() => setLayoutMode("list")}
@@ -661,7 +678,6 @@ function BiomarkersPageContent() {
               <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
               Cards
             </button>
-          </div>
         </div>
       </div>
 

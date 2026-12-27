@@ -24,7 +24,7 @@ export type SearchGroup = "pages" | "biomarkers" | "services";
 export const SEARCH_GROUP_LABEL: Record<SearchGroup, string> = {
   pages: "Pages",
   biomarkers: "Biomarkers",
-  services: "Services",
+  services: "The Clinic",
 };
 
 export const SEARCH_GROUP_ORDER: readonly SearchGroup[] = ["pages", "biomarkers", "services"];
@@ -78,6 +78,8 @@ export function normaliseSearchText(text: string | null | undefined): string {
 const PAGE_KEYWORDS: Partial<Record<string, string[]>> = {
   overview: ["overview", "dashboard", "scores"],
   reports: ["reports", "insights"],
+  plans: ["plans", "goals", "health goals"],
+  services: ["services", "clinic", "the clinic"],
   timeline: ["timeline", "appointments", "bookings", "calendar", "upcoming", "schedule", "consultation"],
   wearables: ["watch", "devices", "steps", "sleep", "heart rate", "fitness tracker"],
   reminders: ["reminder", "alerts", "due", "upcoming"],

@@ -133,6 +133,14 @@ describe("Timeline and Records: data", () => {
       expect(route, field).not.toContain(field);
     }
     expect(read("src/lib/portal/timeline.ts")).toContain('if (booking.status === "SLOT_HELD") return null;');
+    expect(route).toContain('where: { userId, state: "published" }');
+    expect(read("src/lib/portal/timeline.ts")).toContain("Waiting for clinic");
+    expect(read("src/lib/portal/timeline.ts")).toContain("Report in review");
+    expect(read("src/lib/portal/timeline.ts")).toContain("Report ready");
+    expect(read("src/lib/portal/timeline.ts")).toContain("View DEXA report");
+    expect(read("src/lib/portal/timeline.ts")).toContain("View VO2 report");
+    expect(read("src/lib/portal/timeline.ts")).toContain("MEMBER_ROUTES.dexaReport");
+    expect(read("src/lib/portal/timeline.ts")).toContain("MEMBER_ROUTES.vo2Report");
   });
 
   it("records take their statuses from the one status engine", () => {

@@ -53,8 +53,16 @@ function dexaTask(
       sortAt: null,
     };
   }
-  // A completed scan stays off Coming up until its report is ready.
-  if (dexa.scanCompleted) return null;
+  if (dexa.scanCompleted) {
+    return {
+      id: "dexa-review",
+      title: "Your DEXA report is in review",
+      detail: "Your scan is done. Results will appear once the report is ready.",
+      href: dexa.bookHref,
+      actionLabel: "View",
+      sortAt: null,
+    };
+  }
   if (
     dexa.appointment &&
     openBooked(dexa.appointment.status) &&
@@ -104,8 +112,16 @@ function vo2Task(
       sortAt: null,
     };
   }
-  // A completed assessment stays off Coming up until its report is ready.
-  if (vo2.assessmentCompleted) return null;
+  if (vo2.assessmentCompleted) {
+    return {
+      id: "vo2-review",
+      title: "Your VO2 report is in review",
+      detail: "Your assessment is done. Results will appear once the report is ready.",
+      href: vo2.bookHref,
+      actionLabel: "View",
+      sortAt: null,
+    };
+  }
   if (
     vo2.appointment &&
     openBooked(vo2.appointment.status) &&
@@ -164,19 +180,27 @@ export function clinicComingUpAdvice(
   firstName: string,
   lead: PlanTask,
   dexa: DexaFulfilmentStatus | null | undefined,
-  vo2: Vo2FulfilmentStatus | null | undefined
+  vo2: Vo2FulfilmentStatus | null | undefined,
+  tasks: readonly PlanTask[] = [lead]
 ): string {
+  // Ready DEXA results stay spoken even when a booked visit is listed first.
+  if (tasks.some((task) => task.id === "dexa-results") || lead.id === "dexa-results") {
+    return `${firstName}, your DEXA scan results are ready to view.`;
+  }
   if (lead.id === "vo2-results") {
     return `${firstName}, your VO2 Max results are ready to view.`;
+  }
+  if (tasks.some((task) => task.id === "dexa-review") || lead.id === "dexa-review") {
+    return `${firstName}, your DEXA scan is done and your report is being prepared.`;
+  }
+  if (lead.id === "vo2-review") {
+    return `${firstName}, your assessment is done and your report is being prepared.`;
   }
   if (lead.id.startsWith("vo2")) {
     if (vo2?.appointment) {
       return "";
     }
     return `${firstName}, book your VO2 Max & Physical Assessment next so we can keep your plan moving.`;
-  }
-  if (lead.id === "dexa-results") {
-    return `${firstName}, your DEXA scan results are ready to view.`;
   }
   if (dexa?.appointment) {
     return `${firstName}, your DEXA scan is booked — I’ve kept the details handy.`;

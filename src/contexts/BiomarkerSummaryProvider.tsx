@@ -26,6 +26,8 @@ type BiomarkerSummaryState = {
   /** Called by the hook; loads once, then only when stale. */
   ensureLoaded: () => void;
   refetch: () => Promise<void>;
+  /** Home already computed this summary; skip a second fetch. */
+  seedSummary: (summary: BiomarkerSummary) => void;
 };
 
 const BiomarkerSummaryContext = createContext<BiomarkerSummaryState | null>(null);
@@ -101,9 +103,17 @@ export function BiomarkerSummaryProvider({ children }: { children: ReactNode }) 
     void load();
   }, [load]);
 
+  const seedSummary = useCallback((next: BiomarkerSummary) => {
+    if (!isSummary(next)) return;
+    setSummary(next);
+    setError(null);
+    setIsLoading(false);
+    loadedAt.current = Date.now();
+  }, []);
+
   const value = useMemo<BiomarkerSummaryState>(
-    () => ({ summary, isLoading, error, ensureLoaded, refetch: load }),
-    [summary, isLoading, error, ensureLoaded, load]
+    () => ({ summary, isLoading, error, ensureLoaded, refetch: load, seedSummary }),
+    [summary, isLoading, error, ensureLoaded, load, seedSummary]
   );
 
   return (
@@ -127,4 +137,13 @@ export function useBiomarkerSummary() {
   }, [ensureLoaded]);
 
   return { summary, isLoading, error, refetch };
+}
+
+/** Put a summary Home already loaded into the shared store, without fetching. */
+export function useSeedBiomarkerSummary() {
+  const context = useContext(BiomarkerSummaryContext);
+  if (!context) {
+    throw new Error("useSeedBiomarkerSummary must be used within BiomarkerSummaryProvider");
+  }
+  return context.seedSummary;
 }

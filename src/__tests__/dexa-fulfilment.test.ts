@@ -79,6 +79,20 @@ describe("dexa fulfilment helpers", () => {
     ]);
   });
 
+  it("shows the four DEXA progress steps on the booking record", async () => {
+    const { readFileSync } = await import("fs");
+    const { join } = await import("path");
+    const book = readFileSync(join(process.cwd(), "src/components/portal/dexa/DexaBookView.tsx"), "utf8");
+    const fulfilment = readFileSync(join(process.cwd(), "src/lib/dexa/fulfilment.ts"), "utf8");
+    const publish = readFileSync(join(process.cwd(), "src/app/api/admin/dexa/[userId]/route.ts"), "utf8");
+    expect(book).toContain("Scan booked");
+    expect(book).toContain("Scan done");
+    expect(book).toContain("Report in review");
+    expect(book).toContain("Report ready");
+    expect(fulfilment).toContain("sendClinicStageSms");
+    expect(publish).toContain("sendClinicStageSms");
+  });
+
   it("only treats the purchase reminder as still needing a booking", () => {
     expect(
       isDexaNeedsBookingReminder(

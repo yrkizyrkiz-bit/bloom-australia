@@ -37,6 +37,7 @@ describe("VO2 completion lives on booking details", () => {
     expect(attendance).toContain("Assessment completed");
     expect(attendance).toContain("VO2 no-show");
     expect(attendance).toContain("nudgeUnmarkedVo2Attendance");
+    expect(attendance).toContain("sendClinicStageSms");
     expect(cron).toContain("nudgeUnmarkedVo2Attendance");
     expect(vercel).toContain("/api/cron/vo2-attendance");
   });

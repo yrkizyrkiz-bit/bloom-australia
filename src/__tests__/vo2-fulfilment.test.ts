@@ -106,7 +106,12 @@ describe("vo2 fulfilment helpers", () => {
     expect(health).toContain("Awaiting your VO2 results");
     expect(health).toContain("Book your assessment");
     expect(book).toContain("Open it anytime from Insights.");
+    expect(book).toContain("Assessment booked");
+    expect(book).toContain("Assessment done");
+    expect(book).toContain("Report in review");
+    expect(book).toContain("Report ready");
     expect(book).toContain("appointmentId");
+    expect(fulfilment).toContain("sendClinicStageSms");
     expect(fulfilment).toContain("vo2AppointmentHasReport");
     expect(fulfilment).toContain("vo2BookHref(appointment?.id)");
     const reminders = readFileSync(join(process.cwd(), "src/components/dashboard/RemindersCard.tsx"), "utf8");

@@ -23,6 +23,7 @@ import type { DexaSlot } from "@/lib/dexa/availability-types";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import { SANATIVE_LEGAL } from "@/lib/legal/constants";
+import { isVisitStillCurrent } from "@/lib/appointments/visit-window";
 import { cn } from "@/lib/utils";
 
 function formatWhen(iso: string, timezone?: string | null) {
@@ -92,6 +93,11 @@ export function DexaBookView() {
   const openBooked =
     Boolean(status?.appointment) &&
     (status?.appointment?.status === "SCHEDULED" || status?.appointment?.status === "CONFIRMED");
+  const visitStillCurrent = Boolean(
+    status?.appointment &&
+      isVisitStillCurrent(status.appointment.scheduledAt, status.appointment.durationMinutes)
+  );
+  const awaitingAttendance = openBooked && !visitStillCurrent;
   const when = useMemo(
     () => (status?.appointment ? formatWhen(status.appointment.scheduledAt) : null),
     [status?.appointment]
@@ -237,8 +243,10 @@ export function DexaBookView() {
             {reportReady
               ? "Your DEXA report is ready. Open it anytime from Insights."
               : scanCompleted
-                ? "Your scan is complete. Results will appear once your care team uploads the report."
-                : "Book your scan and keep your Sanative referral ready for the clinic."}
+                ? "Your scan is complete. Your report is in review."
+                : awaitingAttendance
+                  ? "Your scan time has passed. Your care team will update this record once attendance is marked."
+                  : "Book your scan and keep your Sanative referral ready for the clinic."}
           </p>
         </div>
       </div>
@@ -290,15 +298,36 @@ export function DexaBookView() {
               )}
             >
               <span className="inline-flex w-fit rounded-full bg-[#5c7a52]/15 px-3 py-1 text-xs font-medium text-[#34412f]">
-                Completed
+                Report in review
               </span>
               <h2 className="mt-3 font-serif text-2xl leading-tight tracking-tight">
                 Your DEXA scan on {when.day} is complete.
               </h2>
               <p className="mt-3 text-sm text-[#5c7a52]">
-                Your care team will upload the report when it is ready. You can still open your referral letter below.
+                Your report is in review. Your care team will upload it when it is ready. You can still open your referral letter below.
               </p>
               <ReferralRow onView={openReferral} busy={pdfBusy} tone="light" />
+            </section>
+          ) : awaitingAttendance && status.appointment && when ? (
+            <section
+              className={cn(
+                "rounded-[28px] border border-[#e6ebe3] border-t-[3px] border-t-[#5c7a52] bg-gradient-to-br from-[#f4f7f2] via-[#f8f4ec] to-[#eef3ea] p-5 text-[#34412f] sm:p-6",
+                cardShadow
+              )}
+            >
+              <span className="inline-flex w-fit rounded-full bg-[#5c7a52]/15 px-3 py-1 text-xs font-medium text-[#34412f]">
+                Waiting for clinic
+              </span>
+              <h2 className="mt-3 font-serif text-2xl leading-tight tracking-tight">
+                Your DEXA scan on {when.day} is waiting for the clinic to update.
+              </h2>
+              <p className="mt-3 text-sm text-[#5c7a52]">
+                Your care team will update this record once attendance is marked. Message them if you need to rebook.
+              </p>
+              <ReferralRow onView={openReferral} busy={pdfBusy} tone="light" />
+              <Button asChild className="mt-5 rounded-full bg-[#34412f] text-[#f8f4ec] hover:bg-[#2c3628]">
+                <Link href={MEMBER_ROUTES.careTeam}>Message care team</Link>
+              </Button>
             </section>
           ) : openBooked && status.appointment && when ? (
             <section
@@ -433,24 +462,20 @@ export function DexaBookView() {
           <ol className="mt-4 space-y-3">
             <ProgressStep
               active={!scanCompleted && !reportReady}
-              title={
-                scanCompleted || reportReady
-                  ? "Scan completed"
-                  : openBooked
-                    ? "Scan booked"
-                    : "Book your scan"
-              }
-              detail={
-                (scanCompleted || reportReady) && when
-                  ? when.day
-                  : openBooked && when
-                    ? when.day
-                    : "Choose a time"
-              }
+              done={scanCompleted || reportReady}
+              title={openBooked || scanCompleted || reportReady ? "Scan booked" : "Book your scan"}
+              detail={(openBooked || scanCompleted || reportReady) && when ? when.day : "Choose a time"}
+            />
+            <ProgressStep
+              done={scanCompleted || reportReady}
+              title="Scan done"
+              detail={scanCompleted || reportReady ? "Attendance confirmed" : undefined}
+              muted={!scanCompleted && !reportReady}
             />
             <ProgressStep
               active={scanCompleted && !reportReady}
-              title="Get your results"
+              done={reportReady}
+              title="Report in review"
               detail={
                 reportReady
                   ? "Report uploaded"
@@ -463,7 +488,7 @@ export function DexaBookView() {
             <ProgressStep
               active={reportReady}
               done={reportReady}
-              title="DEXA Scan Report"
+              title="Report ready"
               detail={reportReady ? "Ready to view" : undefined}
               muted={!reportReady}
             />
@@ -574,7 +599,7 @@ function ProgressStep({
           {title}
         </p>
         {detail ? <p className="mt-0.5 text-xs text-[#5c7a52]">{detail}</p> : null}
-        {active ? (
+        {active || done ? (
           <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#5c7a52]">
             <CheckCircle2 className="h-3 w-3" aria-hidden />
             {done ? "Completed" : "Current"}

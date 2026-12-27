@@ -1,17 +1,12 @@
-import { prisma } from "@/lib/prisma";
-import { grantEntitlement, syncEntitlementsFromSignals } from "@/lib/membership/entitlement-service";
+import { grantEntitlement } from "@/lib/membership/entitlement-service";
+import { fulfilHealthCheckMembershipPurchase } from "@/lib/portal/health-check-membership";
 import {
   HEALTH_CHECK_SERVICE_ID,
   SANATIVE_360_SERVICE_ID,
 } from "@/lib/portal/service-catalogue";
+import { addCalendarMonths } from "@/lib/portal/health-check-membership-shared";
 
 const PACKAGE_ACCESS_MONTHS = 12;
-
-function packageAccessExpiry(from = new Date()): Date {
-  const expires = new Date(from);
-  expires.setMonth(expires.getMonth() + PACKAGE_ACCESS_MONTHS);
-  return expires;
-}
 
 function serviceIdsIncludeHealthCheck(serviceIds: readonly string[]): boolean {
   return serviceIds.some(
@@ -23,25 +18,21 @@ function serviceIdsIncludeHealthCheck(serviceIds: readonly string[]): boolean {
 export async function ensurePackageFulfilmentAfterPurchase(input: {
   userId: string;
   serviceIds: readonly string[];
+  healthCheckAction?: "purchase" | "retest" | "renew";
 }): Promise<void> {
   if (!serviceIdsIncludeHealthCheck(input.serviceIds)) return;
 
-  const expiresAt = packageAccessExpiry();
-  const packageName = input.serviceIds.includes(SANATIVE_360_SERVICE_ID)
-    ? "Sanative 360"
-    : "Sanative Health Check";
+  const is360 = input.serviceIds.includes(SANATIVE_360_SERVICE_ID);
+  const action = is360 ? "purchase" : (input.healthCheckAction ?? "purchase");
 
-  await grantEntitlement({
+  await fulfilHealthCheckMembershipPurchase({
     userId: input.userId,
-    type: "SCOPE",
-    key: "MEMBERSHIP",
-    status: "ACTIVE",
-    source: "PORTAL_PURCHASE",
-    expiresAt,
-    notes: `${packageName}: 12-month portal access`,
+    action,
+    packageName: is360 ? "Sanative 360" : "Sanative Health Check",
   });
 
-  if (input.serviceIds.includes(SANATIVE_360_SERVICE_ID)) {
+  if (is360) {
+    const expiresAt = addCalendarMonths(new Date(), PACKAGE_ACCESS_MONTHS);
     await grantEntitlement({
       userId: input.userId,
       type: "SCOPE",
@@ -52,14 +43,4 @@ export async function ensurePackageFulfilmentAfterPurchase(input: {
       notes: "Sanative 360: complete health and performance",
     });
   }
-
-  await prisma.user.update({
-    where: { id: input.userId },
-    data: {
-      memberStatus: "MEMBER",
-      subscriptionStatus: "ACTIVE",
-    },
-  });
-
-  await syncEntitlementsFromSignals(input.userId);
 }

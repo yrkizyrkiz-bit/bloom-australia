@@ -2,9 +2,11 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { MEMBER_HEALTH_OVERVIEW } from "@/lib/portal/member-home";
 import { resolveStaffPortalHome } from "@/lib/portal/staff-home";
+import { warmMemberPortalAfterLogin } from "@/lib/portal/warm-member-portal";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -40,6 +42,11 @@ export default function LoginPage() {
   const [showFaceId, setShowFaceId] = useState(false);
   const [faceIdLoading, setFaceIdLoading] = useState(false);
   const { login, loginWithPasskey, user, isLoading: isAuthLoading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    router.prefetch(MEMBER_HEALTH_OVERVIEW);
+  }, [router]);
 
   // Prefill email from Remember me or from a prior Face ID setup on this phone.
   useEffect(() => {
@@ -95,19 +102,26 @@ export default function LoginPage() {
     };
   }, [email]);
 
+  const isStaffRole = (role?: string | null) =>
+    role === "DOCTOR" ||
+    role === "DEXA_CLINICIAN" ||
+    ["admin", "ADMIN", "CARE_PARTNER"].includes(role || "");
+
   // Handle redirect when user is already authenticated (e.g. revisit /login)
   useEffect(() => {
     if (user && !isAuthLoading && !isLoading) {
       setIsRedirecting(true);
-      const targetPath =
-        user.role === "DOCTOR" ||
-        user.role === "DEXA_CLINICIAN" ||
-        ["admin", "ADMIN", "CARE_PARTNER"].includes(user.role)
-          ? resolveStaffPortalHome(user.role)
-          : MEMBER_HEALTH_OVERVIEW;
-      window.location.assign(targetPath);
+      const targetPath = isStaffRole(user.role)
+        ? resolveStaffPortalHome(user.role)
+        : MEMBER_HEALTH_OVERVIEW;
+      void (async () => {
+        if (!isStaffRole(user.role)) {
+          await warmMemberPortalAfterLogin(router);
+        }
+        window.location.assign(targetPath);
+      })();
     }
-  }, [user, isAuthLoading, isLoading]);
+  }, [user, isAuthLoading, isLoading, router]);
 
   // Show loading while checking auth or redirecting
   if (isAuthLoading || isRedirecting) {
@@ -152,14 +166,14 @@ export default function LoginPage() {
     return error || "An unexpected error occurred. Please try again.";
   };
 
-  const redirectAfterLogin = (role?: string) => {
+  const redirectAfterLogin = async (role?: string) => {
     setIsRedirecting(true);
-    const targetPath =
-      role === "DOCTOR" ||
-      role === "DEXA_CLINICIAN" ||
-      ["admin", "ADMIN", "CARE_PARTNER"].includes(role || "")
-        ? resolveStaffPortalHome(role || "")
-        : MEMBER_HEALTH_OVERVIEW;
+    const targetPath = isStaffRole(role)
+      ? resolveStaffPortalHome(role || "")
+      : MEMBER_HEALTH_OVERVIEW;
+    if (!isStaffRole(role)) {
+      await warmMemberPortalAfterLogin(router);
+    }
     window.location.assign(targetPath);
   };
 
@@ -200,7 +214,7 @@ export default function LoginPage() {
       }
 
       await showLoginSuccessToast();
-      redirectAfterLogin(result.role);
+      await redirectAfterLogin(result.role);
     } else {
       const readableError = getReadableError(result.error || "Login failed");
       setLoginError(readableError);
@@ -231,7 +245,7 @@ export default function LoginPage() {
           localStorage.setItem("sanative_remembered_email", trimmedEmail);
         }
         await showLoginSuccessToast();
-        redirectAfterLogin(result.role);
+        await redirectAfterLogin(result.role);
         return;
       }
       if ((result.error || "").toLowerCase().includes("not set up")) {

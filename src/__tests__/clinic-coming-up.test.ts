@@ -95,13 +95,24 @@ describe("clinic coming up", () => {
     expect(due!.getTime()).toBeGreaterThan(now.getTime());
   });
 
-  it("keeps a completed DEXA scan off Coming up until the report is ready", () => {
+  it("keeps a completed DEXA scan on Coming up while the report is in review", () => {
     const completed = {
       ...dexaBooked,
       scanCompleted: true,
       appointment: { ...dexaBooked.appointment!, status: "COMPLETED" },
     };
-    expect(clinicComingUpTasks(completed, null).map((task) => task.id)).toEqual([]);
+    const tasks = clinicComingUpTasks(completed, null);
+    expect(tasks).toEqual([
+      expect.objectContaining({
+        id: "dexa-review",
+        title: "Your DEXA report is in review",
+        href: "/dashboard/services/dexa-scan/book",
+        actionLabel: "View",
+      }),
+    ]);
+    expect(clinicComingUpAdvice("Maria", tasks[0]!, completed, null)).toBe(
+      "Maria, your DEXA scan is done and your report is being prepared."
+    );
   });
 
   it("takes an unmarked past DEXA visit off Coming up", () => {
@@ -134,6 +145,26 @@ describe("clinic coming up", () => {
     expect(clinicComingUpTasks(ready, null, { dexaResultsViewed: true })).toEqual([]);
   });
 
+  it("lets George announce ready DEXA results while a VO2 visit is listed first", () => {
+    const ready = {
+      ...dexaBooked,
+      scanCompleted: true,
+      reportReady: true,
+      appointment: { ...dexaBooked.appointment!, status: "COMPLETED" },
+    };
+    const tasks = clinicComingUpTasks(ready, vo2Booked, { now: BEFORE_CLINIC_VISITS });
+    expect(tasks.map((task) => task.id)).toEqual(["vo2-appointment", "dexa-results"]);
+    expect(clinicComingUpAdvice("Maria Claire", tasks[0]!, ready, vo2Booked, tasks)).toBe(
+      "Maria Claire, your DEXA scan results are ready to view."
+    );
+    expect(
+      clinicComingUpTasks(ready, vo2Booked, {
+        now: BEFORE_CLINIC_VISITS,
+        dexaResultsViewed: true,
+      }).map((task) => task.id)
+    ).toEqual(["vo2-appointment"]);
+  });
+
   it("remembers that a ready DEXA report was opened for that visit", () => {
     const store = new Map<string, string>();
     const storage = {
@@ -148,13 +179,24 @@ describe("clinic coming up", () => {
     expect(readDexaResultsViewed("member-1", "visit-2", storage)).toBe(false);
   });
 
-  it("keeps a completed VO2 assessment off Coming up until the report is ready", () => {
+  it("keeps a completed VO2 assessment on Coming up while the report is in review", () => {
     const completed = {
       ...vo2Booked,
       assessmentCompleted: true,
       appointment: { ...vo2Booked.appointment!, status: "COMPLETED" },
     };
-    expect(clinicComingUpTasks(null, completed).map((task) => task.id)).toEqual([]);
+    const tasks = clinicComingUpTasks(null, completed);
+    expect(tasks).toEqual([
+      expect.objectContaining({
+        id: "vo2-review",
+        title: "Your VO2 report is in review",
+        href: "/dashboard/services/vo2-max/book",
+        actionLabel: "View",
+      }),
+    ]);
+    expect(clinicComingUpAdvice("Maria", tasks[0]!, null, completed)).toBe(
+      "Maria, your assessment is done and your report is being prepared."
+    );
   });
 
   it("shows ready VO2 results until that visit has been opened", () => {

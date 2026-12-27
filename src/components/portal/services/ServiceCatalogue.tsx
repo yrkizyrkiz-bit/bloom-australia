@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Activity, Bone, HeartPulse, Search, Stethoscope } from "lucide-react";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import {
+  HEALTH_CHECK_SERVICE_ID,
   SERVICE_CATALOGUE,
   SERVICE_FILTERS,
   filterServices,
@@ -18,11 +19,13 @@ import {
   type ServiceOffering,
 } from "@/lib/portal/service-catalogue";
 import { usePortalContext } from "@/hooks/usePortalContext";
+import { useApi } from "@/hooks/useApi";
 import { cn } from "@/lib/utils";
 import { CatalogueIcon, CatalogueRow } from "@/components/portal/services/CatalogueRow";
 import { MembershipRows } from "@/components/portal/services/MembershipRows";
 import { PastPurchasesTable } from "@/components/portal/services/PastPurchasesTable";
 import { ServicePanel } from "@/components/portal/services/ServicePanel";
+import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-membership-shared";
 
 export function ServiceCatalogue() {
   const pathname = usePathname();
@@ -35,6 +38,9 @@ export function ServiceCatalogue() {
   const openId = serviceIdFromPath(pathname);
   const openService = serviceById(openId);
   const visible = filterServices(SERVICE_CATALOGUE, category, query);
+  const { data: healthCheckStatus, isLoading: healthCheckStatusLoading } = useApi<{
+    status: HealthCheckMembershipStatus;
+  }>("/api/portal/health-check/status");
 
   useLayoutEffect(() => {
     if (pendingScroll.current == null) return;
@@ -55,7 +61,7 @@ export function ServiceCatalogue() {
   return (
     <section aria-labelledby="services-heading">
       <h1 id="services-heading" className="font-serif text-2xl text-[#2c3628] sm:text-3xl">
-        Services
+        The Clinic
       </h1>
       <p className="mt-2 text-[#5c7a52]">Health packages, consults, scans, nutrition sessions and membership programs.</p>
 
@@ -102,6 +108,13 @@ export function ServiceCatalogue() {
               service={service}
               virginActiveMember={virginActiveMember}
               onRememberScroll={rememberScroll}
+              actionLabel={
+                service.id === HEALTH_CHECK_SERVICE_ID
+                  ? healthCheckStatusLoading
+                    ? "Checking"
+                    : healthCheckStatus?.status?.actionLabel ?? "Purchase"
+                  : "Purchase"
+              }
             />
           ))}
         </ul>
@@ -119,6 +132,7 @@ export function ServiceCatalogue() {
         <ServicePanel
           service={openService}
           virginActiveMember={virginActiveMember}
+          healthCheckStatus={healthCheckStatus?.status ?? null}
           onClose={closePanel}
         />
       ) : null}
@@ -149,10 +163,12 @@ function ServiceCard({
   service,
   virginActiveMember,
   onRememberScroll,
+  actionLabel = "Purchase",
 }: {
   service: ServiceOffering;
   virginActiveMember: boolean;
   onRememberScroll: () => void;
+  actionLabel?: string;
 }) {
   return (
     <CatalogueRow
@@ -164,6 +180,10 @@ function ServiceCard({
           <img
             src={service.image.src}
             alt={service.image.alt}
+            width={192}
+            height={192}
+            loading="lazy"
+            decoding="async"
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
         ) : (
@@ -174,7 +194,7 @@ function ServiceCard({
       description={service.cardDescription}
       tag={service.categoryLabel}
       price={cataloguePriceLabel(service, virginActiveMember)}
-      action="Purchase"
+      action={actionLabel}
     />
   );
 }

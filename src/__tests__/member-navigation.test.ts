@@ -54,8 +54,8 @@ describe("sidebar destinations", () => {
       "Health",
       "Insights",
       "Health Journey",
-      "Plans",
-      "Services",
+      "Goals",
+      "The Clinic",
       "Care team",
     ]);
   });
@@ -294,7 +294,7 @@ describe("phone tab bar", () => {
   it("gives a member without results the destinations they can open", () => {
     const layout = resolveMobileNav(WITHOUT_RESULTS);
     expect(layout.tabs.map((tab) => tab.id)).toEqual(["plans", "timeline", "services", "care-team"]);
-    expect(layout.tabs.map((tab) => mobileNavLabel(tab))).toEqual(["Plans", "Journey", "The Clinic", "Care team"]);
+    expect(layout.tabs.map((tab) => mobileNavLabel(tab))).toEqual(["Goals", "Journey", "The Clinic", "Care team"]);
     expect(layout.more.map((tab) => tab.id)).toEqual(["reports", "reminders", "refer"]);
   });
 
@@ -363,14 +363,14 @@ describe("breadcrumbs", () => {
     ["/dashboard/health/organs/hormones", ["Health", "Organs"], "Hormones"],
     ["/dashboard/blood-panel", ["Health"], "Full blood panel"],
     ["/dashboard/results", ["Health"], "Results"],
-    ["/dashboard/supplements", ["Services"], "Supplements"],
-    ["/dashboard/biomarkers/quiz", ["Services"], "Biomarker testing"],
-    ["/dashboard/programs/weight_management", ["Services"], "Weight management"],
-    ["/dashboard/programs/mens_health_sexual", ["Services"], "Mens health sexual"],
-    ["/dashboard/weight-management", ["Services"], "Weight management"],
-    ["/dashboard/weight-management/progress", ["Services"], "Weight management"],
-    ["/dashboard/mens-health/hair-loss", ["Services"], "Men's health"],
-    ["/dashboard/womens-health/care", ["Services"], "Women's health"],
+    ["/dashboard/supplements", ["The Clinic"], "Supplements"],
+    ["/dashboard/biomarkers/quiz", ["The Clinic"], "Biomarker testing"],
+    ["/dashboard/programs/weight_management", ["The Clinic"], "Weight management"],
+    ["/dashboard/programs/mens_health_sexual", ["The Clinic"], "Mens health sexual"],
+    ["/dashboard/weight-management", ["The Clinic"], "Weight management"],
+    ["/dashboard/weight-management/progress", ["The Clinic"], "Weight management"],
+    ["/dashboard/mens-health/hair-loss", ["The Clinic"], "Men's health"],
+    ["/dashboard/womens-health/care", ["The Clinic"], "Women's health"],
     ["/dashboard/messages", ["Care team"], "Messages"],
     ["/dashboard/billing", ["Account settings"], "Billing and subscription"],
     ["/dashboard/account", ["Account settings"], "Account"],

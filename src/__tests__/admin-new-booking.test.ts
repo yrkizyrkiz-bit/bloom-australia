@@ -24,4 +24,10 @@ describe("admin New Booking", () => {
     expect(manage).toContain("status: \"BOOKING_CONFIRMED\"");
     expect(manage).toMatch(/export async function createStaffConsultationBooking/);
   });
+
+  it("assigns the roster doctor when a member books a consultation", () => {
+    expect(manage).toContain("pickAvailableConsultDoctor");
+    expect(manage).toContain("doctorId: doctor.id");
+    expect(manage).toContain("syncCalendarEventForBooking(booking.id)");
+  });
 });

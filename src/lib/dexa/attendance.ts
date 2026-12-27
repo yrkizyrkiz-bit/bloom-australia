@@ -9,6 +9,7 @@ import {
   getSydneyYmd,
   sydneyLocalToUtc,
 } from "@/lib/sydney-time";
+import { sendClinicStageSms } from "@/lib/portal/clinic-stage-sms";
 
 export const DEXA_ATTENDANCE_STATUSES = ["COMPLETED", "NO_SHOW", "CANCELLED"] as const;
 export type DexaAttendanceStatus = (typeof DEXA_ATTENDANCE_STATUSES)[number];
@@ -221,6 +222,20 @@ export async function markDexaAttendance(input: {
     },
   });
 
+  await sendClinicStageSms({
+    userId: existing.userId,
+    service: "dexa",
+    kind:
+      input.status === "COMPLETED"
+        ? "in_review"
+        : input.status === "NO_SHOW"
+          ? "missed"
+          : "cancelled",
+    scheduledAt: updated.scheduledAt,
+    location: updated.location,
+    appointmentId: updated.id,
+  });
+
   // Care team nudge for no-shows so they can follow up.
   if (input.status === "NO_SHOW") {
     const careTeam = await prisma.user.findMany({
@@ -279,8 +294,10 @@ export async function nudgeUnmarkedDexaAttendance(now = new Date()): Promise<{
     },
     select: {
       id: true,
+      userId: true,
       scheduledAt: true,
       duration: true,
+      location: true,
       user: { select: { firstName: true, lastName: true } },
     },
   });

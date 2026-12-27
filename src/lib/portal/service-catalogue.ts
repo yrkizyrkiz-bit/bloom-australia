@@ -88,26 +88,40 @@ export function servicePath(id: string): string {
 }
 
 /**
- * Licensed still life already in the repo. The other three services have no
- * matching Sanative photograph, so they render a plain field rather than a
- * borrowed picture.
+ * Photographs already cleared for the catalogue. Services without a matching
+ * picture still render a plain field rather than a borrowed image.
  */
 const NUTRITION_IMAGE: ServiceImage = {
   src: "/images/remote/unsplash/photo-1511690656952-34342bb7c2f2.webp",
   alt: "Nutrition Consult",
 };
 
+const DEXA_IMAGE: ServiceImage = {
+  src: "/images/portal/services/dexa-scan.webp",
+  alt: "DEXA scan",
+};
+
+const BIOMARKERS_IMAGE: ServiceImage = {
+  src: "/images/portal/services/biomarkers.webp",
+  alt: "Sanative biomarker blood test",
+};
+
+const VO2_IMAGE: ServiceImage = {
+  src: "/images/portal/services/vo2-max.webp",
+  alt: "VO2 max test",
+};
+
 export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
   {
     id: HEALTH_CHECK_SERVICE_ID,
     name: "Sanative Health Check",
-    priceAud: 365,
+    priceAud: 299,
     virginActivePriceAud: 199,
     category: "packages",
     categoryLabel: "Medical health",
     cardDescription:
       "85+ biomarker insights, a doctor consultation, biological age, and 12-month Sanative portal access.",
-    image: null,
+    image: BIOMARKERS_IMAGE,
     headline: "A medical health check with biomarker insights, doctor review, and a personal plan.",
     intro:
       "Sanative Health Check covers your core medical picture: biomarkers, organ insights, biological age, and a doctor consultation, with 12 months of portal access.",
@@ -129,9 +143,9 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
       {
         label: "Pricing",
         bullets: [
-          { text: "Standard price $365" },
+          { text: "Standard price $299" },
           { text: "Virgin Active member price $199" },
-          { text: "Save $166" },
+          { text: "Save $100" },
         ],
       },
     ],
@@ -260,7 +274,7 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
     categoryLabel: CATEGORY_LABEL.scans,
     cardDescription:
       "Go past weight and BMI: measure bone density, muscle and visceral fat to understand fracture risk, metabolic health and strength.",
-    image: null,
+    image: DEXA_IMAGE,
     headline: "Measure your bones and body composition so you can protect strength as you age.",
     intro:
       "Go past weight and BMI: measure bone density, muscle and visceral fat to understand fracture risk, metabolic health and strength.",
@@ -345,8 +359,6 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
         bullets: [
           {
             text: "You receive a written walkthrough with recommendations.",
-            href: servicePath("doctor-consult"),
-            hrefLabel: "Discuss it in a Doctor Consult",
           },
           {
             text: "Results are shared in writing. Your care team will contact you if a finding needs a conversation sooner.",
@@ -371,7 +383,7 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
     categoryLabel: CATEGORY_LABEL.other,
     cardDescription:
       "A full fitness assessment with a lab-grade VO2 max test, covering cardiovascular fitness, strength, balance and movement.",
-    image: null,
+    image: VO2_IMAGE,
     headline: "A 90-minute assessment, including VO2 max testing, of how well your body performs.",
     intro:
       "A full fitness assessment with a lab-grade VO2 max test, covering cardiovascular fitness, strength, balance and movement.",

@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { warmMemberPortalInShell } from "@/lib/portal/warm-member-portal";
 import { MemberHeader } from "./MemberHeader";
 import { MemberMoreSheet } from "./MemberMoreSheet";
 import { MemberSidebar } from "./MemberSidebar";
@@ -33,10 +35,15 @@ export function MemberShell({
   wearablesEnabled?: boolean;
 }) {
   const nav = useMemberNav({ wearablesEnabled });
+  const router = useRouter();
   const [collapsed, setCollapsed] = useSidebarCollapsed(nav.user?.id, initialSidebarCollapsed);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchLoaded, setSearchLoaded] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    warmMemberPortalInShell(router);
+  }, [router]);
 
   const openSearch = () => {
     setSearchLoaded(true);

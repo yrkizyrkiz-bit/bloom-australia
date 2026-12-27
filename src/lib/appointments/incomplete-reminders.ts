@@ -1,11 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import {
+  CLINIC_INCOMPLETE_ATTENDANCE_MESSAGE,
   INCOMPLETE_REBOOK_MESSAGE,
   isAppointmentIncomplete,
   isBookingIncomplete,
   sameUtcMinute,
 } from "@/lib/appointments/visit-window";
+import { isDexaAppointmentTitle } from "@/lib/dexa/fulfilment-shared";
+import { isVo2AppointmentTitle } from "@/lib/vo2/fulfilment-shared";
 
 export type IncompleteAppointmentReminder = {
   id: string;
@@ -92,12 +95,14 @@ export async function loadIncompleteAppointmentReminders(
     if (!isAppointmentIncomplete(appointment.status, appointment.scheduledAt, appointment.duration, now)) {
       continue;
     }
+    const clinicBook =
+      isDexaAppointmentTitle(appointment.title) || isVo2AppointmentTitle(appointment.title);
     reminders.push({
       id: reminderId("appointment", appointment.id),
       userId,
       type: "APPOINTMENT",
       title: appointmentTitle(appointment.title, appointment.type),
-      description: INCOMPLETE_REBOOK_MESSAGE,
+      description: clinicBook ? CLINIC_INCOMPLETE_ATTENDANCE_MESSAGE : INCOMPLETE_REBOOK_MESSAGE,
       dueDate: appointment.scheduledAt.toISOString(),
       frequency: "ONCE",
       isCompleted: false,

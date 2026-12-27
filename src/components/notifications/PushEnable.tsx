@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { BellRing, BellOff, Loader2 } from "lucide-react";
+import { pushBlockedHelp } from "@/lib/notifications/push-blocked-help";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -71,6 +73,15 @@ export function PushEnable({
 
   useEffect(() => {
     refresh();
+    const onReturn = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
   }, [refresh]);
 
   const enable = async () => {
@@ -90,6 +101,7 @@ export function PushEnable({
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
         setStatus(permission === "denied" ? "denied" : "off");
+        if (permission === "denied") toast.message(pushBlockedHelp());
         return;
       }
 
@@ -145,19 +157,20 @@ export function PushEnable({
     }
   };
 
+  const retryBlocked = async () => {
+    if (Notification.permission === "granted") {
+      await enable();
+      return;
+    }
+    if (Notification.permission === "default") {
+      await enable();
+      return;
+    }
+    toast.message(pushBlockedHelp());
+  };
+
   if (status === "loading" || status === "unsupported" || status === "unconfigured") {
     return null;
-  }
-
-  if (status === "denied") {
-    return (
-      <span
-        className={`text-xs ${variant === "staff" ? "hidden sm:inline text-slate-400 px-2" : "text-muted-foreground"} ${className || ""}`}
-        title="Notification permission blocked in browser settings"
-      >
-        Push blocked in browser settings
-      </span>
-    );
   }
 
   const buttonClass =
@@ -165,18 +178,23 @@ export function PushEnable({
       ? "gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800"
       : "gap-1.5 text-[#5c7a52] hover:text-[#34412f] hover:bg-[#e6ebe3]/50 rounded-xl";
 
+  const blocked = status === "denied";
+  const label = status === "on" ? "Push on" : blocked ? "Push blocked" : "Enable push";
+
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
       disabled={busy}
-      onClick={() => (status === "on" ? disable() : enable())}
+      onClick={() => (status === "on" ? disable() : blocked ? retryBlocked() : enable())}
       className={`${buttonClass} ${className || ""}`}
       title={
         status === "on"
           ? "Disable push alerts on this device"
-          : "Enable push alerts on this device (iOS: add to Home Screen first)"
+          : blocked
+            ? "Notification permission blocked in browser settings"
+            : "Enable push alerts on this device (iOS: add to Home Screen first)"
       }
     >
       {busy ? (
@@ -188,7 +206,7 @@ export function PushEnable({
       )}
       {labelVisible && (
         <span className={variant === "staff" ? "hidden lg:inline text-xs" : "text-xs sm:text-sm"}>
-          {status === "on" ? "Push on" : "Enable push"}
+          {label}
         </span>
       )}
     </Button>

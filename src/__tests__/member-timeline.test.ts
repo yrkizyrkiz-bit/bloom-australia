@@ -387,9 +387,38 @@ describe("reminders and goals", () => {
       title: "DEXA Body Composition and Bone Mineral Density",
       subtitle: "Syd - Bondi Junction",
       state: "booked",
+      stateLabel: "Booked",
       href: "/dashboard/services/dexa-scan/book?appointmentId=dexa1",
       hrefLabel: "View",
     });
+  });
+
+  it("waits for the clinic on an unmarked past DEXA visit", () => {
+    const timeline = build({
+      appointments: [
+        {
+          id: "dexa-past",
+          type: "GENERAL",
+          title: "DEXA Body Composition and Bone Mineral Density",
+          scheduledAt: "2026-12-10T01:00:00.000Z",
+          duration: 15,
+          status: "SCHEDULED",
+          location: "Partner clinic",
+        },
+      ],
+    });
+    expect(timeline.upcoming).toEqual([]);
+    expect(timeline.action[0]).toMatchObject({
+      id: "reminder:inc_ap_dexa-past",
+      state: "to_book",
+      stateLabel: "Waiting for clinic",
+      href: "/dashboard/care-team",
+      hrefLabel: "Message care team",
+      secondaryHref: "/dashboard/services/dexa-scan/book?appointmentId=dexa-past",
+    });
+    expect(timeline.action[0].details).toContain(
+      "Your care team will update this visit once attendance is marked. Message them if you need to rebook."
+    );
   });
 
   it("keeps a completed DEXA appointment open with View while the report is pending", () => {
@@ -409,6 +438,7 @@ describe("reminders and goals", () => {
     expect(event).toMatchObject({
       id: "appointment:dexa1",
       state: "awaiting_results",
+      stateLabel: "Report in review",
       href: "/dashboard/services/dexa-scan/book?appointmentId=dexa1",
       hrefLabel: "View",
     });
@@ -433,8 +463,9 @@ describe("reminders and goals", () => {
     const past = timeline.past.flatMap((month) => month.events);
     expect(find(past, "appointment:dexa1")).toMatchObject({
       state: "completed",
-      href: "/dashboard/health/dexa",
-      hrefLabel: "View scans",
+      stateLabel: "Report ready",
+      href: "/dashboard/reports/dexa",
+      hrefLabel: "View DEXA report",
       secondaryHref: "/dashboard/services/dexa-scan/book?appointmentId=dexa1",
       secondaryHrefLabel: "Booking & referral",
     });
@@ -461,8 +492,9 @@ describe("reminders and goals", () => {
     const past = timeline.past.flatMap((month) => month.events);
     expect(find(past, "appointment:dexa1")).toMatchObject({
       state: "completed",
-      href: "/dashboard/health/dexa",
-      hrefLabel: "View scans",
+      stateLabel: "Report ready",
+      href: "/dashboard/reports/dexa",
+      hrefLabel: "View DEXA report",
       secondaryHref: "/dashboard/services/dexa-scan/book?appointmentId=dexa1",
       secondaryHrefLabel: "Booking & referral",
     });
@@ -503,10 +535,12 @@ describe("reminders and goals", () => {
     ]);
     expect(find(timeline.action, "appointment:dexa-24")).toMatchObject({
       state: "awaiting_results",
+      stateLabel: "Report in review",
       href: "/dashboard/services/dexa-scan/book?appointmentId=dexa-24",
     });
     expect(find(timeline.action, "appointment:dexa-25")).toMatchObject({
       state: "awaiting_results",
+      stateLabel: "Report in review",
       href: "/dashboard/services/dexa-scan/book?appointmentId=dexa-25",
     });
   });
@@ -543,9 +577,11 @@ describe("reminders and goals", () => {
     expect(timeline.action).toEqual([]);
     expect(find(past, "appointment:dexa-19")).toMatchObject({
       state: "completed",
+      stateLabel: "Report ready",
     });
     expect(find(timeline.upcoming, "appointment:dexa-25")).toMatchObject({
       state: "booked",
+      stateLabel: "Booked",
       href: "/dashboard/services/dexa-scan/book?appointmentId=dexa-25",
     });
   });
@@ -575,9 +611,13 @@ describe("reminders and goals", () => {
       latestDexaScanCreatedAt: "2026-12-24T00:00:00.000Z",
     });
     const past = timeline.past.flatMap((month) => month.events);
-    expect(find(past, "appointment:dexa-24").state).toBe("completed");
+    expect(find(past, "appointment:dexa-24")).toMatchObject({
+      state: "completed",
+      stateLabel: "Report ready",
+    });
     expect(find(timeline.action, "appointment:dexa-25")).toMatchObject({
       state: "awaiting_results",
+      stateLabel: "Report in review",
       href: "/dashboard/services/dexa-scan/book?appointmentId=dexa-25",
     });
   });
@@ -602,6 +642,28 @@ describe("reminders and goals", () => {
     expect(event).toMatchObject({
       id: "appointment:dexa2",
       state: "awaiting_results",
+      stateLabel: "Report in review",
+    });
+  });
+
+  it("keeps a completed DEXA visit in review until the member can open the report", () => {
+    const old = new Date(NOW.getTime() - (AWAITING_RESULTS_WINDOW_DAYS + 1) * 86_400_000);
+    const event = build({
+      appointments: [
+        {
+          id: "dexa-old",
+          type: "GENERAL",
+          title: "DEXA Body Composition and Bone Mineral Density",
+          scheduledAt: old.toISOString(),
+          duration: 15,
+          status: "COMPLETED",
+        },
+      ],
+    }).action[0];
+    expect(event).toMatchObject({
+      id: "appointment:dexa-old",
+      state: "awaiting_results",
+      stateLabel: "Report in review",
     });
   });
 
@@ -639,6 +701,27 @@ describe("reminders and goals", () => {
     });
     expect(timeline.action).toEqual([]);
     expect(timeline.past).toEqual([]);
+  });
+
+  it("waits for the clinic on an unmarked past VO2 visit", () => {
+    const timeline = build({
+      appointments: [
+        {
+          id: "vo2-past",
+          type: "GENERAL",
+          title: "VO2 Max & Physical Assessment",
+          scheduledAt: "2026-12-10T01:00:00.000Z",
+          duration: 90,
+          status: "CONFIRMED",
+          location: "Syd - Bondi Junction",
+        },
+      ],
+    });
+    expect(timeline.action[0]).toMatchObject({
+      id: "reminder:inc_ap_vo2-past",
+      stateLabel: "Waiting for clinic",
+      secondaryHref: "/dashboard/services/vo2-max/book?appointmentId=vo2-past",
+    });
   });
 
   it("lists a booked VO2 visit by service name and hides earlier reschedule reminders", () => {
@@ -684,6 +767,7 @@ describe("reminders and goals", () => {
     expect(timeline.upcoming.map((event) => event.id)).toEqual(["appointment:vo2-1"]);
     expect(timeline.upcoming[0]).toMatchObject({
       title: "VO2 Max & Physical Assessment",
+      stateLabel: "Booked",
       dateKey: "2026-12-21",
       timeLabel: "9:00 am",
     });
@@ -717,9 +801,13 @@ describe("reminders and goals", () => {
       vo2TestCreatedAts: ["2026-12-10T12:00:00.000Z"],
     });
     const past = timeline.past.flatMap((month) => month.events);
-    expect(find(past, "appointment:vo2-10").state).toBe("completed");
+    expect(find(past, "appointment:vo2-10")).toMatchObject({
+      state: "completed",
+      stateLabel: "Report ready",
+    });
     expect(find(timeline.action, "appointment:vo2-11")).toMatchObject({
       state: "awaiting_results",
+      stateLabel: "Report in review",
       href: "/dashboard/services/vo2-max/book?appointmentId=vo2-11",
     });
   });
@@ -753,10 +841,15 @@ describe("reminders and goals", () => {
     const past = timeline.past.flatMap((month) => month.events);
     expect(find(past, "appointment:vo2-10")).toMatchObject({
       state: "completed",
+      stateLabel: "Report ready",
+      href: "/dashboard/reports/vo2",
+      hrefLabel: "View VO2 report",
       secondaryHref: "/dashboard/services/vo2-max/book?appointmentId=vo2-10",
+      secondaryHrefLabel: "Booking details",
     });
     expect(find(timeline.upcoming, "appointment:vo2-28")).toMatchObject({
       state: "booked",
+      stateLabel: "Booked",
       href: "/dashboard/services/vo2-max/book?appointmentId=vo2-28",
     });
   });
@@ -787,9 +880,15 @@ describe("reminders and goals", () => {
       ],
       vo2TestCreatedAts: ["2026-12-11T12:00:00.000Z"],
     });
-    expect(find(timeline.action, "appointment:vo2-10").state).toBe("awaiting_results");
+    expect(find(timeline.action, "appointment:vo2-10")).toMatchObject({
+      state: "awaiting_results",
+      stateLabel: "Report in review",
+    });
     const past = timeline.past.flatMap((month) => month.events);
-    expect(find(past, "appointment:vo2-11").state).toBe("completed");
+    expect(find(past, "appointment:vo2-11")).toMatchObject({
+      state: "completed",
+      stateLabel: "Report ready",
+    });
   });
 
   it("shows a goal's target date while it is in progress, and when it was achieved", () => {

@@ -10,7 +10,7 @@ import {
 } from "@/lib/google-calendar";
 import { CLINIC_TIMEZONE } from "@/lib/australia-timezone";
 import { attachConsultationMeet } from "@/lib/telehealth/meet-service";
-import { formatSydneyDate, formatSydneyTime } from "@/lib/sydney-time";
+import { formatSydneyDate, formatSydneyTime, getSydneyDateKey, getSydneyDayOfWeek } from "@/lib/sydney-time";
 import { matchingLegacyConsultAppointmentIds } from "@/lib/admin/booking-reschedule";
 import { classifyAdminBookingKind } from "@/lib/admin/booking-calendar";
 
@@ -92,6 +92,110 @@ export async function isSlotAvailable(
   }
 
   return { available: true };
+}
+
+function sydneyClockMinutes(date: Date): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Australia/Sydney",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
+  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+  return hour * 60 + minute;
+}
+
+function rosterClockMinutes(value: string): number {
+  const [hour, minute] = value.split(":").map(Number);
+  return (hour || 0) * 60 + (minute || 0);
+}
+
+/** Pick a rostered doctor who is free at this consult time. */
+export async function pickAvailableConsultDoctor(
+  scheduledAt: Date,
+  excludeBookingId?: string
+): Promise<{ id: string; firstName: string; lastName: string; email: string } | null> {
+  const dateKey = getSydneyDateKey(scheduledAt);
+  const dayOfWeek = getSydneyDayOfWeek(scheduledAt);
+  const slotMinutes = sydneyClockMinutes(scheduledAt);
+  const now = new Date();
+
+  const [roster, blocked, bookings, appointments] = await Promise.all([
+    prisma.doctorAvailability.findMany({
+      where: {
+        staffType: "DOCTOR",
+        status: { in: ["AVAILABLE", "LIMITED"] },
+        OR: [{ isRecurring: true }, { specificDate: { not: null } }],
+      },
+      select: {
+        doctorId: true,
+        dayOfWeek: true,
+        startTime: true,
+        endTime: true,
+        isRecurring: true,
+        specificDate: true,
+      },
+    }),
+    prisma.doctorBlockedDate.findMany({
+      select: { doctorId: true, blockedDate: true },
+    }),
+    prisma.consultationBooking.findMany({
+      where: {
+        ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
+        scheduledAt,
+        OR: [
+          { status: "BOOKING_CONFIRMED" },
+          { status: "BOOKING_RESCHEDULED" },
+          { status: "SLOT_HELD", holdExpiresAt: { gt: now } },
+        ],
+      },
+      select: { doctorId: true },
+    }),
+    prisma.appointment.findMany({
+      where: {
+        scheduledAt,
+        status: { in: ["SCHEDULED", "CONFIRMED"] },
+      },
+      select: { doctorId: true },
+    }),
+  ]);
+
+  const blockedDoctorIds = new Set(
+    blocked
+      .filter((row) => row.blockedDate.toISOString().split("T")[0] === dateKey)
+      .map((row) => row.doctorId)
+  );
+  const rosteredIds = new Set<string>();
+  for (const row of roster) {
+    if (blockedDoctorIds.has(row.doctorId)) continue;
+    if (row.isRecurring) {
+      if (row.dayOfWeek !== dayOfWeek) continue;
+    } else if (!row.specificDate || getSydneyDateKey(row.specificDate) !== dateKey) {
+      continue;
+    }
+    if (slotMinutes < rosterClockMinutes(row.startTime) || slotMinutes >= rosterClockMinutes(row.endTime)) {
+      continue;
+    }
+    rosteredIds.add(row.doctorId);
+  }
+
+  const taken = new Set(
+    [...bookings, ...appointments]
+      .map((row) => row.doctorId)
+      .filter((id): id is string => Boolean(id))
+  );
+  const unassigned =
+    bookings.filter((row) => !row.doctorId).length + appointments.filter((row) => !row.doctorId).length;
+  const freeIds = [...rosteredIds].filter((id) => !taken.has(id));
+  if (freeIds.length <= unassigned) return null;
+
+  const doctors = await prisma.user.findMany({
+    where: { id: { in: freeIds }, role: "DOCTOR" },
+    select: { id: true, firstName: true, lastName: true, email: true },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+  });
+  return doctors[0] ?? null;
 }
 
 function formatConsultationTime(date: Date): string {
@@ -941,6 +1045,128 @@ export async function createStaffConsultationBooking(
        <p><strong>Time:</strong> ${formatConsultationTime(scheduledAt)} (Sydney time)</p>
        ${doctorName ? `<p><strong>Doctor:</strong> ${doctorName}</p>` : ""}
        <p>This is a video consultation. Open Meet your doctor in your Sanative account and use Join consultation. Meet will ask you to enter your name. If you have questions, reply to this email or contact your care partner.</p>`
+    );
+  }
+
+  return booking;
+}
+
+/** Member books their own doctor consultation from the portal calendar. */
+export async function createMemberConsultationBooking(
+  userId: string,
+  options: { slotId?: string; scheduledAt?: string }
+) {
+  const scheduledAt = parseSlotToDate(options.slotId, options.scheduledAt);
+  if (!scheduledAt) {
+    throw new Error("Choose a consultation time");
+  }
+
+  const open = await prisma.consultationBooking.findFirst({
+    where: {
+      userId,
+      scheduledAt: { gte: new Date() },
+      status: { in: ["BOOKING_CONFIRMED", "BOOKING_RESCHEDULED"] },
+    },
+    select: { id: true },
+  });
+  if (open) {
+    throw new Error("You already have a consultation booked");
+  }
+
+  const slotCheck = await isSlotAvailable(scheduledAt);
+  if (!slotCheck.available) {
+    throw new Error(slotCheck.reason || "That time is no longer available");
+  }
+
+  const doctor = await pickAvailableConsultDoctor(scheduledAt);
+  if (!doctor) {
+    throw new Error("That time is no longer available");
+  }
+  const doctorName = `Dr. ${doctor.firstName} ${doctor.lastName}`.trim();
+
+  const member = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      phone: true,
+      role: true,
+    },
+  });
+  if (!member || member.role !== "MEMBER") {
+    throw new Error("Member not found");
+  }
+
+  const booking = await prisma.$transaction(async (tx) => {
+    const created = await tx.consultationBooking.create({
+      data: {
+        userId: member.id,
+        bookingType: "CONSULTATION",
+        scheduledAt,
+        duration: 30,
+        status: "BOOKING_CONFIRMED",
+        confirmedAt: new Date(),
+        notes: "Booked by the member from the doctor calendar",
+        doctorId: doctor.id,
+        doctorName,
+        appointmentType: "VIDEO_CONSULT",
+        patientPhone: member.phone,
+        holdExpiresAt: null,
+      },
+    });
+
+    await tx.bookingChangeLog.create({
+      data: {
+        bookingId: created.id,
+        action: "CREATED",
+        newAt: scheduledAt,
+        newDoctorId: doctor.id,
+        newStatus: "BOOKING_CONFIRMED",
+        reason: "Member booked from the doctor calendar",
+        changedByUserId: member.id,
+        changedByRole: "MEMBER",
+      },
+    });
+
+    return created;
+  });
+
+  await prisma.activityLog.create({
+    data: {
+      userId: member.id,
+      action: "BOOKING_CREATED",
+      entity: "consultation_booking",
+      entityId: booking.id,
+      details: {
+        memberId: member.id,
+        scheduledAt: scheduledAt.toISOString(),
+        bookingType: "CONSULTATION",
+        changedByRole: "MEMBER",
+      },
+    },
+  });
+
+  await syncConsultationScheduleNote(booking.id, member.id, {
+    scheduledAt,
+    doctorName,
+    doctorId: doctor.id,
+  });
+  await attachConsultationMeet(booking.id).catch(() => {
+    console.error("[telehealth] The video consultation link was not added");
+  });
+  await syncCalendarEventForBooking(booking.id);
+
+  if (member.email) {
+    const name = member.firstName || "there";
+    await notifyMember(
+      member.email,
+      name,
+      "Your Sanative consultation is booked",
+      `<p>Hi ${name},</p>
+       <p>Your doctor consultation is booked.</p>
+       <p><strong>Time:</strong> ${formatConsultationTime(scheduledAt)} (Sydney time)</p>
+       <p>This is a video consultation. Open your Sanative account and use Join consultation when the doctor starts. If you have questions, reply to this email or contact your care partner.</p>`
     );
   }
 

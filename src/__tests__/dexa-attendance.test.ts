@@ -38,7 +38,9 @@ describe("DEXA completion lives on booking details", () => {
     expect(staffHome).toContain('DEXA_PORTAL_HOME = "/admin/bookings"');
     expect(layout).not.toContain("DEXA attendance");
     expect(layout).toContain('{ href: "/admin/bookings", label: "Bookings"');
+    const attendance = readFileSync(join(process.cwd(), "src/lib/dexa/attendance.ts"), "utf8");
     expect(bookingsApi).toContain("markDexaAttendance");
+    expect(attendance).toContain("sendClinicStageSms");
     expect(bookingsApi).toContain("DEXA_CLINICIAN");
     expect(attendancePage).toContain('redirect(`/admin/bookings${suffix}`)');
   });

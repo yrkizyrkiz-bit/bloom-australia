@@ -78,13 +78,17 @@ export type UnifiedAvailabilityQuery = {
   windowDays?: number;
   staffMode?: boolean;
   requestUserId?: string | null;
+  /** Member calendar: return every open day in the range, not a 7-day checkout window. */
+  fullCalendar?: boolean;
 };
 
 export async function getUnifiedAvailability(query: UnifiedAvailabilityQuery = {}) {
   const appointmentType = query.appointmentType || "PHONE_CONSULT";
   const daysAhead = query.daysAhead ?? 14;
   const dayOffset = Math.max(0, query.dayOffset ?? 0);
-  const windowDays = Math.min(7, Math.max(1, query.windowDays ?? 2));
+  const windowDays = query.fullCalendar
+    ? Math.min(daysAhead, Math.max(1, query.windowDays ?? daysAhead))
+    : Math.min(7, Math.max(1, query.windowDays ?? 2));
   const staffMode = Boolean(query.staffMode);
   const requestUserId = query.requestUserId?.trim() || null;
 

@@ -46,12 +46,12 @@ export async function loadMemberCareJourney(userId: string): Promise<MemberCareJ
     loadVisits(userId),
     countClosedConsults(userId),
   ]);
-  const steps = presentMemberJourneySteps(
-    attachVisits(
+  const steps = attachVisits(
+    presentMemberJourneySteps(
       live.map((step) => toStepView(step, resultsReady)),
-      visits
+      closedConsults
     ),
-    closedConsults
+    visits
   );
   return {
     publishedAt: journey.publishedAt.toISOString(),

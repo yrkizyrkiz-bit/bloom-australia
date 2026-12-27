@@ -22,6 +22,7 @@ import type { Vo2Slot } from "@/lib/vo2/availability-types";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import { SANATIVE_LEGAL } from "@/lib/legal/constants";
+import { isVisitStillCurrent } from "@/lib/appointments/visit-window";
 import { cn } from "@/lib/utils";
 
 function formatWhen(iso: string, timezone?: string | null) {
@@ -90,6 +91,11 @@ export function Vo2BookView() {
   const openBooked =
     Boolean(status?.appointment) &&
     (status?.appointment?.status === "SCHEDULED" || status?.appointment?.status === "CONFIRMED");
+  const visitStillCurrent = Boolean(
+    status?.appointment &&
+      isVisitStillCurrent(status.appointment.scheduledAt, status.appointment.durationMinutes)
+  );
+  const awaitingAttendance = openBooked && !visitStillCurrent;
   const when = useMemo(
     () => (status?.appointment ? formatWhen(status.appointment.scheduledAt) : null),
     [status?.appointment]
@@ -216,8 +222,10 @@ export function Vo2BookView() {
             {reportReady
               ? "Your assessment report is ready. Open it anytime from Insights."
               : assessmentCompleted
-                ? "Your assessment is complete. Results will appear once your care team uploads the report."
-                : "Book your 90-minute assessment at a clinic near you."}
+                ? "Your assessment is complete. Your report is in review."
+                : awaitingAttendance
+                  ? "Your assessment time has passed. Your care team will update this record once attendance is marked."
+                  : "Book your 90-minute assessment at a clinic near you."}
           </p>
         </div>
       </div>
@@ -268,14 +276,34 @@ export function Vo2BookView() {
               )}
             >
               <span className="inline-flex w-fit rounded-full bg-[#5c7a52]/15 px-3 py-1 text-xs font-medium text-[#34412f]">
-                Completed
+                Report in review
               </span>
               <h2 className="mt-3 font-serif text-2xl leading-tight tracking-tight">
                 Your assessment on {when.day} is complete.
               </h2>
               <p className="mt-3 text-sm text-[#5c7a52]">
-                Your care team will upload the report when it is ready.
+                Your report is in review. Your care team will upload it when it is ready.
               </p>
+            </section>
+          ) : awaitingAttendance && status.appointment && when ? (
+            <section
+              className={cn(
+                "rounded-[28px] border border-[#e6ebe3] border-t-[3px] border-t-[#5c7a52] bg-gradient-to-br from-[#f4f7f2] via-[#f8f4ec] to-[#eef3ea] p-5 text-[#34412f] sm:p-6",
+                cardShadow
+              )}
+            >
+              <span className="inline-flex w-fit rounded-full bg-[#5c7a52]/15 px-3 py-1 text-xs font-medium text-[#34412f]">
+                Waiting for clinic
+              </span>
+              <h2 className="mt-3 font-serif text-2xl leading-tight tracking-tight">
+                Your assessment on {when.day} is waiting for the clinic to update.
+              </h2>
+              <p className="mt-3 text-sm text-[#5c7a52]">
+                Your care team will update this record once attendance is marked. Message them if you need to rebook.
+              </p>
+              <Button asChild className="mt-5 rounded-full bg-[#34412f] text-[#f8f4ec] hover:bg-[#2c3628]">
+                <Link href={MEMBER_ROUTES.careTeam}>Message care team</Link>
+              </Button>
             </section>
           ) : openBooked && status.appointment && when ? (
             <section
@@ -414,24 +442,22 @@ export function Vo2BookView() {
           <ol className="mt-4 space-y-3">
             <ProgressStep
               active={!assessmentCompleted && !reportReady}
-              title={
-                assessmentCompleted || reportReady
-                  ? "Assessment completed"
-                  : openBooked
-                    ? "Assessment booked"
-                    : "Book your assessment"
-              }
+              done={assessmentCompleted || reportReady}
+              title={openBooked || assessmentCompleted || reportReady ? "Assessment booked" : "Book your assessment"}
               detail={
-                (assessmentCompleted || reportReady) && when
-                  ? when.day
-                  : openBooked && when
-                    ? when.day
-                    : "Choose a time"
+                (openBooked || assessmentCompleted || reportReady) && when ? when.day : "Choose a time"
               }
             />
             <ProgressStep
+              done={assessmentCompleted || reportReady}
+              title="Assessment done"
+              detail={assessmentCompleted || reportReady ? "Attendance confirmed" : undefined}
+              muted={!assessmentCompleted && !reportReady}
+            />
+            <ProgressStep
               active={assessmentCompleted && !reportReady}
-              title="Get your results"
+              done={reportReady}
+              title="Report in review"
               detail={
                 reportReady
                   ? "Report uploaded"
@@ -444,7 +470,7 @@ export function Vo2BookView() {
             <ProgressStep
               active={reportReady}
               done={reportReady}
-              title="VO2 Max report"
+              title="Report ready"
               detail={reportReady ? "Ready to view" : undefined}
               muted={!reportReady}
             />
@@ -504,7 +530,7 @@ function ProgressStep({
           {title}
         </p>
         {detail ? <p className="mt-0.5 text-xs text-[#5c7a52]">{detail}</p> : null}
-        {active ? (
+        {active || done ? (
           <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#5c7a52]">
             <CheckCircle2 className="h-3 w-3" aria-hidden />
             {done ? "Completed" : "Current"}
