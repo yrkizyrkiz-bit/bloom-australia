@@ -2,8 +2,6 @@ import { prisma } from "@/lib/prisma";
 import { sendAndLogSMS } from "@/lib/sms";
 import { dexaBookHref } from "@/lib/dexa/fulfilment-shared";
 import { vo2BookHref } from "@/lib/vo2/fulfilment-shared";
-import { DEXA_PREPARE } from "@/lib/dexa/prepare-copy";
-import { VO2_PREPARE } from "@/lib/vo2/prepare-copy";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 
 export const CLINIC_SMS_ZONE = "Australia/Sydney";
@@ -12,8 +10,6 @@ export type ClinicSmsService = "dexa" | "vo2";
 export type ClinicSmsKind =
   | "booked"
   | "rescheduled"
-  | "night_before"
-  | "hour_ahead"
   | "in_review"
   | "ready"
   | "missed"
@@ -42,11 +38,6 @@ function bookPath(service: ClinicSmsService, appointmentId?: string | null): str
 
 function reportPath(service: ClinicSmsService): string {
   return service === "dexa" ? MEMBER_ROUTES.dexaReport : MEMBER_ROUTES.vo2Report;
-}
-
-function prepLines(service: ClinicSmsService): string[] {
-  const prepare = service === "dexa" ? DEXA_PREPARE : VO2_PREPARE;
-  return [prepare.arrival, ...prepare.steps];
 }
 
 /** Clinic visit time in the same confirmation style members already recognise. */
@@ -92,27 +83,6 @@ export function buildClinicStageSms(input: Omit<ClinicStageSmsInput, "userId">):
       location ? `\n${location}` : "",
       "",
       "Please review your preparation instructions in the Sanative app today. Some steps start the day before, and are critical to getting accurate results and keeping your appointment on track.",
-      "",
-      `Open: ${bookUrl}`,
-    ]
-      .filter((line, index, lines) => line !== "" || lines[index - 1] !== "")
-      .join("\n")
-      .trim();
-  }
-
-  if (input.kind === "night_before" || input.kind === "hour_ahead") {
-    const lead =
-      input.kind === "night_before"
-        ? `Your ${name} is tomorrow.`
-        : `Your ${name} is in about an hour.`;
-    return [
-      lead,
-      "",
-      when,
-      location ? `\n${location}` : "",
-      "",
-      "Prep:",
-      ...prepLines(input.service).map((step) => `- ${step}`),
       "",
       `Open: ${bookUrl}`,
     ]

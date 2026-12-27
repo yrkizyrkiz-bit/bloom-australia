@@ -14,9 +14,6 @@
   directory = "netlify/functions"
   node_bundler = "nft"
 
-[functions."clinic-visit-reminders"]
-  schedule = "*/15 * * * *"
-
 [functions."holistic-health-report-background"]
   # Prisma engines and the DEXA prompt must ship with the background job.
   background = true

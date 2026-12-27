@@ -20,10 +20,6 @@
     {
       "path": "/api/cron/vo2-attendance",
       "schedule": "0 8 * * *"
-    },
-    {
-      "path": "/api/cron/clinic-visit-reminders",
-      "schedule": "*/15 * * * *"
     }
   ],
   "functions": {
@@ -40,9 +36,6 @@
       "maxDuration": 60
     },
     "src/app/api/cron/vo2-attendance/route.ts": {
-      "maxDuration": 60
-    },
-    "src/app/api/cron/clinic-visit-reminders/route.ts": {
       "maxDuration": 60
     },
     "src/app/api/admin/dexa/[userId]/draft/route.ts": {
