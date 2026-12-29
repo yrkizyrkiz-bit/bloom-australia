@@ -39,6 +39,9 @@ export interface ValdReportView {
   documents: Array<{ index: number; fileName: string }>;
   /** YYYY-MM-DD the report was added to the file. */
   importedOn: string;
+  state: string;
+  publishedAt: string | null;
+  reviewerId: string | null;
 }
 
 type ServiceResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number };
@@ -86,7 +89,15 @@ function storedFiles(value: Prisma.JsonValue | null): StoredValdFile[] {
 }
 
 function toView(
-  row: { id: string; report: Prisma.JsonValue; files: Prisma.JsonValue | null; createdAt: Date },
+  row: {
+    id: string;
+    report: Prisma.JsonValue;
+    files: Prisma.JsonValue | null;
+    createdAt: Date;
+    state?: string | null;
+    publishedAt?: Date | null;
+    reviewerId?: string | null;
+  },
   audience: "staff" | "member"
 ): ValdReportView | null {
   // A saved report is never refused for its date, so "today" is set far ahead.
@@ -100,14 +111,29 @@ function toView(
       audience === "staff" || file.memberMayDownload ? [{ index, fileName: file.fileName }] : []
     ),
     importedOn: row.createdAt.toISOString().slice(0, 10),
+    state: row.state ?? "published",
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+    reviewerId: row.reviewerId ?? null,
   };
 }
 
-const VIEW_FIELDS = { id: true, report: true, files: true, createdAt: true } as const;
+const VIEW_FIELDS = {
+  id: true,
+  report: true,
+  files: true,
+  createdAt: true,
+  state: true,
+  publishedAt: true,
+  reviewerId: true,
+} as const;
 
-async function list(userId: string, audience: "staff" | "member"): Promise<ValdReportView[]> {
+async function list(
+  userId: string,
+  audience: "staff" | "member",
+  options?: { publishedOnly?: boolean }
+): Promise<ValdReportView[]> {
   const rows = await prisma.valdReport.findMany({
-    where: { userId },
+    where: options?.publishedOnly ? { userId, state: "published" } : { userId },
     orderBy: { reportDate: "desc" },
     select: VIEW_FIELDS,
   });
@@ -123,20 +149,21 @@ export function listValdReports(userId: string): Promise<ValdReportView[]> {
 }
 
 /**
- * The member's own view. The original PDF is offered only when the birth date on it matched
- * theirs at import, so a member is never handed a PDF that names someone else.
+ * The member's own view of published reports. The original PDF is offered only when the birth
+ * date on it matched theirs at import, so a member is never handed a PDF that names someone else.
  */
 export function listMemberValdReports(userId: string): Promise<ValdReportView[]> {
-  return list(userId, "member");
+  return list(userId, "member", { publishedOnly: true });
 }
 
-/** Save a report staff have checked. The PDF is read again here, so only a VALD report is stored. */
+/** Save a report staff have checked. A new import stays unpublished until staff publish it. */
 export async function createValdReport(input: {
   userId: string;
   /** Null when the report was loaded by a script, not by a signed-in staff member. */
   staffUserId: string | null;
   report: unknown;
   files: readonly ValdSourceFile[];
+  publish?: boolean;
 }): Promise<ServiceResult<ValdReportView>> {
   const checked = checkValdReport(input.report);
   if (!checked.ok) return { ok: false, error: checked.error, status: 400 };
@@ -195,6 +222,7 @@ export async function createValdReport(input: {
   }
 
   try {
+    const publish = input.publish === true;
     const row = await prisma.valdReport.create({
       data: {
         id,
@@ -203,6 +231,9 @@ export async function createValdReport(input: {
         report: report as unknown as Prisma.InputJsonValue,
         files: stored as unknown as Prisma.InputJsonValue,
         importedByUserId: input.staffUserId,
+        state: publish ? "published" : "extracted",
+        publishedAt: publish ? new Date() : null,
+        reviewerId: publish ? input.staffUserId : null,
       },
       select: VIEW_FIELDS,
     });
@@ -212,6 +243,37 @@ export async function createValdReport(input: {
   } catch {
     await removeObjects(stored);
     return { ok: false, error: "We could not save that report", status: 500 };
+  }
+}
+
+/** Publish a checked VALD report so the member can see the results and the Insights report. */
+export async function publishValdReport(input: {
+  userId: string;
+  reportId: string;
+  reviewerId: string | null;
+}): Promise<ServiceResult<ValdReportView>> {
+  const row = await prisma.valdReport.findFirst({
+    where: { id: input.reportId, userId: input.userId },
+    select: { id: true, state: true },
+  });
+  if (!row) return { ok: false, error: "We could not find that report", status: 404 };
+  if (row.state === "published") return { ok: false, error: "This report is already published.", status: 409 };
+
+  try {
+    const updated = await prisma.valdReport.update({
+      where: { id: row.id },
+      data: {
+        state: "published",
+        publishedAt: new Date(),
+        reviewerId: input.reviewerId,
+      },
+      select: VIEW_FIELDS,
+    });
+    const view = toView(updated, "staff");
+    if (!view) throw new Error("Saved report could not be read back");
+    return { ok: true, value: view };
+  } catch {
+    return { ok: false, error: "We could not publish that report", status: 500 };
   }
 }
 
@@ -234,7 +296,7 @@ export async function readValdReportFile(
   audience: "staff" | "member"
 ): Promise<ServiceResult<{ fileName: string; contentType: string; bytes: Uint8Array }>> {
   const row = await prisma.valdReport.findFirst({
-    where: { id: reportId, userId },
+    where: audience === "member" ? { id: reportId, userId, state: "published" } : { id: reportId, userId },
     select: { files: true },
   });
   const file = row ? storedFiles(row.files)[index] : undefined;

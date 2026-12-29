@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireDoctorOrAdmin } from "@/lib/auth/require-clinical-staff";
-import { assertCanPresentMember, loadConsultResults, saveConsultServices } from "@/lib/doctor/consult-results-service";
+import {
+  assertCanPresentMember,
+  loadConsultResults,
+  publishConsultActionPlan,
+  saveConsultServices,
+} from "@/lib/doctor/consult-results-service";
 
 type RouteContext = { params: Promise<{ userId: string }> };
 
@@ -26,8 +31,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const serviceIds = Array.isArray(body?.serviceIds) ? body.serviceIds.filter((id: unknown) => typeof id === "string") : [];
   try {
     await assertCanPresentMember(auth, userId);
+    if (body?.publish === true) {
+      const published = await publishConsultActionPlan(userId, auth.userId, serviceIds);
+      return NextResponse.json(published);
+    }
     const saved = await saveConsultServices(userId, auth.userId, serviceIds);
-    return NextResponse.json({ serviceIds: saved });
+    return NextResponse.json(saved);
   } catch (error) {
     const message = error instanceof Error ? error.message : "The action plan could not be updated";
     return NextResponse.json({ error: message }, { status: 400 });

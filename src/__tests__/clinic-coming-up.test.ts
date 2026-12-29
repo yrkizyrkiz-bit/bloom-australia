@@ -65,6 +65,26 @@ describe("clinic coming up", () => {
     expect(clinicComingUpAdvice("Maria", tasks[0]!, dexaBooked, vo2Booked)).toBe("");
   });
 
+  it("adds paid consults that still need booking or arranging", () => {
+    const tasks = clinicComingUpTasks(null, null, {
+      doctorConsult: {
+        purchased: true,
+        needsBooking: true,
+        reminderId: "doc-1",
+        bookHref: "/dashboard/consult/book",
+        title: "Doctor Consult",
+      },
+      nutritionConsult: {
+        purchased: true,
+        needsBooking: true,
+        reminderId: "nut-1",
+        bookHref: "/dashboard/care-team",
+        title: "Nutrition Consult",
+      },
+    });
+    expect(tasks.map((task) => task.id)).toEqual(["doctor-consult-book", "nutrition-consult-arrange"]);
+  });
+
   it("keeps DEXA first when that visit is sooner", () => {
     const laterVo2 = {
       ...vo2Booked,

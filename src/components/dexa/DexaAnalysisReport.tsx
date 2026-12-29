@@ -22,6 +22,7 @@ import { DEXA_SPEC_CATEGORY_LABEL, DEXA_SPEC_CATEGORY_ORDER, specMetricsForCateg
 import { categoryCounts } from "@/lib/dexa/spec-metrics";
 import type { DexaSpecAnalysis, DexaSpecCategory, DexaSpecMetric } from "@/lib/dexa/spec-types";
 import type { DexaScanView } from "@/lib/dexa/service";
+import { HealthCheckReportLink } from "@/components/portal/health-check/HealthCheckReportLink";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import { cn } from "@/lib/utils";
 
@@ -173,6 +174,9 @@ export function DexaAnalysisReport({ closeHref = MEMBER_ROUTES.reports }: { clos
 
   return (
     <div className="-mx-4 -mt-6 bg-[#f4f4f2] sm:-mx-6 lg:-mx-8">
+      <div className="px-6 pt-4">
+        <HealthCheckReportLink />
+      </div>
       <Link
         href={closeHref}
         className="fixed right-4 top-20 z-40 flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-800 shadow-md md:top-6"

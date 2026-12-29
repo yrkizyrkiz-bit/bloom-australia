@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -243,7 +243,9 @@ export default function WomensHealthReportsPage() {
           </p>
         </CardHeader>
         <CardContent>
-          <GeneratedAIReportPanel />
+          <Suspense fallback={<p className="text-sm text-muted-foreground">Loading your report...</p>}>
+            <GeneratedAIReportPanel />
+          </Suspense>
         </CardContent>
       </Card>
 

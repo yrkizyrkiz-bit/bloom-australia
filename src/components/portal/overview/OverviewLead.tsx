@@ -26,10 +26,12 @@ import {
   type HealthCheckMembershipStatus,
 } from "@/lib/portal/health-check-membership-shared";
 import { clinicComingUpAdvice, clinicComingUpTasks } from "@/lib/portal/clinic-coming-up";
+import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
 import { markDexaResultsViewed, readDexaResultsViewed } from "@/lib/portal/dexa-results-viewed";
 import { markVo2ResultsViewed, readVo2ResultsViewed } from "@/lib/portal/vo2-results-viewed";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import type { OverviewStyle } from "@/lib/portal/overview-style";
+import type { HomeGoalCard } from "@/lib/portal/home-client-cache";
 import { getProgressColor, getScoreColor } from "@/lib/healthTestScoring";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +57,9 @@ type OverviewLeadProps = {
   dexaStatus: DexaFulfilmentStatus | null;
   vo2Status: Vo2FulfilmentStatus | null;
   healthCheckStatus?: HealthCheckMembershipStatus | null;
+  doctorConsultStatus?: ConsultFulfilmentStatus | null;
+  nutritionConsultStatus?: ConsultFulfilmentStatus | null;
+  goals?: HomeGoalCard[];
 };
 
 const CATEGORY_ICONS: Record<string, typeof Heart> = {
@@ -130,6 +135,9 @@ export function OverviewLead({
   dexaStatus,
   vo2Status,
   healthCheckStatus = null,
+  doctorConsultStatus = null,
+  nutritionConsultStatus = null,
+  goals = [],
 }: OverviewLeadProps) {
   const { user } = useAuth();
   const [style] = useOverviewStyle(user?.id);
@@ -154,6 +162,8 @@ export function OverviewLead({
       // Hold the ready row until this browser has checked whether it was already opened.
       dexaResultsViewed: dexaResultsViewed !== false,
       vo2ResultsViewed: vo2ResultsViewed !== false,
+      doctorConsult: doctorConsultStatus,
+      nutritionConsult: nutritionConsultStatus,
     });
     const renewTask = healthCheckComingUpTask(healthCheckStatus);
     const leadTasks = [...clinicTasks, ...(renewTask ? [renewTask] : [])];
@@ -171,8 +181,8 @@ export function OverviewLead({
     );
     const others = rest.filter((task) => task !== consult);
     const merged = [...leadTasks, ...(consult ? [consult] : []), ...others];
-    // Keep a doctor-consult Book row on Coming up even when clinic visits fill the first two slots.
-    const limit = consult && leadTasks.length >= 2 ? 3 : 2;
+    // Keep paid Clinic rows on Coming up, including both consults, even when DEXA and VO2 fill the first slots.
+    const limit = Math.max(leadTasks.length, consult && leadTasks.length >= 2 ? 3 : 2);
     const tasks = merged.slice(0, limit);
     const advice = renewTask && leadTasks[0]?.id === "membership-renew"
       ? `${firstName}, your Sanative membership is due for renewal.`
@@ -180,7 +190,7 @@ export function OverviewLead({
         ? clinicComingUpAdvice(firstName, clinicTasks[0], dexa, vo2, clinicTasks)
         : base.advice;
     return { advice, tasks };
-  }, [dexaStatus, dexaResultsViewed, firstName, healthCheckStatus, journeyLoading, steps, vo2Status, vo2ResultsViewed]);
+  }, [dexaStatus, dexaResultsViewed, doctorConsultStatus, firstName, healthCheckStatus, journeyLoading, nutritionConsultStatus, steps, vo2Status, vo2ResultsViewed]);
 
   const ageGap =
     biologicalAge != null && chronologicalAge != null
@@ -402,7 +412,100 @@ export function OverviewLead({
           </section>
         </div>
       </div>
+
+      <div className="grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
+        <HomeGeorgeCard
+          label="Action plan"
+          href={`${MEMBER_ROUTES.journey}#action-plan`}
+          action="Open action plan"
+          style={style}
+          empty="Your care team has not added services to this plan yet."
+          items={(journey?.actionPlan.services ?? []).map((service) => ({
+            id: service.id,
+            title: service.name,
+          }))}
+        />
+        <HomeGeorgeCard
+          label="Goals"
+          href={MEMBER_ROUTES.plans}
+          action="Open goals"
+          style={style}
+          empty="No goals set yet."
+          items={goals.map((goal) => ({
+            id: goal.id,
+            title: goal.plainEnglish,
+          }))}
+        />
+      </div>
     </div>
+  );
+}
+
+function HomeGeorgeCard({
+  label,
+  href,
+  action,
+  style,
+  empty,
+  items,
+}: {
+  label: string;
+  href: string;
+  action: string;
+  style: OverviewStyle;
+  empty: string;
+  items: Array<{ id: string; title: string }>;
+}) {
+  const dark = style === "dark";
+  const cardShadow = dark ? DARK_SHADOW : LIGHT_SHADOW;
+  const rowClass = dark
+    ? "coming-up-task flex items-center justify-between gap-3 rounded-2xl border border-white/15 px-3 py-2.5 shadow-[0_10px_24px_-20px_rgba(0,0,0,0.45)]"
+    : "flex items-center justify-between gap-3 rounded-2xl border border-[#e6ebe3]/80 bg-white/70 px-3 py-2.5";
+  const darkTaskStyle = dark
+    ? { backgroundColor: "#3a0a0a", backgroundImage: DARK_COMING_UP_TASK }
+    : undefined;
+  return (
+    <section
+      className={cn(
+        "coming-up-card relative flex min-h-[13.25rem] flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
+        cardShadow,
+        dark
+          ? "border border-[#1f6f68] text-white"
+          : "border border-[#e6ebe3] bg-gradient-to-br from-[#e6ebe3] to-[#cdd8c6] text-[#34412f]"
+      )}
+      style={dark ? { backgroundColor: "#3a0a0a", backgroundImage: DARK_COMING_UP_CARD } : undefined}
+    >
+      {dark ? <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-[#e10600]" /> : null}
+      <span
+        className={cn(
+          "inline-flex w-fit shrink-0 rounded-full px-3 py-1 text-[11px] font-medium tracking-wide",
+          dark ? "bg-[#e10600] text-white" : "bg-[#5c7a52]/20 text-[#2c3628]"
+        )}
+      >
+        {label}
+      </span>
+      <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+        {items.length ? (
+          <ul className="flex flex-col gap-1.5">
+            {items.map((item) => (
+              <li key={item.id} className={rowClass} style={darkTaskStyle}>
+                <span className={cn("coming-up-title block text-sm font-medium", dark ? "text-white" : "text-[#2c3628]")}>
+                  {item.title}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={cn("text-sm", dark ? "text-white" : "text-[#2c3628]")}>{empty}</p>
+        )}
+      </div>
+      <Link
+        href={href}
+        className={cn("mt-4 text-sm font-medium", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}
+      >
+        {action}
+      </Link>
+    </section>
   );
 }
 

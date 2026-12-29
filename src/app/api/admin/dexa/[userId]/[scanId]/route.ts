@@ -150,7 +150,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         userId,
         intent: "RESULTS_READY",
         title: "Your DEXA analysis is ready",
-        message: "Your reviewed DEXA analysis is ready to view.",
+        message: "Your DEXA results are in Results, and your DEXA report is ready under Insights.",
         actionUrl: "/dashboard/reports/dexa",
       }).catch(() => undefined);
       await sendClinicStageSms({

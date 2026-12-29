@@ -23,6 +23,7 @@ import {
 } from "@/lib/goal-deduplication";
 import { defaultNextReviewDate } from "@/lib/goal-review";
 import { calculateGoalProgress } from "@/lib/goal-display";
+import { defaultGoalPlainEnglish } from "@/lib/goals/plain-english";
 import { GoalReviewDialog } from "@/components/dashboard/GoalReviewDialog";
 import { HealthGoalCard } from "@/components/dashboard/HealthGoalCard";
 import { HealthCheckCard } from "@/components/portal/journey/HealthCheckCard";
@@ -68,6 +69,7 @@ interface Goal {
   targetDate: string;
   status: string;
   notes?: string;
+  plainEnglish?: string | null;
   createdAt: string;
   effectiveCurrentValue?: number;
   latestResult?: {
@@ -93,11 +95,13 @@ export default function GoalsPage() {
   const [targetValue, setTargetValue] = useState<string>("");
   const [targetDate, setTargetDate] = useState<string>(defaultNextReviewDate(3));
   const [notes, setNotes] = useState<string>("");
+  const [plainEnglish, setPlainEnglish] = useState<string>("");
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [editTargetDate, setEditTargetDate] = useState<string>("");
   const [editTargetValue, setEditTargetValue] = useState<string>("");
   const [editNotes, setEditNotes] = useState<string>("");
+  const [editPlainEnglish, setEditPlainEnglish] = useState<string>("");
   const [deletingGoal, setDeletingGoal] = useState<Goal | null>(null);
   const [reviewingGoal, setReviewingGoal] = useState<Goal | null>(null);
 
@@ -172,6 +176,22 @@ export default function GoalsPage() {
     }
   }, [attentionOnly, selectedBiomarker, attentionBiomarkerIds]);
 
+  useEffect(() => {
+    if (!selectedBiomarker || !targetValue || plainEnglish.trim()) return;
+    const biomarker = getBiomarkerById(selectedBiomarker);
+    if (!biomarker) return;
+    const latest = resultsData?.results?.find((result) => result.biomarkerId === selectedBiomarker);
+    setPlainEnglish(
+      defaultGoalPlainEnglish({
+        biomarkerId: selectedBiomarker,
+        name: biomarker.shortName || biomarker.name,
+        currentValue: latest?.value ?? 0,
+        targetValue: parseFloat(targetValue),
+        unit: biomarker.ranges[gender].unit,
+      })
+    );
+  }, [gender, plainEnglish, resultsData?.results, selectedBiomarker, targetValue]);
+
   const calculateProgress = (goal: Goal) =>
     calculateGoalProgress(
       goal.startValue,
@@ -210,6 +230,7 @@ export default function GoalsPage() {
           startDate: new Date().toISOString(),
           targetDate: new Date(targetDate).toISOString(),
           notes: notes || undefined,
+          plainEnglish: plainEnglish || undefined,
         }),
       });
 
@@ -228,6 +249,7 @@ export default function GoalsPage() {
       setTargetValue("");
       setTargetDate(defaultNextReviewDate(3));
       setNotes("");
+      setPlainEnglish("");
       fetchGoals(); // Refresh goals list
     } catch (error) {
       console.error("Error creating goal:", error);
@@ -262,6 +284,7 @@ export default function GoalsPage() {
     setEditTargetDate(new Date(goal.targetDate).toISOString().split("T")[0]);
     setEditTargetValue(String(goal.targetValue));
     setEditNotes(goal.notes || "");
+    setEditPlainEnglish(goal.plainEnglish || "");
   };
 
   const handleSaveGoalEdits = async () => {
@@ -279,6 +302,7 @@ export default function GoalsPage() {
           targetValue: parseFloat(editTargetValue),
           targetDate: editTargetDate,
           notes: editNotes || null,
+          plainEnglish: editPlainEnglish || null,
         }),
       });
 
@@ -458,6 +482,18 @@ export default function GoalsPage() {
                       />
                       <p className="text-xs text-muted-foreground">
                         When to check progress and mark achieved or schedule the next review
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Plain English</Label>
+                      <Input
+                        placeholder="Improve iron level"
+                        value={plainEnglish}
+                        onChange={(e) => setPlainEnglish(e.target.value)}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        This sentence appears on Home.
                       </p>
                     </div>
 
@@ -687,6 +723,15 @@ export default function GoalsPage() {
                 value={editTargetDate}
                 onChange={e => setEditTargetDate(e.target.value)}
                 min={new Date().toISOString().split("T")[0]}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-goal-plain-english">Plain English</Label>
+              <Input
+                id="edit-goal-plain-english"
+                placeholder="Improve iron level"
+                value={editPlainEnglish}
+                onChange={(e) => setEditPlainEnglish(e.target.value)}
               />
             </div>
             <div className="grid gap-2">

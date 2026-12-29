@@ -21,6 +21,7 @@ export function MemberValdPanel({ userId, refreshKey, onImport }: MemberValdPane
   const [reports, setReports] = useState<ValdReportView[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -37,6 +38,28 @@ export function MemberValdPanel({ userId, refreshKey, onImport }: MemberValdPane
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+
+  const publish = async (report: ValdReportView) => {
+    if (publishing || removing) return;
+    setPublishing(report.id);
+    try {
+      const response = await fetch(
+        `/api/admin/vald/${encodeURIComponent(userId)}/${encodeURIComponent(report.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "publish" }),
+        }
+      );
+      if (!response.ok) throw new Error("publish failed");
+      toast.success("VALD results published to the member");
+      await load();
+    } catch {
+      toast.error("We could not publish that report");
+    } finally {
+      setPublishing(null);
+    }
+  };
 
   const remove = async (report: ValdReportView) => {
     if (removing) return;
@@ -69,9 +92,9 @@ export function MemberValdPanel({ userId, refreshKey, onImport }: MemberValdPane
             VALD
           </CardTitle>
           <CardDescription>
-            Strength, power and balance reports, imported from the VALD report PDF. The member sees the
-            same report under Health, VALD. They can download the PDF only when the birth date on it
-            matched theirs at import.
+            Import the VALD PDF and check the numbers, then publish. After publish, the member sees the
+            numbers under Results, VALD, and the report under Insights. They can download the PDF only
+            when the birth date on it matched theirs at import.
           </CardDescription>
         </div>
         <Button type="button" onClick={onImport} className="gap-2">
@@ -103,11 +126,28 @@ export function MemberValdPanel({ userId, refreshKey, onImport }: MemberValdPane
               `/api/admin/vald/${encodeURIComponent(userId)}/${encodeURIComponent(report.id)}/files/${index}`
             }
             actions={(report) => (
+              <>
+                <p className="w-full text-sm text-muted-foreground">
+                  {report.state === "published"
+                    ? "Published. Results are under Results, VALD, and the report is under Insights."
+                    : "Numbers saved. Not published yet."}
+                </p>
+                {report.state !== "published" && (
+                  <Button
+                    type="button"
+                    className="h-10 gap-2 rounded-full"
+                    disabled={publishing !== null || removing !== null}
+                    onClick={() => void publish(report)}
+                  >
+                    {publishing === report.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                    Publish to member
+                  </Button>
+                )}
               <Button
                 type="button"
                 variant="outline"
                 className="h-10 gap-2 rounded-full text-red-700 hover:bg-red-50 hover:text-red-800"
-                disabled={removing !== null}
+                disabled={removing !== null || publishing !== null}
                 onClick={() => void remove(report)}
               >
                 {removing === report.id ? (
@@ -117,6 +157,7 @@ export function MemberValdPanel({ userId, refreshKey, onImport }: MemberValdPane
                 )}
                 Remove report
               </Button>
+              </>
             )}
           />
         )}

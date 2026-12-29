@@ -12,39 +12,53 @@ const STATUS_STYLE: Record<MemberStatus, string> = {
 };
 
 export function ConsultResultsBoard({ initial }: { initial: ConsultResultsPayload }) {
-  const [groupId, setGroupId] = useState<(typeof initial.groups)[number]["id"]>("musculoskeletal");
+  const [groupId, setGroupId] = useState<(typeof initial.groups)[number]["id"]>("cardiovascular");
   const [tab, setTab] = useState<"summary" | "markers">("summary");
   const [expanded, setExpanded] = useState(false);
   const [services, setServices] = useState(initial.services);
+  const [published, setPublished] = useState(initial.published);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const group = initial.groups.find((item) => item.id === groupId) ?? initial.groups[0];
   const shown = tab === "summary" && !expanded ? group.markers.slice(0, 5) : group.markers;
 
-  async function toggleService(id: string) {
-    const next = services.map((service) => (service.id === id ? { ...service, selected: !service.selected } : service));
-    setServices(next);
+  async function savePlan(next: typeof services, publish: boolean) {
     setSaving(true);
     setNotice(null);
     try {
       const response = await fetch(`/api/admin/doctor/results/${initial.userId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ serviceIds: next.filter((service) => service.selected).map((service) => service.id) }),
+        body: JSON.stringify({
+          serviceIds: next.filter((service) => service.selected).map((service) => service.id),
+          publish,
+        }),
       });
-      const data = (await response.json()) as { error?: string };
+      const data = (await response.json()) as { error?: string; published?: boolean };
       if (!response.ok) {
         setServices(services);
         setNotice(data.error || "The action plan could not be updated");
         return;
       }
-      setNotice("Saved to the member's action plan");
+      setPublished(Boolean(data.published));
+      setNotice(
+        publish
+          ? "Published to the member's action plan"
+          : "Saved to the draft. Publish when the member should see it."
+      );
     } catch {
       setServices(services);
       setNotice("The action plan could not be updated");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function toggleService(id: string) {
+    const next = services.map((service) => (service.id === id ? { ...service, selected: !service.selected } : service));
+    setServices(next);
+    setPublished(false);
+    await savePlan(next, false);
   }
 
   return (
@@ -74,6 +88,18 @@ export function ConsultResultsBoard({ initial }: { initial: ConsultResultsPayloa
 
         <div>
           <p className="text-xs text-[#5c6b57]">Share this window in the consultation · {initial.displayName}</p>
+          {initial.healthCheck ? (
+            <p className="mt-2 text-xs text-[#5c6b57]">
+              Linked to {initial.healthCheck.packageName}
+              {initial.healthCheck.resultDateKey ? ` · test ${initial.healthCheck.resultDateKey}` : ""}
+              {" · "}
+              <a href={initial.healthCheck.journeyHref} className="font-medium underline underline-offset-2">
+                Health journey
+              </a>
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-[#5c6b57]">No Health Check record is linked to this member yet.</p>
+          )}
           <div className="mt-4 grid gap-6 border-b border-[#e6ebe3] pb-6 md:grid-cols-[16rem_minmax(0,1fr)]">
             <div className="flex h-40 items-end rounded-sm bg-[#e6ebe3] p-4">
               <p className="font-serif text-lg text-[#34412f]">{group.label}</p>
@@ -147,13 +173,18 @@ export function ConsultResultsBoard({ initial }: { initial: ConsultResultsPayloa
 
             <section>
               <h2 className="text-sm font-semibold">Recommended services</h2>
-              <p className="mt-1 text-xs text-[#5c6b57]">Selected services appear on the member's action plan.</p>
+              <p className="mt-1 text-xs text-[#5c6b57]">
+                Ticks stay on the draft until you publish. The member sees the plan after Publish.
+              </p>
               <div className="mt-4 space-y-3">
                 {services.map((service) => (
                   <label key={service.id} className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-[#e6ebe3] bg-white px-4 py-3">
                     <span>
                       <span className="block text-sm font-medium">{service.name}</span>
                       <span className="mt-1 block text-xs text-[#5c6b57]">{service.priceLabel}</span>
+                      <span className="mt-1 block text-xs text-[#3d4f38]">
+                        {service.purchaseStatus === "purchased" ? "Purchased by member" : "Member pending purchase"}
+                      </span>
                     </span>
                     <input
                       type="checkbox"
@@ -165,6 +196,14 @@ export function ConsultResultsBoard({ initial }: { initial: ConsultResultsPayloa
                   </label>
                 ))}
               </div>
+              <button
+                type="button"
+                className="mt-4 rounded-full bg-[#1a1a1a] px-4 py-2 text-sm text-white disabled:opacity-50"
+                disabled={saving || published}
+                onClick={() => void savePlan(services, true)}
+              >
+                {published ? "Published" : "Publish"}
+              </button>
               {notice ? <p className="mt-3 text-xs text-[#3d4f38]">{notice}</p> : null}
             </section>
           </div>

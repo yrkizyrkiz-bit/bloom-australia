@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/portal/status/StatusBadge";
 import { URGENCY_LABEL } from "@/lib/biomarkers/status/vocabulary";
 import { downloadTextFile } from "@/lib/portal/download";
 import { biomarkerRoute, MEMBER_ROUTES } from "@/lib/portal/navigation";
+import type { HealthCheckRecordSummary } from "@/lib/health-check/fulfilment-shared";
 import {
   filterRecordGroups,
   parseRecordId,
@@ -75,6 +76,29 @@ export function RecordDetail({ recordId: rawRecordId }: { recordId: string }) {
   const [onlyOutOfRange, setOnlyOutOfRange] = useState(false);
 
   const record = state.status === "ready" ? state.record : null;
+  const [healthCheck, setHealthCheck] = useState<HealthCheckRecordSummary | null>(null);
+
+  useEffect(() => {
+    if (!recordId) {
+      setHealthCheck(null);
+      return;
+    }
+    const controller = new AbortController();
+    fetch(`/api/portal/health-check/by-date?date=${encodeURIComponent(recordId)}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return setHealthCheck(null);
+        const body = (await response.json()) as { record?: HealthCheckRecordSummary | null };
+        setHealthCheck(body.record ?? null);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setHealthCheck(null);
+      });
+    return () => controller.abort();
+  }, [recordId]);
   const focused = useMemo(() => {
     if (!record || !panelKey) return null;
     return record.groups.find((group) => group.key === panelKey) ?? null;
@@ -147,6 +171,28 @@ export function RecordDetail({ recordId: rawRecordId }: { recordId: string }) {
           </Button>
         }
       />
+
+      {healthCheck ? (
+        <p className="text-sm text-muted-foreground">
+          Linked to your{" "}
+          <Link href={healthCheck.recordHref} className="font-medium text-primary underline-offset-4 hover:underline">
+            Health Check record
+          </Link>
+          {healthCheck.doctorReportHref ? (
+            <>
+              {" "}
+              and{" "}
+              <Link
+                href={healthCheck.doctorReportHref}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                doctor report
+              </Link>
+            </>
+          ) : null}
+          .
+        </p>
+      ) : null}
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <CountTile label="Results" value={counts.tested} />

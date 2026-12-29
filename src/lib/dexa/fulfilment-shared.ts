@@ -43,7 +43,9 @@ export function isDexaServiceId(id: string | null | undefined): boolean {
 }
 
 export function serviceIdsIncludeDexa(serviceIds: readonly string[]): boolean {
-  return serviceIds.some((id) => isDexaServiceId(id) || id === "sanative-360");
+  return serviceIds.some(
+    (id) => isDexaServiceId(id) || id === "sanative-360" || id === "sanative-360-plus"
+  );
 }
 
 export function isDexaReminderText(title: string, description?: string | null): boolean {

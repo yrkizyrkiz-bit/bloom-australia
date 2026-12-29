@@ -2,7 +2,9 @@ import { grantEntitlement } from "@/lib/membership/entitlement-service";
 import { fulfilHealthCheckMembershipPurchase } from "@/lib/portal/health-check-membership";
 import {
   HEALTH_CHECK_SERVICE_ID,
+  SANATIVE_360_PLUS_SERVICE_ID,
   SANATIVE_360_SERVICE_ID,
+  isSanative360PackageId,
 } from "@/lib/portal/service-catalogue";
 import { addCalendarMonths } from "@/lib/portal/health-check-membership-shared";
 
@@ -10,7 +12,7 @@ const PACKAGE_ACCESS_MONTHS = 12;
 
 function serviceIdsIncludeHealthCheck(serviceIds: readonly string[]): boolean {
   return serviceIds.some(
-    (id) => id === HEALTH_CHECK_SERVICE_ID || id === SANATIVE_360_SERVICE_ID
+    (id) => id === HEALTH_CHECK_SERVICE_ID || isSanative360PackageId(id)
   );
 }
 
@@ -22,13 +24,19 @@ export async function ensurePackageFulfilmentAfterPurchase(input: {
 }): Promise<void> {
   if (!serviceIdsIncludeHealthCheck(input.serviceIds)) return;
 
-  const is360 = input.serviceIds.includes(SANATIVE_360_SERVICE_ID);
+  const is360Plus = input.serviceIds.includes(SANATIVE_360_PLUS_SERVICE_ID);
+  const is360 = is360Plus || input.serviceIds.includes(SANATIVE_360_SERVICE_ID);
   const action = is360 ? "purchase" : (input.healthCheckAction ?? "purchase");
+  const packageName = is360Plus
+    ? "Sanative 360 plus"
+    : is360
+      ? "Sanative 360"
+      : "Sanative Health Check";
 
   await fulfilHealthCheckMembershipPurchase({
     userId: input.userId,
     action,
-    packageName: is360 ? "Sanative 360" : "Sanative Health Check",
+    packageName,
   });
 
   if (is360) {
@@ -40,7 +48,9 @@ export async function ensurePackageFulfilmentAfterPurchase(input: {
       status: "ACTIVE",
       source: "PORTAL_PURCHASE",
       expiresAt,
-      notes: "Sanative 360: complete health and performance",
+      notes: is360Plus
+        ? "Sanative 360 plus: complete health and performance"
+        : "Sanative 360: complete health and performance",
     });
   }
 }

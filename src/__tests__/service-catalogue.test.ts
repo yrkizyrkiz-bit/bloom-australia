@@ -27,20 +27,42 @@ describe("service catalogue", () => {
     expect(SERVICE_CATALOGUE.map((service) => service.id)).toEqual([
       "health-check",
       "sanative-360",
+      "sanative-360-plus",
       "doctor-consult",
       "dexa-scan",
       "vo2-max",
       "nutrition-consult",
     ]);
-    expect(SERVICE_CATALOGUE.map((service) => service.priceAud)).toEqual([299, 1199, 199, 279, 449, 249]);
+    expect(SERVICE_CATALOGUE.map((service) => service.priceAud)).toEqual([299, 1599, 2999, 199, 279, 449, 249]);
     expect(serviceById("health-check")?.virginActivePriceAud).toBe(199);
-    expect(serviceById("sanative-360")?.virginActivePriceAud).toBe(699);
+    expect(serviceById("sanative-360")?.virginActivePriceAud).toBe(910);
+    expect(serviceById("sanative-360-plus")?.virginActivePriceAud).toBe(2600);
     expect(servicePriceAud(serviceById("health-check")!, true)).toBe(199);
-    expect(servicePriceAud(serviceById("sanative-360")!, true)).toBe(699);
+    expect(servicePriceAud(serviceById("sanative-360")!, true)).toBe(910);
+    expect(servicePriceAud(serviceById("sanative-360-plus")!, true)).toBe(2600);
     expect(quoteServices(["health-check"])?.amountAud).toBe(299);
     expect(quoteServices(["health-check"], { virginActiveMember: true })?.amountAud).toBe(199);
-    expect(quoteServices(["sanative-360"], { virginActiveMember: true })?.amountAud).toBe(699);
+    expect(quoteServices(["sanative-360"], { virginActiveMember: true })?.amountAud).toBe(910);
+    expect(quoteServices(["sanative-360-plus"])?.amountAud).toBe(2999);
     expect(expandPurchasedServiceIds(["sanative-360"])).toEqual(["sanative-360", "dexa-scan", "vo2-max"]);
+    expect(expandPurchasedServiceIds(["sanative-360-plus"])).toEqual([
+      "sanative-360-plus",
+      "dexa-scan",
+      "vo2-max",
+    ]);
+    expect(serviceById("health-check")?.sections[0]?.bullets.map((bullet) => bullet.text)).toEqual([
+      "Up to 85 biomarkers",
+      "Initial doctor referral, 15 minutes",
+      "Blood collection",
+      "Doctor consultation, 30 minutes",
+      "12-month app access",
+    ]);
+    expect(serviceById("sanative-360")?.sections[0]?.bullets.map((bullet) => bullet.text)).toContain(
+      "Personalised action plan"
+    );
+    expect(serviceById("sanative-360-plus")?.sections[0]?.bullets.map((bullet) => bullet.text)).toContain(
+      "Quarterly progress tracking"
+    );
     const source = read("src/lib/portal/service-catalogue.ts");
     expect(source).not.toMatch(/everlab/i);
     expect(source).not.toContain("10 to 30");
@@ -88,14 +110,16 @@ describe("service catalogue", () => {
     expect(serviceById("nutrition-consult")?.showAssistantRow).toBe(true);
     expect(serviceById("health-check")?.showAssistantRow).toBe(true);
     expect(serviceById("sanative-360")?.showAssistantRow).toBe(true);
+    expect(serviceById("sanative-360-plus")?.showAssistantRow).toBe(true);
     expect(assistantLabel("Doctor Consult")).toBe("Tell me about the Doctor Consult");
   });
 
   it("filters by category and search", () => {
-    expect(filterServices(SERVICE_CATALOGUE, "all", "").map((service) => service.id)).toHaveLength(6);
+    expect(filterServices(SERVICE_CATALOGUE, "all", "").map((service) => service.id)).toHaveLength(7);
     expect(filterServices(SERVICE_CATALOGUE, "packages", "").map((service) => service.id)).toEqual([
       "health-check",
       "sanative-360",
+      "sanative-360-plus",
     ]);
     expect(filterServices(SERVICE_CATALOGUE, "scans", "").map((service) => service.id)).toEqual(["dexa-scan"]);
     expect(filterServices(SERVICE_CATALOGUE, "consults", "").map((service) => service.id)).toEqual([
@@ -105,8 +129,10 @@ describe("service catalogue", () => {
     expect(filterServices(SERVICE_CATALOGUE, "other", "vo2").map((service) => service.id)).toEqual(["vo2-max"]);
     expect(filterServices(SERVICE_CATALOGUE, "blood", "")).toEqual([]);
     expect(filterServices(SERVICE_CATALOGUE, "all", "bone").map((service) => service.id)).toEqual([
-      "sanative-360",
       "dexa-scan",
+    ]);
+    expect(filterServices(SERVICE_CATALOGUE, "all", "quarterly").map((service) => service.id)).toEqual([
+      "sanative-360-plus",
     ]);
     expect(filterServices(SERVICE_CATALOGUE, "all", "no-such-service")).toEqual([]);
   });

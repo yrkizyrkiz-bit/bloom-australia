@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
 import { notifyMember } from "@/lib/notifications/member-notify";
 import { persistDerivedBiomarkersForUser } from "@/lib/persist-derived-biomarkers";
+import { attachResultsToHealthCheck } from "@/lib/health-check/fulfilment";
 import { isCatalogBiomarker } from "@/lib/catalog-biomarkers";
 import {
   resolveBiomarkerStatus,
@@ -379,6 +380,21 @@ export async function POST(request: NextRequest) {
     );
 
     console.log(`[Biomarker Results] Successfully saved ${createdResults.length} results for user ${user.firstName} ${user.lastName} (${duplicateResults.length} duplicates skipped)`);
+
+    const testedDays = new Map<string, { testedAt: Date; labReportId: string | null }>();
+    for (const result of createdResults) {
+      const key = result.testedAt.toISOString().slice(0, 10);
+      if (!testedDays.has(key)) {
+        testedDays.set(key, { testedAt: result.testedAt, labReportId: result.labReportId });
+      }
+    }
+    for (const day of testedDays.values()) {
+      await attachResultsToHealthCheck({
+        userId,
+        testedAt: day.testedAt,
+        labReportId: day.labReportId,
+      });
+    }
 
     const derivedPersist = await persistDerivedBiomarkersForUser(userId);
     if (derivedPersist.created > 0) {

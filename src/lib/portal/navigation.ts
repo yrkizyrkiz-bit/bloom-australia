@@ -35,8 +35,10 @@ export const MEMBER_ROUTES = {
 
   reports: "/dashboard/reports",
   trends: "/dashboard/reports/trends",
+  wholeHealth: "/dashboard/reports/whole-health",
   dexaReport: "/dashboard/reports/dexa",
   vo2Report: "/dashboard/reports/vo2",
+  valdReport: "/dashboard/reports/vald",
   timeline: "/dashboard/timeline",
   timelinePast: "/dashboard/timeline/past",
   journey: "/dashboard/journey",
@@ -45,6 +47,7 @@ export const MEMBER_ROUTES = {
   services: "/dashboard/services",
   dexaBook: "/dashboard/services/dexa-scan/book",
   vo2Book: "/dashboard/services/vo2-max/book",
+  healthCheckRecord: "/dashboard/services/health-check/record",
   consultBook: "/dashboard/consult/book",
   programIntake: "/dashboard/programs",
   supplements: "/dashboard/supplements",
@@ -232,7 +235,7 @@ export const HEALTH_TABS: readonly HealthTab[] = [
 ];
 
 export interface ReportsTab {
-  id: "reports" | "dexa" | "vo2" | "trends";
+  id: "reports" | "whole-health" | "dexa" | "vo2" | "vald" | "trends";
   label: string;
   href: string;
   requires?: NavRequirement;
@@ -241,10 +244,14 @@ export interface ReportsTab {
 /** Tabs inside Reports. Trends shows results, so it needs results access. */
 export const REPORTS_TABS: readonly ReportsTab[] = [
   { id: "reports", label: "Insights", href: MEMBER_ROUTES.reports },
+  // Open to every member: it is built from any result on file, not only blood tests.
+  { id: "whole-health", label: "Whole health report", href: MEMBER_ROUTES.wholeHealth },
   // Open to every member: a scan is enough, and the page explains itself when there is none.
   { id: "dexa", label: "DEXA report", href: MEMBER_ROUTES.dexaReport },
   // Open to every member: a fitness test is enough, and the page explains itself when there is none.
   { id: "vo2", label: "VO2 report", href: MEMBER_ROUTES.vo2Report },
+  // Open to every member: a strength and balance test is enough, and the page explains itself when there is none.
+  { id: "vald", label: "VALD report", href: MEMBER_ROUTES.valdReport },
   {
     id: "trends",
     label: "Trends and compare",
@@ -515,6 +522,10 @@ const FIXED_BREADCRUMBS: Readonly<Record<string, Breadcrumb>> = {
   [MEMBER_ROUTES.vo2Book]: {
     trail: [SECTION_CRUMB.overview],
     current: "VO2 Max & Physical Assessment",
+  },
+  [MEMBER_ROUTES.healthCheckRecord]: {
+    trail: [SECTION_CRUMB.overview],
+    current: "Sanative Health Check",
   },
   [MEMBER_ROUTES.consultBook]: {
     trail: [SECTION_CRUMB.timeline],

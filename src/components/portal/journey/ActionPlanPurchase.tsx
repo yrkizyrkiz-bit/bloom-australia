@@ -1,22 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { PrePaymentConsentCheckbox } from "@/components/legal/PrePaymentConsentCheckbox";
 import { PortalPaymentForm } from "@/components/portal/PortalPaymentForm";
 import { useAuth } from "@/contexts/AuthContext";
 import { ensurePrePaymentConsentRecorded } from "@/lib/legal/ensure-pre-payment-consent";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
-import { servicePath } from "@/lib/portal/service-catalogue";
+import { formatServicePrice, quoteServices } from "@/lib/portal/service-catalogue";
 import { serviceIdsIncludeDexa } from "@/lib/dexa/fulfilment-shared";
 import { serviceIdsIncludeVo2 } from "@/lib/vo2/fulfilment-shared";
 
-type PlanService = { id: string; name: string; priceLabel: string };
+type PlanService = { id: string; name: string; priceLabel: string; paid: boolean };
 
-/** Pay for one published service, or for every service on the action plan. */
+/** Pay for the unpaid ticked services on the published action plan. */
 export function ActionPlanPurchase({
   services,
   serviceIds,
@@ -28,13 +28,25 @@ export function ActionPlanPurchase({
 }) {
   const router = useRouter();
   const { user } = useAuth();
+  const unpaidServices = services.filter((service) => !service.paid);
+  const unpaidIds = unpaidServices.map((service) => service.id);
+  const planKey = `${serviceIds.join(",")}|${unpaidIds.join(",")}`;
+  const [selectedIds, setSelectedIds] = useState<string[]>(unpaidIds);
   const [consentChecked, setConsentChecked] = useState(false);
   const [savedCard, setSavedCard] = useState<{ brand: string; last4: string } | null>(null);
   const [cardReady, setCardReady] = useState(false);
   const [charging, setCharging] = useState(false);
-  const [paid, setPaid] = useState(false);
+  const [paid, setPaid] = useState(unpaidIds.length === 0);
   const [error, setError] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<{ clientSecret: string; paymentIntentId: string } | null>(null);
+
+  useEffect(() => {
+    setSelectedIds(unpaidIds);
+    setPaid(unpaidIds.length === 0);
+    setChallenge(null);
+    // unpaidIds is derived from planKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,8 +68,36 @@ export function ActionPlanPurchase({
     };
   }, []);
 
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedQuote = quoteServices(selectedIds);
+  const selectedTotalLabel = selectedQuote ? formatServicePrice(selectedQuote.amountAud) : null;
+  const payTotalLabel = selectedTotalLabel ?? (selectedIds.length === unpaidIds.length ? totalLabel : null);
+  const allPaid = unpaidIds.length === 0 || paid;
+
+  function toggleService(id: string, checked: boolean) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return unpaidIds.filter((serviceId) => next.has(serviceId));
+    });
+  }
+
+  async function afterPaid(ids: string[]) {
+    setPaid(true);
+    if (serviceIdsIncludeDexa(ids)) {
+      router.push(MEMBER_ROUTES.dexaBook);
+      return;
+    }
+    if (serviceIdsIncludeVo2(ids)) {
+      router.push(MEMBER_ROUTES.vo2Book);
+      return;
+    }
+    router.refresh();
+  }
+
   async function purchasePlan() {
-    if (charging || paid || !totalLabel) return;
+    if (charging || allPaid || !payTotalLabel || selectedIds.length === 0) return;
     setCharging(true);
     setError(null);
     try {
@@ -71,7 +111,7 @@ export function ActionPlanPurchase({
       const response = await fetch("/api/portal/checkout/service", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ serviceIds, consentRecordId: consent.consentRecordId }),
+        body: JSON.stringify({ serviceIds: selectedIds, consentRecordId: consent.consentRecordId }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error || "Could not complete the purchase");
@@ -79,15 +119,7 @@ export function ActionPlanPurchase({
         setChallenge({ clientSecret: data.clientSecret, paymentIntentId: data.paymentIntentId });
         return;
       }
-      setPaid(true);
-      if (serviceIdsIncludeDexa(serviceIds)) {
-        router.push(MEMBER_ROUTES.dexaBook);
-        return;
-      }
-      if (serviceIdsIncludeVo2(serviceIds)) {
-        router.push(MEMBER_ROUTES.vo2Book);
-        return;
-      }
+      await afterPaid(selectedIds);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not complete the purchase");
     } finally {
@@ -95,8 +127,8 @@ export function ActionPlanPurchase({
     }
   }
 
-  const cardLine = paid
-    ? "Paid. Your care team will arrange these services."
+  const cardLine = allPaid
+    ? "Paid. These services are on your Health Journey."
     : savedCard
       ? `Card on file: ${savedCard.brand ? savedCard.brand.charAt(0).toUpperCase() + savedCard.brand.slice(1) : "Card"} ending ${savedCard.last4}`
       : cardReady
@@ -104,23 +136,39 @@ export function ActionPlanPurchase({
         : "Checking the card saved with your membership.";
 
   return (
-    <div id="action-plan" className="rounded-xl border border-border bg-card p-5">
+    <div id="action-plan" className="scroll-mt-24 rounded-xl border border-border bg-card p-5">
       <h2 className="font-serif text-xl text-foreground">Action plan</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Purchase one service, or pay for every service on this plan. Payment does not create clinical advice.
+        {allPaid
+          ? "These services are paid. Open them on your Health Journey."
+          : "Untick any service you do not want, then pay for the selected services. Payment does not create clinical advice."}
       </p>
       <ul className="mt-4 divide-y divide-border">
-        {services.map((service) => (
-          <li key={service.id} className="flex items-center justify-between gap-3 py-3">
-            <div className="min-w-0">
-              <p className="font-medium text-foreground">{service.name}</p>
-              <p className="text-sm text-muted-foreground">{service.priceLabel}</p>
-            </div>
-            <Link href={servicePath(service.id)} className="shrink-0 text-sm font-medium text-primary">
-              Purchase
-            </Link>
-          </li>
-        ))}
+        {services.map((service) => {
+          const checked = service.paid || selectedSet.has(service.id);
+          const checkboxId = `action-plan-${service.id}`;
+          return (
+            <li key={service.id} className="flex items-center gap-3 py-3">
+              {service.paid ? (
+                <span className="w-4 text-center text-sm font-medium text-foreground" aria-hidden>
+                  ✓
+                </span>
+              ) : (
+                <Checkbox
+                  id={checkboxId}
+                  checked={checked}
+                  disabled={allPaid || charging}
+                  onCheckedChange={(value) => toggleService(service.id, value === true)}
+                  aria-label={service.name}
+                />
+              )}
+              <label htmlFor={service.paid ? undefined : checkboxId} className="min-w-0 flex-1 cursor-pointer">
+                <p className="font-medium text-foreground">{service.name}</p>
+                <p className="text-sm text-muted-foreground">{service.paid ? "Paid" : service.priceLabel}</p>
+              </label>
+            </li>
+          );
+        })}
       </ul>
       {challenge ? (
         <div className="mt-4">
@@ -130,7 +178,7 @@ export function ActionPlanPurchase({
           <PortalPaymentForm
             clientSecret={challenge.clientSecret}
             paymentIntentId={challenge.paymentIntentId}
-            amountLabel={totalLabel ?? ""}
+            amountLabel={payTotalLabel ?? ""}
             submitLabel="Confirm payment"
             userId={user?.id}
             customerEmail={user?.email}
@@ -158,19 +206,14 @@ export function ActionPlanPurchase({
               const data = await response.json().catch(() => ({}));
               if (!response.ok) throw new Error(data?.error || "Could not confirm payment");
               setChallenge(null);
-              setPaid(true);
-              if (serviceIdsIncludeDexa(serviceIds)) {
-                router.push(MEMBER_ROUTES.dexaBook);
-              } else if (serviceIdsIncludeVo2(serviceIds)) {
-                router.push(MEMBER_ROUTES.vo2Book);
-              }
+              await afterPaid(selectedIds);
             }}
           />
         </div>
       ) : (
         <div className="mt-4 space-y-3">
           <p className="text-sm text-foreground">{cardLine}</p>
-          {!paid && cardReady && !savedCard ? (
+          {!allPaid && cardReady && !savedCard ? (
             <button
               type="button"
               className="text-sm font-medium text-primary underline"
@@ -179,7 +222,7 @@ export function ActionPlanPurchase({
               Open Billing
             </button>
           ) : null}
-          {paid || !totalLabel ? null : (
+          {allPaid || !payTotalLabel ? null : (
             <PrePaymentConsentCheckbox
               id="journey-plan-consent"
               checked={consentChecked}
@@ -187,14 +230,17 @@ export function ActionPlanPurchase({
             />
           )}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          {totalLabel ? (
+          {!allPaid && selectedIds.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Select at least one service to pay.</p>
+          ) : null}
+          {allPaid ? null : payTotalLabel ? (
             <Button
               type="button"
               className="h-12 w-full rounded-[14px]"
-              disabled={paid || charging || !consentChecked || !savedCard}
+              disabled={charging || !consentChecked || !savedCard}
               onClick={() => void purchasePlan()}
             >
-              {charging ? <Loader2 className="h-4 w-4 animate-spin" /> : paid ? "Paid" : `Pay for the plan ${totalLabel}`}
+              {charging ? <Loader2 className="h-4 w-4 animate-spin" /> : `Pay for the plan ${payTotalLabel}`}
             </Button>
           ) : null}
         </div>

@@ -124,7 +124,7 @@ export function ValdImportDialog({ userId, open, onOpenChange, onImported }: Val
         setError(body.error || "We could not save that report");
         return;
       }
-      toast.success("VALD report added to the member's file");
+      toast.success("VALD numbers saved. Publish them when the member should see them.");
       onImported(body.report);
       reset();
       onOpenChange(false);
@@ -157,7 +157,7 @@ export function ValdImportDialog({ userId, open, onOpenChange, onImported }: Val
           <DialogTitle>Import VALD report</DialogTitle>
           <DialogDescription>
             Choose the report PDF exported from VALD Hub for this member. Nothing is saved until you
-            have checked the numbers.
+            have checked the numbers. Saving keeps the report under review until you publish it.
           </DialogDescription>
         </DialogHeader>
 

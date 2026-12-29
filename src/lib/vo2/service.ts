@@ -37,6 +37,9 @@ export interface Vo2TestView {
   documents: Array<{ index: number; fileName: string }>;
   /** YYYY-MM-DD the test was added to the file. */
   importedOn: string;
+  state: string;
+  publishedAt: string | null;
+  reviewerId: string | null;
 }
 
 type ServiceResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number };
@@ -99,6 +102,9 @@ function toView(row: {
   report: Prisma.JsonValue;
   files: Prisma.JsonValue | null;
   createdAt: Date;
+  state?: string | null;
+  publishedAt?: Date | null;
+  reviewerId?: string | null;
 }): Vo2TestView | null {
   const checked = checkVo2Report(row.report);
   if (!checked.ok) return null;
@@ -108,15 +114,26 @@ function toView(row: {
     report: checked.report,
     documents: storedFiles(row.files).map((file, index) => ({ index, fileName: file.fileName })),
     importedOn: row.createdAt.toISOString().slice(0, 10),
+    state: row.state ?? "published",
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+    reviewerId: row.reviewerId ?? null,
   };
 }
 
-const VIEW_FIELDS = { id: true, report: true, files: true, createdAt: true } as const;
+const VIEW_FIELDS = {
+  id: true,
+  report: true,
+  files: true,
+  createdAt: true,
+  state: true,
+  publishedAt: true,
+  reviewerId: true,
+} as const;
 
 /** Every VO2 max test on a member's file, newest first. */
-export async function listVo2Tests(userId: string): Promise<Vo2TestView[]> {
+export async function listVo2Tests(userId: string, options?: { publishedOnly?: boolean }): Promise<Vo2TestView[]> {
   const rows = await prisma.vo2Test.findMany({
-    where: { userId },
+    where: options?.publishedOnly ? { userId, state: "published" } : { userId },
     orderBy: { testedAt: "desc" },
     select: VIEW_FIELDS,
   });
@@ -126,18 +143,19 @@ export async function listVo2Tests(userId: string): Promise<Vo2TestView[]> {
   });
 }
 
-/** The member's own view: the same tests without the list of staff files. */
+/** The member's own view: published tests, without the list of staff files. */
 export async function listMemberVo2Tests(userId: string): Promise<Vo2TestView[]> {
-  return (await listVo2Tests(userId)).map((test) => ({ ...test, documents: [] }));
+  return (await listVo2Tests(userId, { publishedOnly: true })).map((test) => ({ ...test, documents: [] }));
 }
 
-/** Save a test staff have checked. */
+/** Save a test staff have checked. A new import stays unpublished until staff publish it. */
 export async function createVo2Test(input: {
   userId: string;
   /** Null when the test was loaded by a script, not by a signed-in staff member. */
   staffUserId: string | null;
   report: unknown;
   files: readonly Vo2SourceFile[];
+  publish?: boolean;
 }): Promise<ServiceResult<Vo2TestView>> {
   const checked = checkVo2Report(input.report);
   if (!checked.ok) return { ok: false, error: checked.error, status: 400 };
@@ -187,6 +205,7 @@ export async function createVo2Test(input: {
   }
 
   try {
+    const publish = input.publish === true;
     const row = await prisma.vo2Test.create({
       data: {
         id,
@@ -195,6 +214,9 @@ export async function createVo2Test(input: {
         report: report as unknown as Prisma.InputJsonValue,
         files: stored as unknown as Prisma.InputJsonValue,
         importedByUserId: input.staffUserId,
+        state: publish ? "published" : "extracted",
+        publishedAt: publish ? new Date() : null,
+        reviewerId: publish ? input.staffUserId : null,
       },
       select: VIEW_FIELDS,
     });
@@ -204,6 +226,37 @@ export async function createVo2Test(input: {
   } catch {
     await removeObjects(stored);
     return { ok: false, error: "We could not save that test", status: 500 };
+  }
+}
+
+/** Publish a checked VO2 test so the member can see the results and the Insights report. */
+export async function publishVo2Test(input: {
+  userId: string;
+  testId: string;
+  reviewerId: string | null;
+}): Promise<ServiceResult<Vo2TestView>> {
+  const row = await prisma.vo2Test.findFirst({
+    where: { id: input.testId, userId: input.userId },
+    select: { id: true, state: true },
+  });
+  if (!row) return { ok: false, error: "We could not find that test", status: 404 };
+  if (row.state === "published") return { ok: false, error: "This test is already published.", status: 409 };
+
+  try {
+    const updated = await prisma.vo2Test.update({
+      where: { id: row.id },
+      data: {
+        state: "published",
+        publishedAt: new Date(),
+        reviewerId: input.reviewerId,
+      },
+      select: VIEW_FIELDS,
+    });
+    const view = toView(updated);
+    if (!view) throw new Error("Saved test could not be read back");
+    return { ok: true, value: view };
+  } catch {
+    return { ok: false, error: "We could not publish that test", status: 500 };
   }
 }
 

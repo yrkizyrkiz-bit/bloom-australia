@@ -44,7 +44,9 @@ export function isVo2ServiceId(id: string | null | undefined): boolean {
 }
 
 export function serviceIdsIncludeVo2(serviceIds: readonly string[]): boolean {
-  return serviceIds.some((id) => isVo2ServiceId(id) || id === "sanative-360");
+  return serviceIds.some(
+    (id) => isVo2ServiceId(id) || id === "sanative-360" || id === "sanative-360-plus"
+  );
 }
 
 export function isVo2ReminderText(title: string, description?: string | null): boolean {

@@ -11,7 +11,7 @@ import { ValdReports } from "@/components/vald/ValdReports";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import type { ValdReportView } from "@/lib/vald/service";
 
-const DESCRIPTION = "Your strength, power and balance results from each testing session.";
+const DESCRIPTION = "Your published strength, power and balance results.";
 
 /** Health, VALD: the member's VALD test reports. */
 export function MemberVald() {
@@ -36,7 +36,7 @@ export function MemberVald() {
         <PortalEmptyState
           icon={Dumbbell}
           title="No VALD report on your file yet"
-          message="After a strength and balance testing session, your care team adds the report here."
+          message="After a strength and balance test is published, the numbers appear here."
           action={
             <Button asChild className="rounded-full">
               <Link href={MEMBER_ROUTES.services}>See tests in The Clinic</Link>
@@ -49,7 +49,15 @@ export function MemberVald() {
 
   return (
     <div className="space-y-6">
-      <PortalPageHeader title="VALD" description={DESCRIPTION} />
+      <PortalPageHeader
+        title="VALD"
+        description={DESCRIPTION}
+        actions={
+          <Button asChild variant="outline" className="rounded-full">
+            <Link href={MEMBER_ROUTES.valdReport}>View VALD report</Link>
+          </Button>
+        }
+      />
       <ValdReports
         reports={reports}
         fileHref={(report, index) => `/api/portal/vald/${encodeURIComponent(report.id)}/files/${index}`}

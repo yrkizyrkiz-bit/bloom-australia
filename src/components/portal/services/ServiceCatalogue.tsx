@@ -143,7 +143,7 @@ export function ServiceCatalogue() {
 function servicePlaceholderIcon(id: string) {
   if (id === "dexa-scan") return Bone;
   if (id === "vo2-max") return Activity;
-  if (id === "health-check" || id === "sanative-360") return HeartPulse;
+  if (id === "health-check" || id === "sanative-360" || id === "sanative-360-plus") return HeartPulse;
   return Stethoscope;
 }
 

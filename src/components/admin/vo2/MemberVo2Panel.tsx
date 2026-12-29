@@ -21,6 +21,7 @@ export function MemberVo2Panel({ userId, refreshKey, onImport }: MemberVo2PanelP
   const [tests, setTests] = useState<Vo2TestView[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -37,6 +38,28 @@ export function MemberVo2Panel({ userId, refreshKey, onImport }: MemberVo2PanelP
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+
+  const publish = async (test: Vo2TestView) => {
+    if (publishing || removing) return;
+    setPublishing(test.id);
+    try {
+      const response = await fetch(
+        `/api/admin/vo2/${encodeURIComponent(userId)}/${encodeURIComponent(test.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "publish" }),
+        }
+      );
+      if (!response.ok) throw new Error("publish failed");
+      toast.success("VO2 results published to the member");
+      await load();
+    } catch {
+      toast.error("We could not publish that test");
+    } finally {
+      setPublishing(null);
+    }
+  };
 
   const remove = async (test: Vo2TestView) => {
     if (removing) return;
@@ -69,8 +92,8 @@ export function MemberVo2Panel({ userId, refreshKey, onImport }: MemberVo2PanelP
             VO2
           </CardTitle>
           <CardDescription>
-            VO2 max tests, imported from the analyser&apos;s two export files. The member sees the same
-            report under Health, VO2.
+            Import the analyser files and check the numbers, then publish. After publish, the member sees
+            the numbers under Results, VO2, and the report under Insights.
           </CardDescription>
         </div>
         <Button type="button" onClick={onImport} className="gap-2">
@@ -102,11 +125,28 @@ export function MemberVo2Panel({ userId, refreshKey, onImport }: MemberVo2PanelP
               `/api/admin/vo2/${encodeURIComponent(userId)}/${encodeURIComponent(test.id)}/files/${index}`
             }
             actions={(test) => (
+              <>
+                <p className="w-full text-sm text-muted-foreground">
+                  {test.state === "published"
+                    ? "Published. Results are under Results, VO2, and the report is under Insights."
+                    : "Numbers saved. Not published yet."}
+                </p>
+                {test.state !== "published" && (
+                  <Button
+                    type="button"
+                    className="h-10 gap-2 rounded-full"
+                    disabled={publishing !== null || removing !== null}
+                    onClick={() => void publish(test)}
+                  >
+                    {publishing === test.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                    Publish to member
+                  </Button>
+                )}
               <Button
                 type="button"
                 variant="outline"
                 className="h-10 gap-2 rounded-full text-red-700 hover:bg-red-50 hover:text-red-800"
-                disabled={removing !== null}
+                disabled={removing !== null || publishing !== null}
                 onClick={() => void remove(test)}
               >
                 {removing === test.id ? (
@@ -116,6 +156,7 @@ export function MemberVo2Panel({ userId, refreshKey, onImport }: MemberVo2PanelP
                 )}
                 Remove test
               </Button>
+              </>
             )}
           />
         )}

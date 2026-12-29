@@ -3,8 +3,13 @@ import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import type { MemberCareJourney } from "@/lib/portal/care-journey";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
 import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-membership-shared";
+import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
+export type HomeGoalCard = {
+  id: string;
+  plainEnglish: string;
+};
 
-const HOME_CACHE_KEY = "sanative_portal_home_v1";
+const HOME_CACHE_KEY = "sanative_portal_home_v3";
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 export type PortalHomeStats = {
@@ -28,6 +33,9 @@ export type PortalHomePayload = {
   dexa: DexaFulfilmentStatus | null;
   vo2: Vo2FulfilmentStatus | null;
   healthCheck?: HealthCheckMembershipStatus | null;
+  goals?: HomeGoalCard[];
+  doctorConsult?: ConsultFulfilmentStatus | null;
+  nutritionConsult?: ConsultFulfilmentStatus | null;
 };
 
 function isHomePayload(value: unknown): value is PortalHomePayload {

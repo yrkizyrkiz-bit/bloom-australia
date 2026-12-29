@@ -14,6 +14,9 @@ interface Row {
   report: unknown;
   files: unknown;
   importedByUserId: string | null;
+  state: string;
+  publishedAt: Date | null;
+  reviewerId: string | null;
   createdAt: Date;
 }
 
@@ -39,15 +42,32 @@ vi.mock("@/lib/prisma", () => ({
           state.rows.find((row) => row.userId === userId && row.reportDate.getTime() === reportDate.getTime()) ?? null
         );
       },
-      findFirst: async ({ where }: { where: { id: string; userId: string } }) =>
-        state.rows.find((row) => row.id === where.id && row.userId === where.userId) ?? null,
-      findMany: async ({ where }: { where: { userId: string } }) =>
+      findFirst: async ({ where }: { where: { id: string; userId: string; state?: string } }) =>
+        state.rows.find(
+          (row) =>
+            row.id === where.id &&
+            row.userId === where.userId &&
+            (where.state ? row.state === where.state : true)
+        ) ?? null,
+      findMany: async ({ where }: { where: { userId: string; state?: string } }) =>
         state.rows
-          .filter((row) => row.userId === where.userId)
+          .filter((row) => row.userId === where.userId && (where.state ? row.state === where.state : true))
           .sort((a, b) => b.reportDate.getTime() - a.reportDate.getTime()),
       create: async ({ data }: { data: Omit<Row, "createdAt"> }) => {
-        const row: Row = { ...data, createdAt: new Date("2026-03-20T01:00:00.000Z") };
+        const row: Row = {
+          ...data,
+          state: data.state ?? "extracted",
+          publishedAt: data.publishedAt ?? null,
+          reviewerId: data.reviewerId ?? null,
+          createdAt: new Date("2026-03-20T01:00:00.000Z"),
+        };
         state.rows.push(row);
+        return row;
+      },
+      update: async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
+        const row = state.rows.find((entry) => entry.id === where.id);
+        if (!row) throw new Error("missing");
+        Object.assign(row, data);
         return row;
       },
       delete: async ({ where }: { where: { id: string } }) => {
@@ -55,6 +75,10 @@ vi.mock("@/lib/prisma", () => ({
       },
     },
   },
+}));
+
+vi.mock("@/lib/notifications/member-notify", () => ({
+  notifyMember: async () => undefined,
 }));
 
 vi.mock("@/lib/records/r2", () => ({
@@ -70,7 +94,7 @@ vi.mock("@/lib/records/r2", () => ({
 
 import { GET as listForStaff, POST as save } from "@/app/api/admin/vald/[userId]/route";
 import { POST as parse } from "@/app/api/admin/vald/[userId]/parse/route";
-import { DELETE as remove } from "@/app/api/admin/vald/[userId]/[reportId]/route";
+import { DELETE as remove, PATCH as publish } from "@/app/api/admin/vald/[userId]/[reportId]/route";
 import { GET as staffFile } from "@/app/api/admin/vald/[userId]/[reportId]/files/[index]/route";
 import { GET as listForMember } from "@/app/api/portal/vald/route";
 import { GET as memberFile } from "@/app/api/portal/vald/[reportId]/files/[index]/route";
@@ -152,6 +176,18 @@ async function saved(userId: string, fields: { file?: Uint8Array | null; report?
 async function importFor(userId: string) {
   const draft = await parsed(userId);
   return saved(userId, { file: reportPdf, report: draft.body.report, checked: true });
+}
+
+async function publishFor(userId: string, reportId: string) {
+  const response = await publish(
+    new NextRequest(`http://localhost/api/admin/vald/${userId}/${reportId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "publish" }),
+    }),
+    { params: Promise.resolve({ userId, reportId }) }
+  );
+  return { status: response.status, body: await response.json() };
 }
 
 beforeAll(async () => {
@@ -263,6 +299,7 @@ describe("saving a checked report", () => {
     expect(state.rows).toHaveLength(1);
     expect(state.rows[0].userId).toBe(MATCH);
     expect(state.rows[0].importedByUserId).toBe("staff-1");
+    expect(state.rows[0].state).toBe("extracted");
     expect(state.rows[0].reportDate.toISOString()).toBe("2026-03-14T12:00:00.000Z");
     expect(JSON.stringify(state.rows[0].report)).not.toContain("Jordan");
     expect([...state.objects.keys()]).toEqual([`members/${MATCH}/vald/${state.rows[0].id}/report.pdf`]);
@@ -346,8 +383,17 @@ describe("what the member gets", () => {
   const memberFileFor = (reportId: string) =>
     memberFile(plain("/file"), { params: Promise.resolve({ reportId, index: "0" }) });
 
+  it("does not see a saved report until staff publish it", async () => {
+    const { body } = await importFor(MATCH);
+    state.session = { user: { id: MATCH, role: "MEMBER" } };
+    expect((await (await listForMember()).json()).reports).toEqual([]);
+    expect((await memberFileFor(body.report.id)).status).toBe(404);
+  });
+
   it("sees their report and may download the PDF when the birth date on it was theirs", async () => {
     const { body } = await importFor(MATCH);
+    state.session = STAFF;
+    expect((await publishFor(MATCH, body.report.id)).status).toBe(200);
     state.session = { user: { id: MATCH, role: "MEMBER" } };
     const list = await (await listForMember()).json();
     expect(list.reports).toHaveLength(1);
@@ -360,6 +406,8 @@ describe("what the member gets", () => {
 
   it("sees the results but is not offered a PDF with someone else's birth date", async () => {
     const { body } = await importFor(OTHER);
+    state.session = STAFF;
+    expect((await publishFor(OTHER, body.report.id)).status).toBe(200);
     state.session = { user: { id: OTHER, role: "MEMBER" } };
     const list = await (await listForMember()).json();
     expect(list.reports).toHaveLength(1);

@@ -39,7 +39,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     const { id } = await params;
     const body = await request.json();
-    const { currentValue, targetValue, targetDate, status, notes } = body;
+    const { currentValue, targetValue, targetDate, status, notes, plainEnglish } = body;
 
     const existing = await prisma.healthGoal.findUnique({ where: { id } });
     if (!existing) return NextResponse.json({ error: "Goal not found" }, { status: 404 });
@@ -79,6 +79,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         ...(targetDate !== undefined && { targetDate: new Date(targetDate) }),
         ...(normalizedStatus !== undefined && { status: normalizedStatus }),
         ...(notes !== undefined && { notes }),
+        ...(plainEnglish !== undefined && {
+          plainEnglish: typeof plainEnglish === "string" ? plainEnglish.trim() || null : null,
+        }),
         ...(normalizedStatus === "ACHIEVED" && { completedAt: new Date() }),
       },
       include: { biomarker: { select: { name: true, shortName: true, category: true, unit: true } } },

@@ -56,6 +56,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       staffUserId: staff.userId,
       report,
       files: await dexaFilesFromForm(form),
+      publish: false,
     });
     if (!saved.ok) {
       return NextResponse.json({ error: saved.error }, { status: saved.status, headers: NO_STORE });

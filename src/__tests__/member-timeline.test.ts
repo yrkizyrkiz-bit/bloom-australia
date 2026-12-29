@@ -359,6 +359,42 @@ describe("reminders and goals", () => {
     });
   });
 
+  it("routes a paid Doctor Consult reminder to the consult calendar", () => {
+    const event = build({
+      reminders: [
+        reminder({
+          type: "APPOINTMENT",
+          title: "Doctor Consult",
+          description: "Book a time with a Sanative doctor.\n[doctor-consult]",
+        }),
+      ],
+    }).action[0];
+    expect(event).toMatchObject({
+      title: "Doctor Consult",
+      state: "to_book",
+      href: "/dashboard/consult/book",
+      hrefLabel: "Book",
+    });
+  });
+
+  it("lists a paid Nutrition Consult on Now for the care team to arrange", () => {
+    const event = build({
+      reminders: [
+        reminder({
+          type: "APPOINTMENT",
+          title: "Nutrition Consult",
+          description: "Your care team will arrange this consult.\n[nutrition-consult]",
+        }),
+      ],
+    }).action[0];
+    expect(event).toMatchObject({
+      title: "Nutrition Consult",
+      stateLabel: "To do",
+      href: "/dashboard/care-team",
+      hrefLabel: "Message care team",
+    });
+  });
+
   it("leaves a booked DEXA visit on the appointment and drops the coming-up reminder", () => {
     const timeline = build({
       appointments: [

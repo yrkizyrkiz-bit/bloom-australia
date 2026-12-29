@@ -69,7 +69,7 @@ export type MemberCareJourney = {
   steps: CareJourneyStepView[];
   actionPlan: {
     serviceIds: string[];
-    services: { id: string; name: string; priceLabel: string }[];
+    services: { id: string; name: string; priceLabel: string; paid: boolean }[];
     totalLabel: string | null;
   };
 };
@@ -305,6 +305,27 @@ export function toStepView(
 }
 
 const VISIT_ZONE = "Australia/Sydney";
+
+/** The next confirmed doctor visit still ahead of now. */
+export function nextCurrentVisit(sources: readonly VisitSource[], now = new Date()): StepVisit | null {
+  const next = sources
+    .filter((source) => isVisitStillCurrent(source.scheduledAt, source.duration, now))
+    .sort((left, right) => left.scheduledAt.getTime() - right.scheduledAt.getTime())[0];
+  return next ? describeVisit(next) : null;
+}
+
+/**
+ * Visit to show on a paid Doctor Consult step: the current booking, or the
+ * most recent confirmed visit if that booking has already passed.
+ */
+export function paidConsultVisit(sources: readonly VisitSource[], now = new Date()): StepVisit | null {
+  const current = nextCurrentVisit(sources, now);
+  if (current) return current;
+  const latest = [...sources].sort((left, right) => right.scheduledAt.getTime() - left.scheduledAt.getTime())[0];
+  if (!latest) return null;
+  const visit = describeVisit(latest);
+  return { ...visit, bookingId: null, video: null };
+}
 
 /** The next confirmed doctor visit, shown on the first open doctor step. */
 export function attachVisits<T extends { stepType: CareJourneyStepType; state: CareJourneyStepState }>(

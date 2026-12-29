@@ -7,12 +7,12 @@ import { useApi } from "@/hooks/useApi";
 import { PortalPageHeader } from "@/components/portal/common/PortalPageHeader";
 import { PortalEmptyState, PortalErrorState } from "@/components/portal/common/PortalStates";
 import { ListPageSkeleton } from "@/components/portal/skeletons/PortalSkeletons";
-import { DexaAnalysisReport } from "@/components/dexa/DexaAnalysisReport";
+import { DexaScans } from "@/components/dexa/DexaScans";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import type { DexaScanView } from "@/lib/dexa/service";
 
-const DESCRIPTION = "Body composition and bone density from your DEXA scans.";
+const DESCRIPTION = "Body composition and bone density from your published DEXA scans.";
 
 /** Health, DEXA: the member's scan reports. */
 export function MemberDexa() {
@@ -48,27 +48,27 @@ export function MemberDexa() {
       ? {
           title: "Awaiting your DEXA results",
           message:
-            "Your scan is complete. Your care team will add the report here once it is uploaded.",
+            "Your scan is complete. The numbers appear here once your care team publishes the results.",
           href: (status?.bookHref || MEMBER_ROUTES.dexaBook) as string | null,
           label: "Booking & referral" as string | null,
         }
       : openBooked
         ? {
             title: "No DEXA report on your file yet",
-            message: "Your scan is booked. The report appears here after your appointment.",
+            message: "Your scan is booked. The results appear here after your care team publishes them.",
             href: status?.bookHref || MEMBER_ROUTES.dexaBook,
             label: "View your booking",
           }
         : needsBooking
           ? {
               title: "No DEXA report on your file yet",
-              message: "Book your scan first. The report appears here after your care team uploads it.",
+              message: "Book your scan first. The results appear here after your care team publishes them.",
               href: MEMBER_ROUTES.dexaBook,
               label: "Book your DEXA scan",
             }
           : {
               title: "No DEXA scan on your file yet",
-              message: "After a DEXA scan, your care team adds the report here.",
+              message: "After a DEXA scan is published, the numbers appear here.",
               href: `${MEMBER_ROUTES.services}/dexa-scan`,
               label: "View DEXA scan",
             };
@@ -92,5 +92,21 @@ export function MemberDexa() {
     );
   }
 
-  return <DexaAnalysisReport closeHref={MEMBER_ROUTES.reports} />;
+  return (
+    <div className="space-y-6">
+      <PortalPageHeader
+        title="DEXA"
+        description={DESCRIPTION}
+        actions={
+          <Button asChild variant="outline" className="rounded-full">
+            <Link href={MEMBER_ROUTES.dexaReport}>View DEXA report</Link>
+          </Button>
+        }
+      />
+      <DexaScans
+        scans={scans}
+        fileHref={(scan, index) => `/api/portal/dexa/${encodeURIComponent(scan.id)}/files/${index}`}
+      />
+    </div>
+  );
 }

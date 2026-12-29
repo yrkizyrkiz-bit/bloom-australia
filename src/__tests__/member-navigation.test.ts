@@ -472,7 +472,7 @@ describe("old routes", () => {
     expect(resolveLegacyRoute("/dashboard/organ-care")).toBe("/dashboard/health/organs");
     expect(resolveLegacyRoute("/dashboard/trends")).toBe("/dashboard/reports/trends");
     expect(resolveLegacyRoute("/dashboard/health/trends")).toBe("/dashboard/reports/trends");
-    expect(resolveLegacyRoute("/dashboard/reports/whole-health")).toBe("/dashboard/reports");
+    expect(resolveLegacyRoute("/dashboard/reports/whole-health")).toBeNull();
   });
 
   it("keeps the query string and hash", () => {
@@ -662,15 +662,21 @@ describe("member shell", () => {
 });
 
 describe("Reports and Trends", () => {
-  it("Reports has tabs for the doctor-reviewed reports, the DEXA report, the VO2 report and trends", () => {
+  it("Reports has tabs for the doctor-reviewed reports, the Whole health report, the DEXA report, the VO2 report, the VALD report and trends", () => {
     expect(REPORTS_TABS.map((tab) => [tab.label, tab.href])).toEqual([
       ["Insights", "/dashboard/reports"],
+      ["Whole health report", "/dashboard/reports/whole-health"],
       ["DEXA report", "/dashboard/reports/dexa"],
       ["VO2 report", "/dashboard/reports/vo2"],
+      ["VALD report", "/dashboard/reports/vald"],
       ["Trends and compare", "/dashboard/reports/trends"],
     ]);
+    expect(read("src/app/dashboard/reports/whole-health/page.tsx")).toContain("<WholeHealthReportPanel />");
     expect(read("src/app/dashboard/reports/dexa/page.tsx")).toContain("<DexaAnalysisReport />");
     expect(read("src/app/dashboard/reports/vo2/page.tsx")).toContain("<Vo2MemberReport />");
+    expect(read("src/app/dashboard/reports/vald/page.tsx")).toContain("<ValdMemberReport />");
+    expect(read("src/components/portal/dexa/MemberDexa.tsx")).toContain("<DexaScans");
+    expect(read("src/components/portal/dexa/MemberDexa.tsx")).not.toContain("<DexaAnalysisReport");
     expect(read("src/app/dashboard/reports/page.tsx")).toContain('sections={["reports"]}');
     expect(read("src/app/dashboard/reports/trends/page.tsx")).toContain('sections={["history", "trends"]}');
     expect(read("src/app/dashboard/reports/layout.tsx")).toContain("<ReportsTabs />");
@@ -681,8 +687,10 @@ describe("Reports and Trends", () => {
     expect(resolveReportsTab("/dashboard/reports?report=abc")).toBe("reports");
     expect(resolveReportsTab("/dashboard/reports/trends")).toBe("trends");
     expect(resolveReportsTab("/dashboard/reports/trends/")).toBe("trends");
+    expect(resolveReportsTab("/dashboard/reports/whole-health")).toBe("whole-health");
     expect(resolveReportsTab("/dashboard/reports/dexa")).toBe("dexa");
     expect(resolveReportsTab("/dashboard/reports/vo2")).toBe("vo2");
+    expect(resolveReportsTab("/dashboard/reports/vald")).toBe("vald");
     // The old addresses of Trends light up its new tab.
     expect(resolveReportsTab("/dashboard/health/trends")).toBe("trends");
     expect(resolveReportsTab("/dashboard/trends")).toBe("trends");
@@ -690,10 +698,10 @@ describe("Reports and Trends", () => {
     expect(resolveReportsTab("/dashboard")).toBeNull();
   });
 
-  it("offers Trends only to a member with results, and no tab row for one tab", () => {
-    expect(visibleReportsTabs(WITH_RESULTS).map((tab) => tab.id)).toEqual(["reports", "dexa", "vo2", "trends"]);
-    // The DEXA and VO2 reports do not wait for blood results.
-    expect(visibleReportsTabs(WITHOUT_RESULTS).map((tab) => tab.id)).toEqual(["reports", "dexa", "vo2"]);
+  it("offers Trends only to a member with results, the Whole health report to everyone, and no tab row for one tab", () => {
+    expect(visibleReportsTabs(WITH_RESULTS).map((tab) => tab.id)).toEqual(["reports", "whole-health", "dexa", "vo2", "vald", "trends"]);
+    // A scan or fitness test is enough for a Whole health report, and the DEXA, VO2 and VALD reports do not wait for blood results.
+    expect(visibleReportsTabs(WITHOUT_RESULTS).map((tab) => tab.id)).toEqual(["reports", "whole-health", "dexa", "vo2", "vald"]);
     const tabs = read("src/components/portal/shell/ReportsTabs.tsx");
     expect(tabs).toContain("if (tabs.length < 2) return null;");
     // A member who is on Trends always has the way back to Reports.

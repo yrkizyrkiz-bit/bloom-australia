@@ -2,6 +2,7 @@ import type { PlanTask } from "@/lib/portal/care-journey";
 import { dateKeyInZone, formatDateKey, formatTimeInZone } from "@/lib/portal/timeline";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
+import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
 import { isVisitStillCurrent } from "@/lib/appointments/visit-window";
 
 const CLINIC_ZONE = "Australia/Sydney";
@@ -161,16 +162,48 @@ function byComingUpOrder(a: ClinicComingUpTask, b: ClinicComingUpTask): number {
   return 0;
 }
 
-/** DEXA and VO2 Coming up rows, soonest booked visit first. */
+function doctorConsultTask(doctor: ConsultFulfilmentStatus): ClinicComingUpTask | null {
+  if (!doctor.needsBooking) return null;
+  return {
+    id: "doctor-consult-book",
+    title: "Book your Doctor Consult",
+    detail: "Choose a time with a Sanative doctor.",
+    href: doctor.bookHref,
+    actionLabel: "Book",
+    sortAt: null,
+  };
+}
+
+function nutritionConsultTask(nutrition: ConsultFulfilmentStatus): ClinicComingUpTask | null {
+  if (!nutrition.needsBooking) return null;
+  return {
+    id: "nutrition-consult-arrange",
+    title: "Nutrition Consult",
+    detail: "Your care team will arrange this consult.",
+    href: nutrition.bookHref,
+    actionLabel: "Message care team",
+    sortAt: null,
+  };
+}
+
+/** DEXA, VO2 and paid consult Coming up rows, soonest booked visit first. */
 export function clinicComingUpTasks(
   dexa: DexaFulfilmentStatus | null | undefined,
   vo2: Vo2FulfilmentStatus | null | undefined,
-  options?: { dexaResultsViewed?: boolean; vo2ResultsViewed?: boolean; now?: Date }
+  options?: {
+    dexaResultsViewed?: boolean;
+    vo2ResultsViewed?: boolean;
+    now?: Date;
+    doctorConsult?: ConsultFulfilmentStatus | null;
+    nutritionConsult?: ConsultFulfilmentStatus | null;
+  }
 ): PlanTask[] {
   const now = options?.now ?? new Date();
   const tasks = [
     dexa ? dexaTask(dexa, Boolean(options?.dexaResultsViewed), now) : null,
     vo2 ? vo2Task(vo2, Boolean(options?.vo2ResultsViewed), now) : null,
+    options?.doctorConsult ? doctorConsultTask(options.doctorConsult) : null,
+    options?.nutritionConsult ? nutritionConsultTask(options.nutritionConsult) : null,
   ].filter((task): task is ClinicComingUpTask => task != null);
   tasks.sort(byComingUpOrder);
   return tasks.map(({ sortAt: _sortAt, ...task }) => task);

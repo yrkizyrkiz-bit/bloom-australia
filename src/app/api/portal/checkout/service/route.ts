@@ -38,6 +38,10 @@ export async function POST(request: Request) {
       serviceIds,
     });
 
+    if ("alreadyPaid" in result && result.alreadyPaid) {
+      return NextResponse.json({ charged: false, alreadyPaid: true });
+    }
+
     if (result.needsAuthentication && result.clientSecret) {
       return NextResponse.json({
         needsAuthentication: true,

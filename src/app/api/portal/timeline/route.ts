@@ -4,6 +4,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { groupResultsByTestDay } from "@/lib/portal/records";
 import { buildMemberTimeline } from "@/lib/portal/timeline";
+import { loadPaidActionPlanServiceIds, syncPaidActionPlanServicesFromInvoices } from "@/lib/portal/action-plan-paid";
+import { ensurePaidServiceFulfilment } from "@/lib/portal/consult-fulfilment";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +17,8 @@ const HISTORY_YEARS = 5;
  *
  * The signed-in member's own timeline: consultations, appointments,
  * reminders, goal dates and test results, sorted into what needs doing, what
- * is coming up and what has happened. Read-only.
+ * is coming up and what has happened. Paid Clinic services open the same
+ * booking reminders used after a Clinic purchase.
  */
 export async function GET() {
   try {
@@ -28,7 +31,15 @@ export async function GET() {
     const since = new Date(now);
     since.setUTCFullYear(since.getUTCFullYear() - HISTORY_YEARS);
 
-    const [member, bookings, appointments, reminders, goals, results, dexaScans, vo2Tests] =
+    const planSteps = await prisma.careJourneyStep.findMany({
+      where: { journey: { userId }, lane: "LIVE", stepType: "ACTION_PLAN" },
+      select: { serviceIds: true },
+    });
+    const planServiceIds = planSteps.flatMap((step) => step.serviceIds);
+    const paidServiceIds = await syncPaidActionPlanServicesFromInvoices(userId, planServiceIds);
+    await ensurePaidServiceFulfilment(userId, paidServiceIds.length > 0 ? paidServiceIds : await loadPaidActionPlanServiceIds(userId));
+
+    const [member, bookings, appointments, reminders, goals, results, dexaScans, vo2Tests, healthChecks] =
       await Promise.all([
         prisma.user.findUnique({
           where: { id: userId },
@@ -101,10 +112,23 @@ export async function GET() {
           select: { scanDate: true, createdAt: true },
         }),
         prisma.vo2Test.findMany({
-          where: { userId },
+          where: { userId, state: "published" },
           orderBy: { createdAt: "desc" },
           select: { createdAt: true },
         }),
+        prisma.healthCheck
+          ? prisma.healthCheck.findMany({
+              where: { userId },
+              orderBy: { purchasedAt: "desc" },
+              select: {
+                id: true,
+                purchasedAt: true,
+                packageName: true,
+                resultDateKey: true,
+                doctorReportApprovedAt: true,
+              },
+            })
+          : Promise.resolve([]),
       ]);
 
     if (!member) {
@@ -137,6 +161,15 @@ export async function GET() {
       dexaScanCreatedAts: dexaScans.map((scan) => scan.createdAt.toISOString()),
       latestVo2TestCreatedAt: vo2Tests[0]?.createdAt.toISOString() ?? null,
       vo2TestCreatedAts: vo2Tests.map((test) => test.createdAt.toISOString()),
+      healthChecks: healthChecks.map((check) => ({
+        id: check.id,
+        purchasedAt: check.purchasedAt.toISOString(),
+        packageName: check.packageName,
+        resultDateKey: check.resultDateKey,
+        resultsHref: check.resultDateKey ? `/dashboard/health/records/${check.resultDateKey}` : null,
+        doctorReportReady: Boolean(check.doctorReportApprovedAt && check.resultDateKey),
+        recordHref: `/dashboard/services/health-check/record?id=${encodeURIComponent(check.id)}`,
+      })),
     });
 
     return NextResponse.json({ timeline }, { headers: { "Cache-Control": "private, no-store" } });

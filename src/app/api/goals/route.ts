@@ -9,6 +9,7 @@ import {
 } from "@/lib/goal-latest-values";
 import { effectiveGoalStartValue, resolveGoalBaseline } from "@/lib/goals/start-value";
 import { normaliseMarkerValue } from "@/lib/biomarkers/status";
+import { defaultGoalPlainEnglish } from "@/lib/goals/plain-english";
 import type { GoalStatus, Prisma } from "@prisma/client";
 
 // GET /api/goals - Get user's health goals
@@ -129,6 +130,7 @@ export async function POST(request: NextRequest) {
       startDate,
       targetDate,
       notes,
+      plainEnglish,
     } = body;
 
     // Use session user if userId not provided
@@ -211,6 +213,15 @@ export async function POST(request: NextRequest) {
         targetDate: targetDate ? new Date(targetDate) : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000), // Default 90 days
         status: "IN_PROGRESS",
         notes,
+        plainEnglish: typeof plainEnglish === "string" && plainEnglish.trim()
+          ? plainEnglish.trim()
+          : defaultGoalPlainEnglish({
+              biomarkerId,
+              name: biomarker.shortName || biomarker.name,
+              currentValue: resolvedCurrent,
+              targetValue,
+              unit: biomarker.unit,
+            }),
       },
       include: {
         biomarker: {

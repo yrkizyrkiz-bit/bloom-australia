@@ -28,6 +28,21 @@ import {
   vo2BookHref,
   type Vo2VisitRef,
 } from "@/lib/vo2/fulfilment-shared";
+import {
+  DOCTOR_CONSULT_BOOK_HREF,
+  DOCTOR_CONSULT_BOOK_SUBTITLE,
+  DOCTOR_CONSULT_FULFILMENT_MARKER,
+  NUTRITION_CONSULT_FULFILMENT_MARKER,
+  NUTRITION_CONSULT_HREF,
+  NUTRITION_CONSULT_SUBTITLE,
+  isDoctorConsultNeedsBookingReminder,
+  isDoctorConsultReminderText,
+  isNutritionConsultReminderText,
+} from "@/lib/portal/consult-fulfilment-shared";
+import {
+  healthCheckRecordHref,
+  type HealthCheckRecordSummary,
+} from "@/lib/health-check/fulfilment-shared";
 import { dayKeyLabel, monthYearLabel, parseDayKey } from "./date-labels";
 import { MEMBER_ROUTES } from "./navigation";
 import {
@@ -202,6 +217,10 @@ export interface TimelineInput {
   latestVo2TestCreatedAt?: string | null;
   /** Import times for every VO2 test. Each report attaches to one visit. */
   vo2TestCreatedAts?: readonly string[] | null;
+  healthChecks?: readonly Pick<
+    HealthCheckRecordSummary,
+    "id" | "purchasedAt" | "packageName" | "resultDateKey" | "resultsHref" | "doctorReportReady" | "recordHref"
+  >[] | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -713,15 +732,21 @@ function reminderDraft(reminder: TimelineReminderInput, now: Date, timezone: str
     (reminder.description ?? "")
       .replace(DEXA_FULFILMENT_MARKER, "")
       .replace(VO2_FULFILMENT_MARKER, "")
+      .replace(DOCTOR_CONSULT_FULFILMENT_MARKER, "")
+      .replace(NUTRITION_CONSULT_FULFILMENT_MARKER, "")
       .trim(),
     240
   );
   const dexa = isDexaReminderText(title, reminder.description);
   const vo2 = !dexa && isVo2ReminderText(title, reminder.description);
-  const clinicBook = dexa || vo2;
+  const doctorConsult = !dexa && !vo2 && isDoctorConsultReminderText(title, reminder.description);
+  const nutritionConsult = !dexa && !vo2 && !doctorConsult && isNutritionConsultReminderText(title, reminder.description);
+  const clinicBook = dexa || vo2 || doctorConsult;
   const clinicNeedsBooking = dexa
     ? isDexaNeedsBookingReminder(title, reminder.description)
-    : vo2 && isVo2NeedsBookingReminder(title, reminder.description);
+    : vo2
+      ? isVo2NeedsBookingReminder(title, reminder.description)
+      : doctorConsult && isDoctorConsultNeedsBookingReminder(title, reminder.description);
 
   // Booked visits already appear as the appointment. Closed reminders are the
   // reschedule trail, so Timeline keeps the service rather than each nudge.
@@ -734,40 +759,95 @@ function reminderDraft(reminder: TimelineReminderInput, now: Date, timezone: str
     ? DEXA_BOOK_HREF
     : vo2
       ? VO2_BOOK_HREF
-      : bookable
-        ? reminder.type === "TEST"
-          ? MEMBER_ROUTES.services
-          : MEMBER_ROUTES.careTeam
-        : null;
+      : doctorConsult
+        ? DOCTOR_CONSULT_BOOK_HREF
+        : nutritionConsult
+          ? NUTRITION_CONSULT_HREF
+          : bookable
+            ? reminder.type === "TEST"
+              ? MEMBER_ROUTES.services
+              : MEMBER_ROUTES.careTeam
+            : null;
   const hrefLabel = clinicBook
     ? "Book"
-    : bookable
-      ? reminder.type === "TEST"
-        ? "See testing options"
-        : "Message care team"
-      : null;
+    : nutritionConsult
+      ? "Message care team"
+      : bookable
+        ? reminder.type === "TEST"
+          ? "See testing options"
+          : "Message care team"
+        : null;
   return {
     id: `reminder:${reminder.id}`,
     kind: "reminder",
     title: clinicBook
       ? dexa
         ? "DEXA Body Composition and Bone Mineral Density"
-        : "VO2 Max & Physical Assessment"
-      : title,
+        : vo2
+          ? "VO2 Max & Physical Assessment"
+          : "Doctor Consult"
+      : nutritionConsult
+        ? "Nutrition Consult"
+        : title,
     allDay: true,
     at: due,
     state: "to_book",
-    stateLabel: bookable || clinicBook ? TIMELINE_STATE_LABEL.to_book : "To do",
+    stateLabel: nutritionConsult ? "To do" : bookable || clinicBook ? TIMELINE_STATE_LABEL.to_book : "To do",
     section: "action",
     overdue,
     subtitle: dexa
       ? DEXA_BOOK_SUBTITLE
       : vo2
         ? VO2_BOOK_SUBTITLE
-        : undefined,
+        : doctorConsult
+          ? DOCTOR_CONSULT_BOOK_SUBTITLE
+          : nutritionConsult
+            ? NUTRITION_CONSULT_SUBTITLE
+            : undefined,
     details: [description],
     href,
     hrefLabel,
+  };
+}
+
+function healthCheckDraft(
+  check: NonNullable<TimelineInput["healthChecks"]>[number],
+  now: Date,
+  timezone: string
+): Draft | null {
+  const purchased = toDate(check.purchasedAt);
+  if (!purchased) return null;
+  const resultsReady = Boolean(check.resultsHref);
+  const reportReady = Boolean(check.doctorReportReady);
+  const at = check.resultDateKey ? new Date(`${check.resultDateKey}T00:00:00.000Z`) : purchased;
+  const overdue = !resultsReady && dateKeyInZone(purchased, timezone) < dateKeyInZone(now, timezone);
+  return {
+    id: `appointment:${check.id}`,
+    kind: "appointment",
+    title: check.packageName || "Sanative Health Check",
+    allDay: true,
+    at,
+    state: reportReady ? "completed" : resultsReady ? "awaiting_results" : "booked",
+    stateLabel: reportReady
+      ? CLINIC_STAGE_LABEL.ready
+      : resultsReady
+        ? CLINIC_STAGE_LABEL.inReview
+        : "In progress",
+    section: reportReady ? "past" : "action",
+    overdue,
+    subtitle: resultsReady
+      ? `Health test ${check.resultDateKey}`
+      : "Follow the steps on your Health Check record.",
+    details: [
+      resultsReady
+        ? "This record is linked to the dated health test."
+        : "Your Health Check record opened at purchase.",
+    ],
+    href: check.recordHref || healthCheckRecordHref(check.id),
+    hrefLabel: "View",
+    hrefNeedsHealth: false,
+    secondaryHref: reportReady ? check.resultsHref : null,
+    secondaryHrefLabel: reportReady ? "View results" : null,
   };
 }
 
@@ -921,6 +1001,7 @@ export function buildMemberTimeline(input: TimelineInput): MemberTimeline {
     ...(input.reminders ?? []).map((reminder) => reminderDraft(reminder, now, timezone)),
     ...(input.goals ?? []).map((goal) => goalDraft(goal, now, timezone)),
     ...(input.panels ?? []).map(panelDraft),
+    ...(input.healthChecks ?? []).map((check) => healthCheckDraft(check, now, timezone)),
   ];
 
   const seen = new Set<string>();

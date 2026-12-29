@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createMemberConsultationBooking } from "@/lib/booking-manage";
+import { completeDoctorConsultBookReminder } from "@/lib/portal/consult-fulfilment";
 import { isMemberResponse, requireMember } from "@/lib/portal/require-member";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
     }
 
     const booking = await createMemberConsultationBooking(member.id, { slotId, scheduledAt });
+    await completeDoctorConsultBookReminder(member.id);
     return NextResponse.json({ booking: bookingView(booking) }, { headers: NO_STORE });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not book that time";

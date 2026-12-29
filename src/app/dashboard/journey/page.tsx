@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { CalendarRange } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
 import { PortalPageHeader } from "@/components/portal/common/PortalPageHeader";
@@ -14,6 +15,16 @@ export default function JourneyPage() {
   const { data, isLoading, error, refetch } = useApi<{ journey: MemberCareJourney | null }>(
     "/api/portal/journey"
   );
+  const journey = data?.journey ?? null;
+  const hasServices = Boolean(journey?.actionPlan.services.length);
+
+  useEffect(() => {
+    if (!journey || window.location.hash !== "#action-plan") return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("action-plan")?.scrollIntoView({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [hasServices, journey]);
 
   if (isLoading && !data) return <ListPageSkeleton label="Loading your journey" />;
 
@@ -26,7 +37,6 @@ export default function JourneyPage() {
     );
   }
 
-  const journey = data?.journey ?? null;
   if (!journey) {
     return (
       <div className="space-y-6">
@@ -39,8 +49,6 @@ export default function JourneyPage() {
       </div>
     );
   }
-
-  const hasServices = journey.actionPlan.services.length > 0;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -59,7 +67,7 @@ export default function JourneyPage() {
           totalLabel={journey.actionPlan.totalLabel}
         />
       ) : (
-        <section id="action-plan" className="rounded-xl border border-border bg-card p-5">
+        <section id="action-plan" className="scroll-mt-24 rounded-xl border border-border bg-card p-5">
           <h2 className="font-serif text-xl text-foreground">Action plan</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Your care team has not added services to this plan yet.

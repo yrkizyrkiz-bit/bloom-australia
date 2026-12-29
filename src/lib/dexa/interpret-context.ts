@@ -73,13 +73,13 @@ export async function loadDexaInterpretInput(
       orderBy: { scanDate: "desc" },
     }),
     prisma.vo2Test.findMany({
-      where: { userId },
+      where: { userId, state: "published" },
       select: { testedAt: true, report: true },
       orderBy: { testedAt: "desc" },
       take: 1,
     }),
     prisma.valdReport.findMany({
-      where: { userId },
+      where: { userId, state: "published" },
       select: { reportDate: true, report: true },
       orderBy: { reportDate: "desc" },
       take: 1,

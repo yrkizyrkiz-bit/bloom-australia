@@ -5,17 +5,29 @@ import {
   quoteServices,
   formatServicePrice,
   HEALTH_CHECK_SERVICE_ID,
+  SANATIVE_360_PLUS_SERVICE_ID,
+  SANATIVE_360_SERVICE_ID,
 } from "@/lib/portal/service-catalogue";
 import { chargeMembershipCard } from "@/lib/portal/program-purchase";
 import { hasProcessedPortalPayment, recordPortalPaymentInvoice } from "@/lib/portal/purchase-invoice";
 import { ensureDexaFulfilmentAfterPurchase } from "@/lib/dexa/fulfilment";
 import { ensureVo2FulfilmentAfterPurchase } from "@/lib/vo2/fulfilment";
+import {
+  ensureDoctorConsultFulfilmentAfterPurchase,
+  ensureNutritionConsultFulfilmentAfterPurchase,
+} from "@/lib/portal/consult-fulfilment";
+import { ensureHealthCheckRecordAfterPurchase } from "@/lib/health-check/fulfilment";
 import { ensurePackageFulfilmentAfterPurchase } from "@/lib/portal/package-fulfilment";
 import {
   getHealthCheckMembershipStatus,
   healthCheckInvoiceDescription,
 } from "@/lib/portal/health-check-membership";
 import type { HealthCheckMembershipAction } from "@/lib/portal/health-check-membership-shared";
+import {
+  markActionPlanServicesPaid,
+  syncPaidActionPlanServicesFromInvoices,
+  unpaidActionPlanServiceIds,
+} from "@/lib/portal/action-plan-paid";
 
 const SOURCE = "portal_service";
 
@@ -56,13 +68,52 @@ async function fulfilPaidServices(
 ) {
   const expanded = expandPurchasedServiceIds(serviceIds);
   await ensurePackageFulfilmentAfterPurchase({ userId, serviceIds, healthCheckAction });
+  await ensureHealthCheckRecordAfterPurchase({
+    userId,
+    serviceIds,
+    healthCheckAction,
+    packageName: serviceIds.includes(SANATIVE_360_PLUS_SERVICE_ID)
+      ? "Sanative 360 plus"
+      : serviceIds.includes(SANATIVE_360_SERVICE_ID)
+        ? "Sanative 360"
+        : "Sanative Health Check",
+  });
   await ensureDexaFulfilmentAfterPurchase({ userId, serviceIds: expanded });
   await ensureVo2FulfilmentAfterPurchase({ userId, serviceIds: expanded });
+  await ensureDoctorConsultFulfilmentAfterPurchase({ userId, serviceIds: expanded });
+  await ensureNutritionConsultFulfilmentAfterPurchase({ userId, serviceIds: expanded });
+  await markActionPlanServicesPaid(userId, expanded);
+}
+
+async function chargeableServiceIds(userId: string, serviceIds: readonly string[]): Promise<string[]> {
+  const planSteps = await prisma.careJourneyStep.findMany({
+    where: { journey: { userId }, lane: "LIVE", stepType: "ACTION_PLAN" },
+    select: { serviceIds: true },
+  });
+  const planIds = planSteps.flatMap((step) => step.serviceIds);
+  const paid = await syncPaidActionPlanServicesFromInvoices(userId, planIds);
+  const blocked = paid.filter((id) => planIds.includes(id));
+  return unpaidActionPlanServiceIds(serviceIds, blocked);
 }
 
 export async function payServicesWithSavedCard(input: { userId: string; serviceIds: string[] }) {
+  const unpaidIds = await chargeableServiceIds(input.userId, input.serviceIds);
+  if (unpaidIds.length === 0) {
+    return {
+      charged: false,
+      alreadyPaid: true as const,
+      needsAuthentication: false,
+      clientSecret: null,
+      paymentIntentId: null,
+      card: null,
+      amountAud: 0,
+      priceLabel: "",
+      description: "Already paid",
+    };
+  }
+
   const virginActiveMember = await memberVirginActive(input.userId);
-  const quote = quoteServices(input.serviceIds, { virginActiveMember });
+  const quote = quoteServices(unpaidIds, { virginActiveMember });
   if (!quote) throw new Error("Choose a service to purchase");
 
   const serviceIds = quote.services.map((service) => service.id);
@@ -97,6 +148,7 @@ export async function payServicesWithSavedCard(input: { userId: string; serviceI
 
   return {
     ...charge,
+    alreadyPaid: false as const,
     amountAud: quote.amountAud,
     priceLabel: formatServicePrice(quote.amountAud),
     description,
@@ -113,6 +165,7 @@ export async function confirmServicePayment(input: { userId: string; paymentInte
   }
   if (intent.status !== "succeeded") throw new Error("Payment has not succeeded yet");
   if (await hasProcessedPortalPayment(intent.id)) {
+    await markActionPlanServicesPaid(input.userId, parseServiceIds(intent.metadata.serviceIds));
     return { alreadyProcessed: true, priceLabel: intent.metadata.priceLabel ?? "" };
   }
   const amountAud = intent.amount_received / 100;

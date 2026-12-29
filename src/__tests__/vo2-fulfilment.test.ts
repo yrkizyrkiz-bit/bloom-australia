@@ -16,6 +16,7 @@ describe("vo2 fulfilment helpers", () => {
   it("detects vo2-max in a purchase basket", () => {
     expect(serviceIdsIncludeVo2(["doctor-consult", "vo2-max"])).toBe(true);
     expect(serviceIdsIncludeVo2(["sanative-360"])).toBe(true);
+    expect(serviceIdsIncludeVo2(["sanative-360-plus"])).toBe(true);
     expect(serviceIdsIncludeVo2(["dexa-scan"])).toBe(false);
   });
 
@@ -98,6 +99,7 @@ describe("vo2 fulfilment helpers", () => {
     const { join } = await import("path");
     const fulfilment = readFileSync(join(process.cwd(), "src/lib/vo2/fulfilment.ts"), "utf8");
     const health = readFileSync(join(process.cwd(), "src/components/portal/vo2/MemberVo2.tsx"), "utf8");
+    const insights = readFileSync(join(process.cwd(), "src/components/vo2/Vo2MemberReport.tsx"), "utf8");
     const book = readFileSync(join(process.cwd(), "src/components/portal/vo2/Vo2BookView.tsx"), "utf8");
 
     expect(fulfilment).toContain("reportHref: MEMBER_ROUTES.vo2Report");
@@ -105,6 +107,9 @@ describe("vo2 fulfilment helpers", () => {
     expect(health).toContain("/api/portal/vo2/fulfilment");
     expect(health).toContain("Awaiting your VO2 results");
     expect(health).toContain("Book your assessment");
+    expect(insights).toContain("/api/portal/vo2/fulfilment");
+    expect(insights).toContain("Your VO2 report is in review");
+    expect(insights).toContain("assessmentCompleted");
     expect(book).toContain("Open it anytime from Insights.");
     expect(book).toContain("Assessment booked");
     expect(book).toContain("Assessment done");

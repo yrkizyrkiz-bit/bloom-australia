@@ -237,7 +237,7 @@ export async function getVo2FulfilmentStatus(
     listVo2Appointments(userId),
     hasVo2PurchaseSignal(userId),
     prisma.vo2Test.findMany({
-      where: { userId },
+      where: { userId, state: "published" },
       orderBy: { createdAt: "desc" },
       select: { id: true, createdAt: true },
     }),

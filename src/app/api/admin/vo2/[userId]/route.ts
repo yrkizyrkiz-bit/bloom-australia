@@ -3,8 +3,6 @@ import { requireClinicalStaff } from "@/lib/auth/require-clinical-staff";
 import { dexaFilesFromForm } from "@/lib/dexa/form";
 import { VO2_FILES_HINT } from "@/lib/vo2/import-policy";
 import { createVo2Test, listVo2Tests } from "@/lib/vo2/service";
-import { notifyMember } from "@/lib/notifications/member-notify";
-import { sendClinicStageSms } from "@/lib/portal/clinic-stage-sms";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -58,22 +56,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
       staffUserId: staff.userId,
       report,
       files: await dexaFilesFromForm(form),
+      publish: false,
     });
     if (!saved.ok) {
       return NextResponse.json({ error: saved.error }, { status: saved.status, headers: NO_STORE });
     }
-    await notifyMember({
-      userId,
-      intent: "RESULTS_READY",
-      title: "Your VO2 Max results are ready",
-      message: "Your VO2 Max report is ready to view.",
-      actionUrl: "/dashboard/reports/vo2",
-    }).catch(() => undefined);
-    await sendClinicStageSms({
-      userId,
-      service: "vo2",
-      kind: "ready",
-    });
     return NextResponse.json({ test: saved.value }, { headers: NO_STORE });
   } catch {
     console.error("[api/admin/vo2] POST failed");

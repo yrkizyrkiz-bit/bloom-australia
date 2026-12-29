@@ -356,6 +356,7 @@ describe("health-check journey", () => {
     expect(overview).toContain("journeyLoading || plan.advice");
     expect(overview).toContain("h-[16rem]");
     expect(overview).toContain("h-[21.5rem]");
+    expect(overview).toContain("Math.max(leadTasks.length");
     expect(overview).toContain("MEMBER_ROUTES.consultBook");
     expect(overview).toContain("Your doctor consultation is booked");
     expect(overview).toContain("ConsultationVideo");
@@ -364,11 +365,36 @@ describe("health-check journey", () => {
     expect(read("src/lib/portal/care-journey-service.ts")).toContain(
       "presentMemberJourneySteps(\n      live.map((step) => toStepView(step, resultsReady)),\n      closedConsults"
     );
+    expect(read("src/lib/portal/care-journey-service.ts")).toContain("syncPaidActionPlanServicesFromInvoices");
+    expect(read("src/lib/portal/care-journey-service.ts")).toContain("ensurePaidServiceFulfilment");
+    expect(read("src/lib/portal/service-purchase.ts")).toContain("markActionPlanServicesPaid");
+    expect(read("src/lib/portal/service-purchase.ts")).toContain("ensureDoctorConsultFulfilmentAfterPurchase");
+    expect(read("src/app/api/portal/timeline/route.ts")).toContain("ensurePaidServiceFulfilment");
+    expect(read("src/app/api/portal/checkout/service/route.ts")).toContain("alreadyPaid");
     expect(read("src/lib/portal/clinic-coming-up.ts")).not.toContain("your assessment is booked");
     expect(overview).toContain("overflow-y-auto");
     expect(overview).toContain("items-stretch");
     expect(overview).toContain("GeorgeMascot");
     expect(overview).toContain("My Results");
+    expect(overview).toContain("Action plan");
+    expect(overview).toContain("Open action plan");
+    expect(overview).toContain("Open goals");
+    expect(overview).toContain("#action-plan");
+    expect(overview).toContain("coming-up-task");
+    expect(overview).not.toContain("Total {journey.actionPlan.totalLabel}");
+    expect(read("src/app/dashboard/journey/page.tsx")).toContain("#action-plan");
+    const actionPlanPurchase = read("src/components/portal/journey/ActionPlanPurchase.tsx");
+    expect(actionPlanPurchase).toContain("Checkbox");
+    expect(actionPlanPurchase).toContain("checked={checked}");
+    expect(actionPlanPurchase).toContain("serviceIds: selectedIds");
+    expect(actionPlanPurchase).toContain("Paid");
+    expect(actionPlanPurchase).toContain("unpaidIds");
+    expect(actionPlanPurchase).not.toContain(">Purchase<");
+    expect(actionPlanPurchase).not.toContain("servicePath");
+    expect(read("src/lib/portal/home-goals.ts")).toContain("plainEnglish");
+    expect(read("src/app/api/portal/home/route.ts")).toContain("loadHomeGoals");
+    expect(read("src/lib/portal/care-journey-service.ts")).toContain("Your action plan is ready");
+    expect(read("src/lib/portal/care-journey-service.ts")).toContain("MEMBER_ROUTES.journey");
     expect(overview).toContain("home-result-card");
     expect(overview).toContain("darkRest");
     expect(overview).toContain("text-white");

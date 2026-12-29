@@ -63,6 +63,7 @@ const REQUIRED_PRISMA_MODELS = [
   "toProcess",
   "giftCard",
   "gymLocation",
+  "healthCheck",
 ] as const;
 
 function hasCurrentPrismaSchema(client: PrismaClient): boolean {

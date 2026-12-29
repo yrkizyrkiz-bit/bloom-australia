@@ -12,6 +12,7 @@ import { useApi } from "@/hooks/useApi";
 import { ensurePrePaymentConsentRecorded } from "@/lib/legal/ensure-pre-payment-consent";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
+import type { HealthCheckRecordStatus } from "@/lib/health-check/fulfilment-shared";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import {
   RESOURCE_ROW_COUNT,
@@ -30,7 +31,10 @@ import { cn } from "@/lib/utils";
 function paidServiceHref(serviceId: string): string {
   if (serviceId === "dexa-scan") return MEMBER_ROUTES.dexaBook;
   if (serviceId === "vo2-max") return MEMBER_ROUTES.vo2Book;
-  if (serviceId === "sanative-360" || serviceId === "health-check") return MEMBER_ROUTES.overview;
+  if (serviceId === "health-check") return MEMBER_ROUTES.healthCheckRecord;
+  if (serviceId === "sanative-360" || serviceId === "sanative-360-plus") {
+    return MEMBER_ROUTES.overview;
+  }
   return MEMBER_ROUTES.services;
 }
 
@@ -56,7 +60,7 @@ function ServiceImage({
       ? Bone
       : service.id === "vo2-max"
         ? Activity
-        : service.id === "health-check" || service.id === "sanative-360"
+        : service.id === "health-check" || service.id === "sanative-360" || service.id === "sanative-360-plus"
           ? HeartPulse
           : Stethoscope;
   if (!service.image) {
@@ -125,6 +129,15 @@ export function ServicePanel({
   const { data: loadedHealthCheck, isLoading: healthCheckStatusLoading } = useApi<{
     status: HealthCheckMembershipStatus;
   }>(service.id === "health-check" && !healthCheckStatus ? "/api/portal/health-check/status" : null);
+  const { data: healthCheckFulfilment, isLoading: healthCheckFulfilmentLoading } = useApi<{
+    status: HealthCheckRecordStatus;
+  }>(service.id === "health-check" ? "/api/portal/health-check/fulfilment" : null);
+  const healthCheckRecordPending =
+    service.id === "health-check" && healthCheckFulfilmentLoading && !healthCheckFulfilment;
+  const healthCheckInProgress =
+    service.id === "health-check" &&
+    Boolean(healthCheckFulfilment?.status?.purchased || paid) &&
+    !healthCheckFulfilment?.status?.doctorReportReady;
   const resolvedHealthCheck = healthCheckStatus ?? loadedHealthCheck?.status ?? null;
   const healthCheckAction = service.id === "health-check" ? resolvedHealthCheck?.action ?? "purchase" : "purchase";
   const healthCheckActionLabel =
@@ -181,11 +194,16 @@ export function ServicePanel({
         return;
       }
       setPaid(true);
-      if (service.id === "dexa-scan" || service.id === "vo2-max" || service.id === "sanative-360") {
+      if (
+        service.id === "dexa-scan" ||
+        service.id === "vo2-max" ||
+        service.id === "sanative-360" ||
+        service.id === "sanative-360-plus"
+      ) {
         router.push(paidServiceHref(service.id));
         return;
       }
-      if (service.id === "health-check" && healthCheckAction === "purchase") {
+      if (service.id === "health-check") {
         router.push(paidServiceHref(service.id));
         return;
       }
@@ -423,11 +441,32 @@ export function ServicePanel({
               }}
             />
           </div>
-        ) : dexaStatusPending || vo2StatusPending ? (
+        ) : dexaStatusPending || vo2StatusPending || healthCheckRecordPending ? (
           <div className="shrink-0 space-y-3 border-t border-border px-6 py-4">
             <p className="text-sm text-muted-foreground">
-              {vo2StatusPending ? "Checking your VO2 purchase…" : "Checking your DEXA purchase…"}
+              {vo2StatusPending
+                ? "Checking your VO2 purchase…"
+                : healthCheckRecordPending
+                  ? "Checking your Health Check…"
+                  : "Checking your DEXA purchase…"}
             </p>
+          </div>
+        ) : healthCheckInProgress ? (
+          <div className="shrink-0 space-y-3 border-t border-border px-6 py-4">
+            <p className="text-sm text-foreground">
+              {paid
+                ? "Paid. Opening your Health Check record…"
+                : healthCheckFulfilment?.status?.resultsReady
+                  ? "Your results are on file. Open the record for progress and the doctor report."
+                  : "You have a Sanative Health Check in progress. Open your record."}
+            </p>
+            {paid ? null : (
+              <Button asChild className="h-14 w-full rounded-[14px] text-base">
+                <Link href={healthCheckFulfilment?.status?.recordHref || MEMBER_ROUTES.healthCheckRecord}>
+                  Health Check record
+                </Link>
+              </Button>
+            )}
           </div>
         ) : vo2InProgress ? (
           <div className="shrink-0 space-y-3 border-t border-border px-6 py-4">
@@ -467,15 +506,11 @@ export function ServicePanel({
                   ? "Paid. Opening your DEXA booking…"
                   : service.id === "vo2-max"
                     ? "Paid. Opening your assessment booking…"
-                    : service.id === "sanative-360"
+                    : service.id === "sanative-360" || service.id === "sanative-360-plus"
                       ? "Paid. Opening your next steps…"
-                      : service.id === "health-check" && healthCheckAction === "retest"
-                        ? "Paid. Your care team will arrange your retest."
-                        : service.id === "health-check" && healthCheckAction === "renew"
-                          ? "Paid. Your membership is renewed."
-                          : service.id === "health-check"
-                            ? "Paid. Opening your next steps…"
-                            : "Paid. Your care team will arrange this."
+                      : service.id === "health-check"
+                        ? "Paid. Opening your Health Check record…"
+                        : "Paid. Your care team will arrange this."
                 : savedCard
                   ? `Card on file: ${savedCard.brand ? savedCard.brand.charAt(0).toUpperCase() + savedCard.brand.slice(1) : "Card"} ending ${savedCard.last4}`
                   : cardReady

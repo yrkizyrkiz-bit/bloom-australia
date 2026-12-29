@@ -88,8 +88,8 @@ export function MemberDexaPanel({ userId, refreshKey, onImport }: MemberDexaPane
             DEXA
           </CardTitle>
           <CardDescription>
-            Import the scan numbers first. Then prepare the written report, edit it, and publish it. The member
-            sees the report under Health, DEXA only after it is published.
+            Import the scan numbers first. Then prepare the written report, edit it, and publish it. After
+            publish, the member sees the numbers under Results, DEXA, and the written report under Insights.
           </CardDescription>
         </div>
         <Button type="button" onClick={onImport} className="gap-2">

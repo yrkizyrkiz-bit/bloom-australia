@@ -14,6 +14,8 @@ import {
   runHolisticHealthReportJob,
 } from "../src/lib/holistic-health-report";
 import { markDexaDraftJobError, runDexaDraftJob } from "../src/lib/dexa/draft-job";
+import { assignGeneratingDoctor } from "../src/lib/whole-health/generate";
+import { runWholeHealthJob } from "../src/lib/whole-health/store";
 
 export const config = { background: true };
 
@@ -27,11 +29,20 @@ export default async function holisticHealthReportBackground(request: Request) {
   let userId = "";
   let jobId = "";
   let job = "";
+  let doctorId = "";
   try {
-    const payload = (await request.json()) as { userId?: string; jobId?: string; job?: string };
+    const payload = (await request.json()) as {
+      userId?: string;
+      jobId?: string;
+      job?: string;
+      kind?: string;
+      doctorId?: string;
+    };
     userId = payload.userId || "";
     jobId = payload.jobId || "";
     job = payload.job || "";
+    if (payload.kind === "whole_health") job = "whole_health";
+    doctorId = payload.doctorId || "";
   } catch {
     return new Response("Invalid JSON body", { status: 400 });
   }
@@ -56,8 +67,13 @@ export default async function holisticHealthReportBackground(request: Request) {
   }
 
   try {
-    await runHolisticHealthReportJob(userId);
-    return Response.json({ ok: true, userId });
+    if (job === "whole_health") {
+      await runWholeHealthJob(userId);
+      await assignGeneratingDoctor(userId, doctorId || null);
+    } else {
+      await runHolisticHealthReportJob(userId);
+    }
+    return Response.json({ ok: true, userId, job: job || "holistic" });
   } catch (error) {
     console.error("[holistic-health-report-background]", error);
     // Persist error state inside runHolisticHealthReportJob; still return 200 so Netlify

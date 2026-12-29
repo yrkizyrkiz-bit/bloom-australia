@@ -19,6 +19,13 @@ import {
   type StaffCareJourney,
 } from "@/lib/portal/care-journey";
 import { isVisitStillCurrent, sameUtcMinute } from "@/lib/appointments/visit-window";
+import { notifyMember } from "@/lib/notifications/member-notify";
+import { MEMBER_ROUTES } from "@/lib/portal/navigation";
+import {
+  syncPaidActionPlanServicesFromInvoices,
+  unpaidActionPlanServiceIds,
+} from "@/lib/portal/action-plan-paid";
+import { ensurePaidServiceFulfilment } from "@/lib/portal/consult-fulfilment";
 
 /**
  * Stores the health-check plan. Reads appointments, onboarding and whether
@@ -41,11 +48,15 @@ export async function loadMemberCareJourney(userId: string): Promise<MemberCareJ
   if (!journey?.publishedAt) return null;
   const live = laneSteps(journey, "LIVE");
   if (live.length === 0) return null;
+  const cycle = await currentHealthCheckCycle(userId);
   const [resultsReady, visits, closedConsults] = await Promise.all([
-    hasBiomarkerResults(userId),
+    cycle ? Promise.resolve(Boolean(cycle.resultDateKey)) : hasBiomarkerResults(userId),
     loadVisits(userId),
-    countClosedConsults(userId),
+    countClosedConsults(userId, cycle),
   ]);
+  const planServiceIds = live.filter((step) => step.stepType === "ACTION_PLAN").flatMap((step) => step.serviceIds);
+  const paidServiceIds = await syncPaidActionPlanServicesFromInvoices(userId, planServiceIds);
+  await ensurePaidServiceFulfilment(userId, paidServiceIds);
   const steps = attachVisits(
     presentMemberJourneySteps(
       live.map((step) => toStepView(step, resultsReady)),
@@ -57,7 +68,7 @@ export async function loadMemberCareJourney(userId: string): Promise<MemberCareJ
     publishedAt: journey.publishedAt.toISOString(),
     resultsReady,
     steps,
-    actionPlan: actionPlanFor(steps),
+    actionPlan: actionPlanFor(steps, paidServiceIds),
   };
 }
 
@@ -67,7 +78,11 @@ export async function loadStaffCareJourney(userId: string): Promise<StaffCareJou
   const found = (await findJourney(userId)) ?? (await ensureJourney(userId));
   if (!found) throw new CareJourneyError("Member not found", 404);
   const journey = await syncCompletedOnboarding(found);
-  const [resultsReady, visits] = await Promise.all([hasBiomarkerResults(userId), loadVisits(userId)]);
+  const cycle = await currentHealthCheckCycle(userId);
+  const [resultsReady, visits] = await Promise.all([
+    cycle ? Promise.resolve(Boolean(cycle.resultDateKey)) : hasBiomarkerResults(userId),
+    loadVisits(userId),
+  ]);
   const draft = laneSteps(journey, "DRAFT");
   const live = laneSteps(journey, "LIVE");
   return {
@@ -109,6 +124,10 @@ export async function publishCareJourney(
 ): Promise<StaffCareJourney> {
   const steps = parseCareJourneyDraft(input);
   const journey = await requireJourney(userId);
+  const previousLive = laneSteps(journey, "LIVE")
+    .filter((step) => step.stepType === "ACTION_PLAN")
+    .flatMap((step) => step.serviceIds);
+  const nextLive = steps.filter((step) => step.stepType === "ACTION_PLAN").flatMap((step) => step.serviceIds);
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     await replaceLane(tx, journey.id, "DRAFT", steps);
@@ -118,6 +137,22 @@ export async function publishCareJourney(
       data: { publishedAt: now, lastDraftBy: actorId, lastPublishedBy: actorId },
     });
   });
+  if (nextLive.length > 0 && previousLive.join(",") !== nextLive.join(",")) {
+    try {
+      await notifyMember({
+        userId,
+        intent: "PROGRAM_STEP",
+        title: "Your action plan is ready",
+        message: "Your doctor added services to your action plan. Open it to review them.",
+        actionUrl: MEMBER_ROUTES.journey,
+        type: "SUCCESS",
+        category: "SYSTEM",
+        dedupeDays: 0,
+      });
+    } catch (error) {
+      console.warn("[care-journey] action plan notification failed", error);
+    }
+  }
   return loadStaffCareJourney(userId);
 }
 
@@ -127,7 +162,7 @@ export async function syncPublishedOnboarding(userId: string): Promise<void> {
 }
 
 async function syncCompletedOnboarding(journey: JourneyWithSteps): Promise<JourneyWithSteps> {
-  const signals = await loadSignals(journey.userId);
+  const signals = await loadSignals(journey.userId, await currentHealthCheckCycle(journey.userId));
   const lanes = (["DRAFT", "LIVE"] as const).map((lane) => {
     const current = laneSteps(journey, lane);
     return { lane, current, next: advanceCompletedOnboarding(current, signals.onboardingComplete) };
@@ -156,7 +191,7 @@ async function ensureJourney(userId: string): Promise<JourneyWithSteps | null> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
   if (!user) return null;
 
-  const steps = inferHealthCheckSteps(await loadSignals(userId));
+  const steps = inferHealthCheckSteps(await loadSignals(userId, await currentHealthCheckCycle(userId)));
   try {
     return await prisma.careJourney.create({
       data: {
@@ -195,7 +230,7 @@ async function memberIsEnrolled(userId: string): Promise<boolean> {
   });
 }
 
-async function loadVisits(userId: string): Promise<VisitSource[]> {
+async function loadVisits(userId: string, currentOnly = true): Promise<VisitSource[]> {
   const [appointments, bookings] = await Promise.all([
     prisma.appointment.findMany({
       where: {
@@ -206,7 +241,14 @@ async function loadVisits(userId: string): Promise<VisitSource[]> {
       select: { scheduledAt: true, duration: true },
     }),
     prisma.consultationBooking.findMany({
-      where: { userId, status: { in: ["BOOKING_CONFIRMED", "BOOKING_RESCHEDULED"] } },
+      where: {
+        userId,
+        status: {
+          in: currentOnly
+            ? ["BOOKING_CONFIRMED", "BOOKING_RESCHEDULED"]
+            : ["BOOKING_CONFIRMED", "BOOKING_RESCHEDULED", "BOOKING_COMPLETED"],
+        },
+      },
       select: {
         id: true,
         scheduledAt: true,
@@ -217,10 +259,12 @@ async function loadVisits(userId: string): Promise<VisitSource[]> {
       },
     }),
   ]);
-  const liveBookings = bookings.filter((row) => isVisitStillCurrent(row.scheduledAt, row.duration));
+  const liveBookings = currentOnly
+    ? bookings.filter((row) => isVisitStillCurrent(row.scheduledAt, row.duration))
+    : bookings;
   const liveAppointments = appointments.filter(
     (row) =>
-      isVisitStillCurrent(row.scheduledAt, row.duration) &&
+      (!currentOnly || isVisitStillCurrent(row.scheduledAt, row.duration)) &&
       !bookings.some((booking) => sameUtcMinute(row.scheduledAt, booking.scheduledAt))
   );
   return [
@@ -241,20 +285,28 @@ async function loadVisits(userId: string): Promise<VisitSource[]> {
   ];
 }
 
-async function countClosedConsults(userId: string): Promise<number> {
+async function countClosedConsults(
+  userId: string,
+  cycle: HealthCheckCycle | null = null
+): Promise<number> {
   const [appointments, bookings] = await Promise.all([
-    prisma.appointment.count({
+    prisma.appointment.findMany({
       where: {
         userId,
         type: { in: ["CONSULTATION", "FOLLOW_UP"] },
         status: "COMPLETED",
       },
+      select: { scheduledAt: true },
     }),
-    prisma.consultationBooking.count({
+    prisma.consultationBooking.findMany({
       where: { userId, status: "BOOKING_COMPLETED" },
+      select: { scheduledAt: true },
     }),
   ]);
-  return Math.max(appointments, bookings);
+  return Math.max(
+    appointments.filter((row) => inCycle(row.scheduledAt, cycle)).length,
+    bookings.filter((row) => inCycle(row.scheduledAt, cycle)).length
+  );
 }
 
 function presentMemberJourneySteps(
@@ -305,12 +357,36 @@ function presentMemberJourneySteps(
   );
 }
 
+type HealthCheckCycle = {
+  id: string;
+  purchasedAt: Date;
+  resultDateKey: string | null;
+};
+
+async function currentHealthCheckCycle(userId: string): Promise<HealthCheckCycle | null> {
+  if (!prisma.healthCheck) return null;
+  try {
+    return await prisma.healthCheck.findFirst({
+      where: { userId },
+      orderBy: { purchasedAt: "desc" },
+      select: { id: true, purchasedAt: true, resultDateKey: true },
+    });
+  } catch {
+    return null;
+  }
+}
+
+function inCycle(at: Date, cycle: HealthCheckCycle | null): boolean {
+  if (!cycle) return true;
+  return at.getTime() >= cycle.purchasedAt.getTime();
+}
+
 async function hasBiomarkerResults(userId: string): Promise<boolean> {
   const row = await prisma.biomarkerResult.findFirst({ where: { userId }, select: { id: true } });
   return Boolean(row);
 }
 
-async function loadSignals(userId: string): Promise<JourneySignals> {
+async function loadSignals(userId: string, cycle: HealthCheckCycle | null = null): Promise<JourneySignals> {
   const [background, appointments, bookings, results] = await Promise.all([
     prisma.memberHealthBackground.findUnique({
       where: { userId },
@@ -324,23 +400,29 @@ async function loadSignals(userId: string): Promise<JourneySignals> {
       where: { userId },
       select: { status: true, scheduledAt: true, duration: true },
     }),
-    prisma.biomarkerResult.findFirst({ where: { userId }, select: { id: true } }),
+    cycle
+      ? Promise.resolve(cycle.resultDateKey ? { id: cycle.id } : null)
+      : prisma.biomarkerResult.findFirst({ where: { userId }, select: { id: true } }),
   ]);
 
-  const consults = appointments.filter((row) => row.type === "CONSULTATION" || row.type === "FOLLOW_UP");
-  const blood = appointments.filter((row) => row.type === "BLOOD_TEST");
+  const consults = appointments.filter(
+    (row) =>
+      (row.type === "CONSULTATION" || row.type === "FOLLOW_UP") && inCycle(row.scheduledAt, cycle)
+  );
+  const cycleBookings = bookings.filter((row) => inCycle(row.scheduledAt, cycle));
+  const blood = appointments.filter((row) => row.type === "BLOOD_TEST" && inCycle(row.scheduledAt, cycle));
   const completedConsultations = Math.max(
     consults.filter((row) => row.status === "COMPLETED").length,
-    bookings.filter((row) => row.status === "BOOKING_COMPLETED").length
+    cycleBookings.filter((row) => row.status === "BOOKING_COMPLETED").length
   );
   const openConsultations =
     consults.filter(
       (row) =>
         OPEN_APPOINTMENT.has(row.status) &&
         isVisitStillCurrent(row.scheduledAt, row.duration) &&
-        !bookings.some((booking) => sameUtcMinute(row.scheduledAt, booking.scheduledAt))
+        !cycleBookings.some((booking) => sameUtcMinute(row.scheduledAt, booking.scheduledAt))
     ).length +
-    bookings.filter(
+    cycleBookings.filter(
       (row) =>
         (row.status === "BOOKING_CONFIRMED" || row.status === "BOOKING_RESCHEDULED") &&
         isVisitStillCurrent(row.scheduledAt, row.duration)
@@ -353,6 +435,27 @@ async function loadSignals(userId: string): Promise<JourneySignals> {
     openBloodDraws: blood.filter((row) => OPEN_APPOINTMENT.has(row.status)).length,
     hasBiomarkerResults: Boolean(results),
   };
+}
+
+/** Start a new published plan cycle after a later Health Check purchase. */
+export async function resetCareJourneyForHealthCheckCycle(userId: string): Promise<void> {
+  const journey = (await findJourney(userId)) ?? (await ensureJourney(userId));
+  if (!journey) return;
+  const cycle = await currentHealthCheckCycle(userId);
+  const inferred = inferHealthCheckSteps(await loadSignals(userId, cycle));
+  const live = laneSteps(journey, "LIVE");
+  const next = inferred.map((step) => {
+    const existing = live.find((candidate) => candidate.stepType === step.stepType);
+    return existing ? { ...step, title: existing.title } : step;
+  });
+  await prisma.$transaction(async (tx) => {
+    await replaceLane(tx, journey.id, "DRAFT", next);
+    await replaceLane(tx, journey.id, "LIVE", next);
+    await tx.careJourney.update({
+      where: { id: journey.id },
+      data: { publishedAt: journey.publishedAt ?? new Date(), paidServiceIds: [] },
+    });
+  });
 }
 
 async function findJourney(userId: string): Promise<JourneyWithSteps | null> {
@@ -414,7 +517,10 @@ async function replaceLane(
   });
 }
 
-function actionPlanFor(steps: Array<Pick<CareJourneyStepView, "stepType" | "serviceIds">>): MemberCareJourney["actionPlan"] {
+function actionPlanFor(
+  steps: Array<Pick<CareJourneyStepView, "stepType" | "serviceIds">>,
+  paidServiceIds: readonly string[]
+): MemberCareJourney["actionPlan"] {
   const serviceIds: string[] = [];
   for (const step of steps) {
     if (step.stepType !== "ACTION_PLAN") continue;
@@ -422,12 +528,19 @@ function actionPlanFor(steps: Array<Pick<CareJourneyStepView, "stepType" | "serv
       if (!serviceIds.includes(id)) serviceIds.push(id);
     }
   }
+  const paid = new Set(paidServiceIds);
   const services = serviceIds.flatMap((id) => {
     const service = serviceById(id);
     if (!service) return [];
-    return [{ id: service.id, name: service.name, priceLabel: formatServicePrice(service.priceAud) }];
+    return [{
+      id: service.id,
+      name: service.name,
+      priceLabel: formatServicePrice(service.priceAud),
+      paid: paid.has(service.id),
+    }];
   });
-  const quote = quoteServices(services.map((service) => service.id));
+  const unpaidIds = unpaidActionPlanServiceIds(services.map((service) => service.id), paidServiceIds);
+  const quote = quoteServices(unpaidIds);
   return {
     serviceIds: services.map((service) => service.id),
     services,

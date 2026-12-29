@@ -1,57 +1,15 @@
 import type { BloodPanelCategoryKey } from "@/data/bloodPanelConfig";
 import { STATUS_LABEL, toMemberStatus, type MemberStatus } from "@/lib/biomarkers/status/vocabulary";
+import { PILLARS, pillarsForBloodMarker } from "@/lib/whole-health/pillars";
+import type { PillarId } from "@/lib/whole-health/types";
 
-export const CONSULT_GROUPS = [
-  {
-    id: "cardiovascular",
-    label: "Cardiovascular",
-    summary: "Heart and lipid markers on file.",
-  },
-  {
-    id: "metabolic",
-    label: "Metabolic",
-    summary: "Glucose and metabolic markers on file.",
-  },
-  {
-    id: "musculoskeletal",
-    label: "Musculoskeletal",
-    summary: "Bone markers on file.",
-  },
-  {
-    id: "cancer",
-    label: "Cancer risk",
-    summary: "Markers linked to cancer risk on file.",
-  },
-  {
-    id: "organ",
-    label: "Organ Function",
-    summary: "Liver, kidney, thyroid, and blood markers on file.",
-  },
-  {
-    id: "other",
-    label: "Other",
-    summary: "Nutrients, hormones, and inflammation markers on file.",
-  },
-] as const;
+export const CONSULT_GROUPS = PILLARS.map((pillar) => ({
+  id: pillar.id,
+  label: pillar.label,
+  summary: pillar.about,
+}));
 
-export type ConsultGroupId = (typeof CONSULT_GROUPS)[number]["id"];
-
-const PANEL_GROUP: Record<BloodPanelCategoryKey, ConsultGroupId> = {
-  heart: "cardiovascular",
-  metabolism: "metabolic",
-  thyroid: "organ",
-  liver: "organ",
-  kidney: "organ",
-  blood: "organ",
-  hormones: "other",
-  nutrients: "other",
-  inflammation: "other",
-};
-
-const MARKER_GROUP: Record<string, ConsultGroupId> = {
-  calcium: "musculoskeletal",
-  corrected_calcium: "musculoskeletal",
-};
+export type ConsultGroupId = PillarId;
 
 export const RECOMMENDED_SERVICE_IDS = ["doctor-consult", "dexa-scan", "vo2-max", "nutrition-consult"] as const;
 
@@ -78,7 +36,7 @@ export type ConsultMarkerView = {
 };
 
 export function consultGroupFor(markerId: string, panel: BloodPanelCategoryKey): ConsultGroupId {
-  return MARKER_GROUP[markerId] ?? PANEL_GROUP[panel];
+  return pillarsForBloodMarker(markerId)[0] ?? (panel === "heart" ? "cardiovascular" : "sanative");
 }
 
 export function rangePosition(value: number, low: number, high: number): number | null {
@@ -99,7 +57,7 @@ export function groupConsultMarkers(markers: readonly ConsultMarkerInput[]): Rec
       marker.normalLow != null && marker.normalHigh != null
         ? rangePosition(marker.value, marker.normalLow, marker.normalHigh)
         : null;
-    grouped[consultGroupFor(marker.id, marker.panel)].push({
+    const view: ConsultMarkerView = {
       id: marker.id,
       name: marker.name,
       valueLabel: `${trimNumber(marker.value)}${marker.unit ? ` ${marker.unit}` : ""}`,
@@ -107,7 +65,11 @@ export function groupConsultMarkers(markers: readonly ConsultMarkerInput[]): Rec
       statusLabel: STATUS_LABEL[status],
       testedAt: marker.testedAt,
       position,
-    });
+    };
+    const groups = pillarsForBloodMarker(marker.id);
+    for (const groupId of groups.length > 0 ? groups : [consultGroupFor(marker.id, marker.panel)]) {
+      grouped[groupId].push(view);
+    }
   }
   for (const group of CONSULT_GROUPS) {
     grouped[group.id].sort((left, right) => statusRank(left.status) - statusRank(right.status));

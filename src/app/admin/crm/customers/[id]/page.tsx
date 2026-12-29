@@ -78,6 +78,7 @@ import { MemberFaceIdPanel } from "@/components/admin/MemberFaceIdPanel";
 import { MemberWeightPlanPanel } from "@/components/admin/MemberWeightPlanPanel";
 import { ageFromDateOfBirth } from "@/lib/weight-management/calorie-calculator";
 import { HolisticReportReviewDialog } from "@/components/admin/HolisticReportReviewDialog";
+import { WholeHealthMemberPanel } from "@/components/admin/WholeHealthMemberPanel";
 import { DexaImportDialog } from "@/components/admin/dexa/DexaImportDialog";
 import { MemberDexaPanel } from "@/components/admin/dexa/MemberDexaPanel";
 import { Vo2ImportDialog } from "@/components/admin/vo2/Vo2ImportDialog";
@@ -1970,7 +1971,8 @@ export default function CustomerDetailPage() {
               )}
             </TabsContent>
 
-            <TabsContent value="reports" className="mt-4">
+            <TabsContent value="reports" className="mt-4 space-y-4">
+              <WholeHealthMemberPanel userId={customer.id} />
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">

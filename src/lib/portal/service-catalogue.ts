@@ -82,6 +82,11 @@ const CATEGORY_LABEL: Record<ServiceCategory, string> = {
 
 export const HEALTH_CHECK_SERVICE_ID = "health-check";
 export const SANATIVE_360_SERVICE_ID = "sanative-360";
+export const SANATIVE_360_PLUS_SERVICE_ID = "sanative-360-plus";
+
+export function isSanative360PackageId(id: string | null | undefined): boolean {
+  return id === SANATIVE_360_SERVICE_ID || id === SANATIVE_360_PLUS_SERVICE_ID;
+}
 
 export function servicePath(id: string): string {
   return `${MEMBER_ROUTES.services}/${id}`;
@@ -120,11 +125,11 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
     category: "packages",
     categoryLabel: "Medical health",
     cardDescription:
-      "85+ biomarker insights, a doctor consultation, biological age, and 12-month Sanative portal access.",
+      "Up to 85 biomarkers, a 15-minute doctor referral, blood collection, a 30-minute doctor consultation, and 12-month app access.",
     image: BIOMARKERS_IMAGE,
-    headline: "A medical health check with biomarker insights, doctor review, and a personal plan.",
+    headline: "A medical check-up with biomarkers, a doctor referral, and a results consultation.",
     intro:
-      "Sanative Health Check covers your core medical picture: biomarkers, organ insights, biological age, and a doctor consultation, with 12 months of portal access.",
+      "Sanative Health Check covers up to 85 biomarkers, one blood collection, a 15-minute initial doctor referral, and a 30-minute doctor consultation, with 12 months of app access.",
     showAssistantRow: true,
     note: null,
     resources: [],
@@ -132,12 +137,11 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
       {
         label: "What's included",
         bullets: [
-          { text: "85+ biomarker insights" },
-          { text: "Doctor consultation and results review" },
-          { text: "Heart, liver and kidney insights" },
-          { text: "Biological age estimate" },
-          { text: "Personalised health goal plan" },
-          { text: "12-month Sanative portal access" },
+          { text: "Up to 85 biomarkers" },
+          { text: "Initial doctor referral, 15 minutes" },
+          { text: "Blood collection" },
+          { text: "Doctor consultation, 30 minutes" },
+          { text: "12-month app access" },
         ],
       },
       {
@@ -153,17 +157,17 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
   {
     id: SANATIVE_360_SERVICE_ID,
     name: "Sanative 360",
-    priceAud: 1199,
-    virginActivePriceAud: 699,
+    priceAud: 1599,
+    virginActivePriceAud: 910,
     includesServiceIds: ["dexa-scan", "vo2-max"],
     category: "packages",
     categoryLabel: "Complete health & performance",
     cardDescription:
-      "Everything in Sanative Health Check, plus DEXA body composition, bone density, VO2 max, VALD physical assessment, and an integrated medical and physical report.",
+      "Up to 85 biomarkers, two blood collections, two doctor consultations, DEXA, VO2 max, VALD, a personalised action plan, and 12-month app access.",
     image: null,
-    headline: "Medical health and physical performance in one complete assessment.",
+    headline: "Medical health and physical performance across a full year of testing.",
     intro:
-      "Sanative 360 includes Sanative Health Check, then adds body composition, bone density where appropriate, VO2 max, and a VALD physical assessment.",
+      "Sanative 360 includes up to 85 biomarkers, two blood collections, a 15-minute initial doctor referral, two 30-minute doctor consultations, one DEXA scan, one VO2 max test, one VALD assessment, and a personalised action plan, with 12 months of app access.",
     showAssistantRow: true,
     note: null,
     resources: [],
@@ -171,24 +175,66 @@ export const SERVICE_CATALOGUE: readonly ServiceOffering[] = [
       {
         label: "What's included",
         bullets: [
-          { text: "Everything in Sanative Health Check" },
-          { text: "DEXA body composition" },
-          { text: "Bone density where appropriate" },
-          { text: "VO2 max fitness assessment" },
-          { text: "VALD physical assessment" },
-          { text: "Strength, balance and mobility" },
-          { text: "Muscular asymmetry assessment" },
-          { text: "Physical performance report" },
-          { text: "Exercise and rehabilitation recommendations" },
-          { text: "Integrated medical and physical health report" },
+          { text: "Up to 85 biomarkers" },
+          { text: "Initial doctor referral, 15 minutes" },
+          { text: "Two blood collections" },
+          { text: "Two doctor consultations, 30 minutes each" },
+          { text: "One DEXA scan" },
+          { text: "One VO2 max test" },
+          { text: "One VALD assessment" },
+          { text: "Personalised action plan" },
+          { text: "12-month app access" },
         ],
       },
       {
         label: "Pricing",
         bullets: [
-          { text: "Standard price $1,199" },
-          { text: "Virgin Active member price $699" },
-          { text: "Save $500" },
+          { text: "Standard price $1,599" },
+          { text: "Virgin Active member price $910" },
+          { text: "Save $689" },
+        ],
+      },
+    ],
+  },
+  {
+    id: SANATIVE_360_PLUS_SERVICE_ID,
+    name: "Sanative 360 plus",
+    priceAud: 2999,
+    virginActivePriceAud: 2600,
+    includesServiceIds: ["dexa-scan", "vo2-max"],
+    category: "packages",
+    categoryLabel: "Complete health & performance",
+    cardDescription:
+      "Up to 100 biomarkers, three blood collections, three doctor consultations, three DEXA scans, two VO2 max tests, two VALD assessments, quarterly progress tracking, and 12-month app access.",
+    image: null,
+    headline: "A full year of medical and physical testing, with quarterly progress tracking.",
+    intro:
+      "Sanative 360 plus includes up to 100 biomarkers, three blood collections, a 15-minute initial doctor referral, three 30-minute doctor consultations, three DEXA scans, two VO2 max tests, two VALD assessments, a personalised action plan, and quarterly progress tracking, with 12 months of app access.",
+    showAssistantRow: true,
+    note: null,
+    resources: [],
+    sections: [
+      {
+        label: "What's included",
+        bullets: [
+          { text: "Up to 100 biomarkers" },
+          { text: "Initial doctor referral, 15 minutes" },
+          { text: "Three blood collections" },
+          { text: "Three doctor consultations, 30 minutes each" },
+          { text: "Three DEXA scans" },
+          { text: "Two VO2 max tests" },
+          { text: "Two VALD assessments" },
+          { text: "Personalised action plan" },
+          { text: "Quarterly progress tracking" },
+          { text: "12-month app access" },
+        ],
+      },
+      {
+        label: "Pricing",
+        bullets: [
+          { text: "Standard price $2,999" },
+          { text: "Virgin Active member price $2,600" },
+          { text: "Save $399" },
         ],
       },
     ],
@@ -561,7 +607,7 @@ export function serviceSavingAud(service: ServiceOffering): number | null {
 }
 
 export function isPackageServiceId(id: string | null | undefined): boolean {
-  return id === HEALTH_CHECK_SERVICE_ID || id === SANATIVE_360_SERVICE_ID;
+  return id === HEALTH_CHECK_SERVICE_ID || isSanative360PackageId(id);
 }
 
 /** Expand package ids into the clinic services they fulfil. */

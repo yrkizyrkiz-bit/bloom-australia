@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   sanitizeHolisticHealthReport,
@@ -17,6 +18,9 @@ import {
 import { useHolisticHealthReport } from "@/hooks/useHolisticHealthReport";
 import { useGeorgeLoaderPhase } from "@/hooks/useGeorgeLoaderPhase";
 import { Loader2 } from "lucide-react";
+import { testedAtUtcDayKey } from "@/lib/biomarkers/panel-scoped";
+import { healthCheckRecordHref, healthCheckResultsHref } from "@/lib/health-check/fulfilment-shared";
+import type { HealthCheckRecordSummary } from "@/lib/health-check/fulfilment-shared";
 
 type HistoryItem = {
   id: string;
@@ -44,6 +48,8 @@ export function GeneratedAIReportPanel() {
   const { user } = useAuth();
   const userId = user?.id || "";
   const userName = user?.firstName || "Member";
+  const requestedDate = useSearchParams().get("date")?.trim() || null;
+  const [healthCheck, setHealthCheck] = useState<HealthCheckRecordSummary | null>(null);
 
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [index, setIndex] = useState(0);
@@ -95,13 +101,16 @@ export function GeneratedAIReportPanel() {
       }
 
       setHistory(list);
-      setIndex(0);
+      const requestedIndex = requestedDate
+        ? list.findIndex((item) => testedAtUtcDayKey(item.dataDate) === requestedDate)
+        : 0;
+      setIndex(requestedIndex >= 0 ? requestedIndex : 0);
     } catch (err) {
       setHistoryError(err instanceof Error ? err.message : "Could not load report history");
     } finally {
       setHistoryLoading(false);
     }
-  }, [userId]);
+  }, [requestedDate, userId]);
 
   const onReady = useCallback(() => {
     void loadHistory();
@@ -137,6 +146,29 @@ export function GeneratedAIReportPanel() {
   const isLatest = index === 0;
   const canGenerate = Boolean(state?.canGenerate) || (!current && Number(state?.biomarkerCount || 0) > 0);
   const dataDate = (isLatest ? state?.dataDate : null) || current?.dataDate || null;
+  const resultDateKey = testedAtUtcDayKey(dataDate) || requestedDate;
+
+  useEffect(() => {
+    if (!resultDateKey) {
+      setHealthCheck(null);
+      return;
+    }
+    const controller = new AbortController();
+    fetch(`/api/portal/health-check/by-date?date=${encodeURIComponent(resultDateKey)}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return setHealthCheck(null);
+        const body = (await response.json()) as { record?: HealthCheckRecordSummary | null };
+        setHealthCheck(body.record ?? null);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setHealthCheck(null);
+      });
+    return () => controller.abort();
+  }, [resultDateKey]);
 
   const dateNav = useMemo(() => {
     if (history.length === 0) return null;
@@ -187,6 +219,8 @@ export function GeneratedAIReportPanel() {
       waitingForClaude={waitingForClaude}
       onGenerate={generateReport}
       dateNav={dateNav}
+      resultsHref={healthCheck?.resultsHref ?? healthCheckResultsHref(resultDateKey)}
+      healthCheckHref={healthCheck?.recordHref ?? (healthCheck ? healthCheckRecordHref(healthCheck.id) : null)}
     />
   );
 }

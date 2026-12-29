@@ -134,7 +134,7 @@ export function Vo2ImportDialog({ userId, open, onOpenChange, onImported }: Vo2I
         setError(body.error || "We could not save that test");
         return;
       }
-      toast.success("VO2 max test added to the member's file");
+      toast.success("VO2 numbers saved. Publish them when the member should see them.");
       onImported(body.test);
       reset();
       onOpenChange(false);
@@ -172,7 +172,7 @@ export function Vo2ImportDialog({ userId, open, onOpenChange, onImported }: Vo2I
           <DialogTitle>Import VO2 max test</DialogTitle>
           <DialogDescription>
             Choose the two files the analyser exports for one test: Details.txt and DataAverage.xlsx.
-            Nothing is saved until you have checked the numbers.
+            Nothing is saved until you have checked the numbers. Saving keeps the test under review until you publish it.
           </DialogDescription>
         </DialogHeader>
 

@@ -15,6 +15,7 @@ describe("dexa fulfilment helpers", () => {
   it("detects dexa-scan in a purchase basket", () => {
     expect(serviceIdsIncludeDexa(["doctor-consult", "dexa-scan"])).toBe(true);
     expect(serviceIdsIncludeDexa(["sanative-360"])).toBe(true);
+    expect(serviceIdsIncludeDexa(["sanative-360-plus"])).toBe(true);
     expect(serviceIdsIncludeDexa(["vo2-max"])).toBe(false);
   });
 

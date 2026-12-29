@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
 import { consultGroupFor, groupConsultMarkers, selectedServiceIds } from "@/lib/doctor/consult-results";
 
 describe("consult results groups", () => {
-  it("puts heart markers in cardiovascular and calcium in musculoskeletal", () => {
+  it("puts heart markers in cardiovascular and leftover panel markers in Sanative", () => {
     expect(consultGroupFor("ldl_cholesterol", "heart")).toBe("cardiovascular");
-    expect(consultGroupFor("calcium", "kidney")).toBe("musculoskeletal");
-    expect(consultGroupFor("vitamin_d", "nutrients")).toBe("other");
-    expect(consultGroupFor("alt", "liver")).toBe("organ");
+    expect(consultGroupFor("calcium", "kidney")).toBe("frailty");
+    expect(consultGroupFor("vitamin_d", "nutrients")).toBe("frailty");
+    expect(consultGroupFor("alt", "liver")).toBe("liver");
+    expect(consultGroupFor("tsh", "thyroid")).toBe("sanative");
   });
 
   it("shows only markers that have a result, out of range first", () => {
@@ -46,8 +49,9 @@ describe("consult results groups", () => {
       },
     ]);
     expect(grouped.cardiovascular.map((marker) => marker.id)).toEqual(["triglycerides", "ldl_cholesterol"]);
-    expect(grouped.musculoskeletal).toEqual([]);
+    expect(grouped.strength).toEqual([]);
     expect(grouped.cancer).toEqual([]);
+    expect(grouped.sanative).toEqual([]);
     expect(grouped.cardiovascular[0]?.position).toBe(100);
   });
 
@@ -56,5 +60,23 @@ describe("consult results groups", () => {
       "doctor-consult",
       "dexa-scan",
     ]);
+  });
+
+  it("keeps present-results ticks on the draft until publish", () => {
+    const service = readFileSync(join(process.cwd(), "src/lib/doctor/consult-results-service.ts"), "utf8");
+    const board = readFileSync(join(process.cwd(), "src/components/admin/ConsultResultsBoard.tsx"), "utf8");
+    expect(service).toContain('writeActionPlanIds(memberId, ids, "DRAFT")');
+    expect(service).toContain('writeActionPlanIds(memberId, ids, "LIVE")');
+    expect(service).toContain("notifyActionPlanPublished");
+    expect(service).toContain("authorName: doctorName");
+    expect(service).toContain("member pending purchase");
+    expect(service).toContain("createdBy: consultKey");
+    expect(board).toContain("Saved to the draft. Publish when the member should see it.");
+    expect(board).toContain("Published to the member's action plan");
+    expect(board).toContain("Member pending purchase");
+    expect(board).toContain("Purchased by member");
+    expect(service).toContain("getHealthCheckRecordStatus");
+    expect(readFileSync(join(process.cwd(), "src/lib/doctor/consult-results.ts"), "utf8")).toContain("PILLARS");
+    expect(readFileSync(join(process.cwd(), "src/lib/whole-health/pillars.ts"), "utf8")).toContain("sanativeBloodMarkerIds");
   });
 });

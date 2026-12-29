@@ -43,6 +43,7 @@ import {
 } from "@/lib/triage/enrolled-programs";
 import { useAuth } from "@/contexts/AuthContext";
 import { HolisticReportReviewDialog } from "@/components/admin/HolisticReportReviewDialog";
+import { WholeHealthReviewQueue } from "@/components/admin/WholeHealthReviewQueue";
 import { NewBookingDialog } from "@/components/admin/NewBookingDialog";
 
 interface MedicalCondition {
@@ -299,6 +300,7 @@ export default function TriageQueuePage() {
     userId: string;
     mode: "view" | "edit" | "assign";
   } | null>(null);
+  const [wholeHealthCount, setWholeHealthCount] = useState(0);
 
   // Dialog states
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -391,6 +393,12 @@ export default function TriageQueuePage() {
           setPendingReports(data.items);
           if (data.doctors) setReportDoctors(data.doctors);
         }
+      })
+      .catch(() => {});
+    fetch("/api/admin/whole-health-reports")
+      .then((res) => res.json())
+      .then((data) => {
+        if (typeof data?.count === "number") setWholeHealthCount(data.count);
       })
       .catch(() => {});
   }, []);
@@ -917,9 +925,9 @@ export default function TriageQueuePage() {
             <TabsTrigger value="reports_pending" className="flex items-center gap-1">
               <FileText className="w-4 h-4" />
               Reports pending approval
-              {pendingReports.length > 0 && (
+              {pendingReports.length + wholeHealthCount > 0 && (
                 <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
-                  {pendingReports.length}
+                  {pendingReports.length + wholeHealthCount}
                 </Badge>
               )}
             </TabsTrigger>
@@ -997,6 +1005,7 @@ export default function TriageQueuePage() {
         </TabsContent>
 
         <TabsContent value="reports_pending" className="mt-4 space-y-8">
+          <WholeHealthReviewQueue search={searchTerm} onCount={setWholeHealthCount} />
           <h3 className="text-base font-semibold">George&apos;s health reports</h3>
           {loading ? (
             <div className="flex justify-center py-16">

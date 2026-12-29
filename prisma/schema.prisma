@@ -147,6 +147,7 @@ model User {
   memberUploads                   MemberUpload[]
   dexaScans                       DexaScan[]
   vo2Tests                        Vo2Test[]
+  healthChecks                    HealthCheck[]
   valdReports                     ValdReport[]
   careJourney                     CareJourney?
   conversations                   Conversation[]
@@ -233,6 +234,8 @@ model CareJourney {
   publishedAt     DateTime?
   lastDraftBy     String?
   lastPublishedBy String?
+  /// Action-plan services the member has already paid for. Paid items are not charged again.
+  paidServiceIds  String[] @default([])
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -320,6 +323,31 @@ model MemberUpload {
   @@index([status])
 }
 
+/// One paid Health Check cycle. Created at purchase, then linked to that cycle's
+/// dated blood test, results record, and doctor-reviewed report.
+model HealthCheck {
+  id                     String    @id @default(cuid())
+  userId                 String
+  purchasedAt            DateTime  @default(now())
+  /// purchase | retest | renew
+  action                 String
+  packageName            String    @default("Sanative Health Check")
+  /// UTC day of the linked blood test, YYYY-MM-DD. Same key as Health records.
+  resultDateKey          String?
+  testedAt               DateTime?
+  labReportId            String?
+  /// AIAnalysisHistory row for the doctor-reviewed report of this test.
+  doctorReportHistoryId  String?
+  doctorReportApprovedAt DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, purchasedAt])
+  @@index([userId, resultDateKey])
+}
+
 /// One DEXA scan on a member's file. Staff import it from the provider's report
 /// and check the numbers before saving. The report holds no name or birth date.
 model DexaScan {
@@ -388,12 +416,17 @@ model Vo2Test {
   /// The original export files, for staff. The bytes live in Cloudflare R2.
   files            Json?
   importedByUserId String?
+  /// extracted | published. Members only see published.
+  state            String    @default("published")
+  publishedAt      DateTime?
+  reviewerId       String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, testedAt])
   @@index([userId])
+  @@index([userId, state])
 }
 
 /// One VALD test report on a member's file. Staff import it from the provider's PDF report
@@ -408,12 +441,17 @@ model ValdReport {
   /// The original PDF. The bytes live in Cloudflare R2.
   files            Json?
   importedByUserId String?
+  /// extracted | published. Members only see published.
+  state            String    @default("published")
+  publishedAt      DateTime?
+  reviewerId       String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, reportDate])
   @@index([userId])
+  @@index([userId, state])
 }
 
 /// A George conversation. Citing a member's results stays off until clinical review.
@@ -627,6 +665,8 @@ model HealthGoal {
   targetDate   DateTime
   status       GoalStatus          @default(IN_PROGRESS)
   notes        String?
+  /// Member-facing sentence shown on Home, for example "Improve iron level".
+  plainEnglish String?
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   completedAt  DateTime?

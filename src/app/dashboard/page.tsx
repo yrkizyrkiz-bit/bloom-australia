@@ -15,6 +15,8 @@ import type { MemberCareJourney } from "@/lib/portal/care-journey";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
 import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-membership-shared";
+import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
+import type { HomeGoalCard } from "@/lib/portal/home-client-cache";
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -29,6 +31,9 @@ export default function DashboardPage() {
         dexaStatus={home?.dexa ?? null}
         vo2Status={home?.vo2 ?? null}
         healthCheckStatus={home?.healthCheck ?? null}
+        doctorConsultStatus={home?.doctorConsult ?? null}
+        nutritionConsultStatus={home?.nutritionConsult ?? null}
+        goals={home?.goals ?? []}
         isLoading={isLoading}
         error={error}
       />
@@ -43,6 +48,9 @@ function DashboardPageContent({
   dexaStatus,
   vo2Status,
   healthCheckStatus,
+  doctorConsultStatus,
+  nutritionConsultStatus,
+  goals,
   isLoading,
   error,
 }: {
@@ -52,6 +60,9 @@ function DashboardPageContent({
   dexaStatus: DexaFulfilmentStatus | null;
   vo2Status: Vo2FulfilmentStatus | null;
   healthCheckStatus: HealthCheckMembershipStatus | null;
+  doctorConsultStatus: ConsultFulfilmentStatus | null;
+  nutritionConsultStatus: ConsultFulfilmentStatus | null;
+  goals: HomeGoalCard[];
   isLoading: boolean;
   error: string | null;
 }) {
@@ -189,6 +200,9 @@ function DashboardPageContent({
         dexaStatus={dexaStatus}
         vo2Status={vo2Status}
         healthCheckStatus={healthCheckStatus}
+        doctorConsultStatus={doctorConsultStatus}
+        nutritionConsultStatus={nutritionConsultStatus}
+        goals={goals}
       />
       {error ? <p className="text-xs text-[#5c7a52]">Showing the last results we could load.</p> : null}
 

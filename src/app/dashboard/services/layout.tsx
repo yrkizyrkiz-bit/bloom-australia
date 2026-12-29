@@ -15,7 +15,9 @@ export default function ServicesLayout({ children }: { children: React.ReactNode
     pathname === MEMBER_ROUTES.dexaBook ||
     pathname.startsWith(`${MEMBER_ROUTES.dexaBook}/`) ||
     pathname === MEMBER_ROUTES.vo2Book ||
-    pathname.startsWith(`${MEMBER_ROUTES.vo2Book}/`);
+    pathname.startsWith(`${MEMBER_ROUTES.vo2Book}/`) ||
+    pathname === MEMBER_ROUTES.healthCheckRecord ||
+    pathname.startsWith(`${MEMBER_ROUTES.healthCheckRecord}/`);
 
   return (
     <div className="mx-auto max-w-5xl">

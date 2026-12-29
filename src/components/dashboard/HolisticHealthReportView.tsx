@@ -723,6 +723,8 @@ export function HolisticHealthReportView({
   onGenerate,
   dateNav,
   staffPreview = false,
+  resultsHref = null,
+  healthCheckHref = null,
 }: {
   report: HolisticHealthReport;
   userId: string;
@@ -733,6 +735,8 @@ export function HolisticHealthReportView({
   onGenerate?: () => void;
   dateNav?: HolisticReportDateNav | null;
   staffPreview?: boolean;
+  resultsHref?: string | null;
+  healthCheckHref?: string | null;
 }) {
   const [section, setSection] = useState<ReportSection>("priorities");
   const actionPlan = useMemo(() => {
@@ -837,6 +841,21 @@ export function HolisticHealthReportView({
               For {userName}
               {panelLabel ? ` · Panel ${panelLabel}` : ""}
             </p>
+            {resultsHref || healthCheckHref ? (
+              <p className="mt-2 text-xs hhr-muted">
+                {resultsHref ? (
+                  <a href={resultsHref} className="font-medium underline underline-offset-2">
+                    View results from this test
+                  </a>
+                ) : null}
+                {resultsHref && healthCheckHref ? " · " : null}
+                {healthCheckHref ? (
+                  <a href={healthCheckHref} className="font-medium underline underline-offset-2">
+                    Health Check record
+                  </a>
+                ) : null}
+              </p>
+            ) : null}
             {reviewedLabel && (
               <p className="mt-1 text-xs font-medium hhr-ink">{reviewedLabel}</p>
             )}
