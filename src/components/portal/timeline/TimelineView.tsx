@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useApi } from "@/hooks/useApi";
+import { useLoopLayout } from "@/hooks/useLoopLayout";
 import { usePortalContext } from "@/hooks/usePortalContext";
 import { hasPortalFeature } from "@/components/portal/ProgramFeatureGate";
 import { PortalPageHeader } from "@/components/portal/common/PortalPageHeader";
@@ -35,6 +36,9 @@ import {
 } from "@/lib/portal/timeline";
 import { TIMELINE_KIND_ICON, TIMELINE_STATE_CLASS } from "./timeline-style";
 import { JourneyRail } from "@/components/portal/journey/JourneyRail";
+import { LoopStrip } from "@/components/portal/loop/LoopStrip";
+import { loopStripView } from "@/lib/portal/loop-view";
+import type { MemberLoop } from "@/lib/portal/member-loop";
 import type { MemberCareJourney } from "@/lib/portal/care-journey";
 
 export type TimelineViewMode = "now" | "past";
@@ -43,15 +47,18 @@ const DESCRIPTION = "Your appointments, tests and results in date order.";
 
 /** The member timeline: Now (to book and coming up) or Past (by month). */
 export function TimelineView({ view }: { view: TimelineViewMode }) {
-  const { data, isLoading, error, refetch } = useApi<{ timeline: MemberTimeline }>(
+  const { data, isLoading, error, refetch } = useApi<{ timeline: MemberTimeline; loop?: MemberLoop | null }>(
     "/api/portal/timeline"
   );
+  const loopLayout = useLoopLayout();
   const { data: journeyData, refetch: refetchJourney } = useApi<{ journey: MemberCareJourney | null }>(
     "/api/portal/journey"
   );
   const router = useRouter();
   const { data: portal } = usePortalContext();
   const hasHealth = hasPortalFeature(portal, "biomarkerResults");
+  const showLoop = loopLayout && (!portal || hasHealth);
+  const loop = showLoop ? (data?.loop ?? null) : null;
   const { openId, open, close } = useQueryDrawer(EVENT_PARAM);
 
   const timeline = data?.timeline ?? null;
@@ -89,8 +96,23 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
     <div className="space-y-6">
       <PortalPageHeader title="Health Journey" description={DESCRIPTION} />
 
+      {loop ? <LoopStrip stages={loopStripView(loop)} /> : null}
+
       {journeyData?.journey ? (
         <JourneyRail steps={journeyData.journey.steps} onRescheduled={() => void refetchJourney()} />
+      ) : null}
+
+      {showLoop ? (
+        <Link
+          href={MEMBER_ROUTES.plans}
+          className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-5 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]"
+        >
+          <span>
+            <span className="block font-serif text-xl text-foreground">Your goals</span>
+            <span className="mt-1 block text-sm text-muted-foreground">Targets set with your care team, and how you are tracking.</span>
+          </span>
+          <span className="shrink-0 text-sm font-medium text-primary">Open goals</span>
+        </Link>
       ) : null}
 
       <nav aria-label="Health Journey" className="border-b border-border">

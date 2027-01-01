@@ -15,10 +15,14 @@ import {
 } from "lucide-react";
 import { GeorgeMascot } from "@/components/george/GeorgeMascot";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLoopLayout } from "@/hooks/useLoopLayout";
 import { useOverviewStyle } from "@/hooks/useOverviewStyle";
+import { usePortalContext } from "@/hooks/usePortalContext";
+import { hasPortalFeature } from "@/components/portal/ProgramFeatureGate";
 import { GEORGE_NAME } from "@/lib/george";
 import { planTasks, type MemberCareJourney, type PlanTask } from "@/lib/portal/care-journey";
 import { ConsultationVideo } from "@/components/portal/journey/ConsultationVideo";
+import { LoopStrip } from "@/components/portal/loop/LoopStrip";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
 import {
@@ -29,6 +33,9 @@ import { clinicComingUpAdvice, clinicComingUpTasks } from "@/lib/portal/clinic-c
 import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
 import { markDexaResultsViewed, readDexaResultsViewed } from "@/lib/portal/dexa-results-viewed";
 import { markVo2ResultsViewed, readVo2ResultsViewed } from "@/lib/portal/vo2-results-viewed";
+import { loopStripView, upgradeOffer, type UpgradeOffer } from "@/lib/portal/loop-view";
+import type { MemberLoop } from "@/lib/portal/member-loop";
+import { orderNextSteps, type NextStep } from "@/lib/portal/next-step";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import type { OverviewStyle } from "@/lib/portal/overview-style";
 import type { HomeGoalCard } from "@/lib/portal/home-client-cache";
@@ -60,6 +67,12 @@ type OverviewLeadProps = {
   doctorConsultStatus?: ConsultFulfilmentStatus | null;
   nutritionConsultStatus?: ConsultFulfilmentStatus | null;
   goals?: HomeGoalCard[];
+  /** Where the member stands in the loop. Used only when the loop layout is on. */
+  loop?: MemberLoop | null;
+  /** Results on the latest panel that need prompt review. */
+  promptReviewCount?: number;
+  /** Suboptimal results on the latest panel. */
+  suboptimalCount?: number;
 };
 
 const CATEGORY_ICONS: Record<string, typeof Heart> = {
@@ -138,8 +151,14 @@ export function OverviewLead({
   doctorConsultStatus = null,
   nutritionConsultStatus = null,
   goals = [],
+  loop = null,
+  promptReviewCount = 0,
+  suboptimalCount = 0,
 }: OverviewLeadProps) {
   const { user } = useAuth();
+  const loopLayout = useLoopLayout();
+  const { data: portal } = usePortalContext();
+  const loopOn = loopLayout && Boolean(loop) && (!portal || hasPortalFeature(portal, "biomarkerResults"));
   const [style] = useOverviewStyle(user?.id);
   const dark = style === "dark";
   const cardShadow = dark ? DARK_SHADOW : LIGHT_SHADOW;
@@ -192,6 +211,34 @@ export function OverviewLead({
     return { advice, tasks };
   }, [dexaStatus, dexaResultsViewed, doctorConsultStatus, firstName, healthCheckStatus, journeyLoading, nutritionConsultStatus, steps, vo2Status, vo2ResultsViewed]);
 
+  // Loop layout: the same tasks as Coming up, put in order of priority. Nothing is added or dropped.
+  const nextSteps = useMemo(() => {
+    const clinicTasks = clinicComingUpTasks(dexaStatus, vo2Status, {
+      dexaResultsViewed: dexaResultsViewed !== false,
+      vo2ResultsViewed: vo2ResultsViewed !== false,
+      doctorConsult: doctorConsultStatus,
+      nutritionConsult: nutritionConsultStatus,
+    });
+    return orderNextSteps({
+      journeyTasks: planTasks(journeyLoading ? [] : steps).tasks,
+      journeyStepTypes: Object.fromEntries(steps.map((step) => [step.id, step.stepType])),
+      clinicTasks,
+      renewTask: healthCheckComingUpTask(healthCheckStatus),
+      currentStage: loop?.current ?? null,
+      promptReviewCount,
+    });
+  }, [dexaStatus, dexaResultsViewed, doctorConsultStatus, healthCheckStatus, journeyLoading, loop, nutritionConsultStatus, promptReviewCount, steps, vo2Status, vo2ResultsViewed]);
+  const offer = loopOn ? upgradeOffer(loop, { suboptimal: suboptimalCount }) : null;
+  const onOpenTask = (task: PlanTask) => {
+    if (task.id === "dexa-results") {
+      markDexaResultsViewed(user?.id, dexaAppointmentId);
+      setDexaResultsViewed(true);
+    } else if (task.id === "vo2-results") {
+      markVo2ResultsViewed(user?.id, vo2AppointmentId);
+      setVo2ResultsViewed(true);
+    }
+  };
+
   const ageGap =
     biologicalAge != null && chronologicalAge != null
       ? Math.round(chronologicalAge - biologicalAge)
@@ -200,67 +247,80 @@ export function OverviewLead({
     <div className="space-y-5">
       <h1 className="font-serif text-3xl tracking-tight text-[#34412f] sm:text-4xl">Hello, {firstName}</h1>
 
+      {loopOn && loop ? <LoopStrip stages={loopStripView(loop)} dark={dark} /> : null}
+
       <div className="grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
         <div className="flex min-w-0 flex-col gap-4 md:gap-5">
-          <section
-            className={cn(
-              "coming-up-card relative flex shrink-0 flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
-              plan.tasks.length > 2 ? "h-[21.5rem]" : "h-[16rem]",
-              cardShadow,
-              dark
-                ? "border border-[#1f6f68] text-white"
-                : "border border-[#e6ebe3] bg-gradient-to-br from-[#e6ebe3] to-[#cdd8c6] text-[#34412f]"
-            )}
-            style={dark ? { backgroundColor: "#3a0a0a", backgroundImage: DARK_COMING_UP_CARD } : undefined}
-          >
-            {dark ? <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-[#e10600]" /> : null}
-            <span
+          {loopOn ? (
+            <LoopNextStepCard
+              lead={nextSteps.lead}
+              others={nextSteps.others}
+              loading={journeyLoading}
+              style={style}
+              shadow={cardShadow}
+              onOpen={onOpenTask}
+            />
+          ) : (
+            <section
               className={cn(
-                "inline-flex w-fit shrink-0 rounded-full px-3 py-1 text-[11px] font-medium tracking-wide",
-                dark ? "bg-[#e10600] text-white" : "bg-[#5c7a52]/20 text-[#2c3628]"
+                "coming-up-card relative flex shrink-0 flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
+                plan.tasks.length > 2 ? "h-[21.5rem]" : "h-[16rem]",
+                cardShadow,
+                dark
+                  ? "border border-[#1f6f68] text-white"
+                  : "border border-[#e6ebe3] bg-gradient-to-br from-[#e6ebe3] to-[#cdd8c6] text-[#34412f]"
               )}
+              style={dark ? { backgroundColor: "#3a0a0a", backgroundImage: DARK_COMING_UP_CARD } : undefined}
             >
-              Coming up
-            </span>
-            <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-              <div className="flex items-center gap-3">
-                <GeorgeMascot size="sm" cropFace />
-                <div className="min-w-0">
-                  <p className={cn("coming-up-george text-xs font-medium", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>{GEORGE_NAME}</p>
-                  {journeyLoading || plan.advice ? (
-                    <p className={cn("coming-up-advice text-sm leading-snug", dark ? "text-white" : "text-[#2c3628]")}>
-                      {journeyLoading ? "Checking your health check." : plan.advice}
-                    </p>
-                  ) : null}
+              {dark ? <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-[#e10600]" /> : null}
+              <span
+                className={cn(
+                  "inline-flex w-fit shrink-0 rounded-full px-3 py-1 text-[11px] font-medium tracking-wide",
+                  dark ? "bg-[#e10600] text-white" : "bg-[#5c7a52]/20 text-[#2c3628]"
+                )}
+              >
+                Coming up
+              </span>
+              <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                <div className="flex items-center gap-3">
+                  <GeorgeMascot size="sm" cropFace />
+                  <div className="min-w-0">
+                    <p className={cn("coming-up-george text-xs font-medium", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>{GEORGE_NAME}</p>
+                    {journeyLoading || plan.advice ? (
+                      <p className={cn("coming-up-advice text-sm leading-snug", dark ? "text-white" : "text-[#2c3628]")}>
+                        {journeyLoading ? "Checking your health check." : plan.advice}
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-              {plan.tasks.length > 0 ? (
-                <ul className="mt-3 flex flex-col gap-1.5">
-                  {plan.tasks.map((task) => (
-                    <li key={task.id}>
-                      <PlanTaskRow
-                        task={task}
-                        style={style}
-                        onOpen={
-                          task.id === "dexa-results"
-                            ? () => {
-                                markDexaResultsViewed(user?.id, dexaAppointmentId);
-                                setDexaResultsViewed(true);
-                              }
-                            : task.id === "vo2-results"
+                {plan.tasks.length > 0 ? (
+                  <ul className="mt-3 flex flex-col gap-1.5">
+                    {plan.tasks.map((task) => (
+                      <li key={task.id}>
+                        <PlanTaskRow
+                          task={task}
+                          style={style}
+                          onOpen={
+                            task.id === "dexa-results"
                               ? () => {
-                                  markVo2ResultsViewed(user?.id, vo2AppointmentId);
-                                  setVo2ResultsViewed(true);
+                                  markDexaResultsViewed(user?.id, dexaAppointmentId);
+                                  setDexaResultsViewed(true);
                                 }
-                              : undefined
-                        }
-                      />
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          </section>
+                              : task.id === "vo2-results"
+                                ? () => {
+                                    markVo2ResultsViewed(user?.id, vo2AppointmentId);
+                                    setVo2ResultsViewed(true);
+                                  }
+                                : undefined
+                          }
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            </section>
+          )}
 
           <section aria-label="My Results" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {RESULT_CARDS.map((card) => (
@@ -413,6 +473,8 @@ export function OverviewLead({
         </div>
       </div>
 
+      {offer ? <LoopUpgradeCard offer={offer} style={style} shadow={cardShadow} /> : null}
+
       <div className="grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
         <HomeGeorgeCard
           label="Action plan"
@@ -504,6 +566,131 @@ function HomeGeorgeCard({
         className={cn("mt-4 text-sm font-medium", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}
       >
         {action}
+      </Link>
+    </section>
+  );
+}
+
+/** Loop layout: the one thing to do next, then what else is waiting. */
+function LoopNextStepCard({
+  lead,
+  others,
+  loading,
+  style,
+  shadow,
+  onOpen,
+}: {
+  lead: NextStep | null;
+  others: NextStep[];
+  loading: boolean;
+  style: OverviewStyle;
+  shadow: string;
+  onOpen: (task: PlanTask) => void;
+}) {
+  const dark = style === "dark";
+  const canJoin = Boolean(lead?.bookingId && lead.video === "ready");
+  return (
+    <section
+      className={cn(
+        "coming-up-card relative flex min-h-[16rem] shrink-0 flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
+        shadow,
+        dark
+          ? "border border-[#1f6f68] text-white"
+          : "border border-[#e6ebe3] bg-gradient-to-br from-[#e6ebe3] to-[#cdd8c6] text-[#34412f]"
+      )}
+      style={dark ? { backgroundColor: "#3a0a0a", backgroundImage: DARK_COMING_UP_CARD } : undefined}
+    >
+      {dark ? <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-[#e10600]" /> : null}
+      <span
+        className={cn(
+          "inline-flex w-fit shrink-0 rounded-full px-3 py-1 text-[11px] font-medium tracking-wide",
+          dark ? "bg-[#e10600] text-white" : "bg-[#5c7a52]/20 text-[#2c3628]"
+        )}
+      >
+        Do this next
+      </span>
+      {loading ? (
+        <p className={cn("mt-3 text-sm", dark ? "text-white" : "text-[#2c3628]")}>Checking your health check.</p>
+      ) : lead ? (
+        <div className="mt-3">
+          <h2 className={cn("font-serif text-2xl leading-tight", dark ? "text-white" : "text-[#2c3628]")}>
+            {lead.title}
+          </h2>
+          {lead.detail ? (
+            <p className={cn("mt-1.5 text-sm leading-snug", dark ? "text-white" : "text-[#2c3628]")}>{lead.detail}</p>
+          ) : null}
+          <div className="mt-3">
+            {canJoin ? (
+              <PlanTaskRow task={lead} style={style} onOpen={() => onOpen(lead)} />
+            ) : lead.href ? (
+              <Link
+                href={lead.href}
+                onClick={() => onOpen(lead)}
+                className={cn(
+                  "inline-flex min-h-11 items-center rounded-full px-5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]",
+                  dark ? "bg-[#ffffff] text-[#141414]" : "bg-[#34412f] text-white"
+                )}
+              >
+                {lead.actionLabel}
+              </Link>
+            ) : (
+              <p className={cn("text-sm font-medium", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>{lead.actionLabel}</p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <p className={cn("mt-3 text-sm", dark ? "text-white" : "text-[#2c3628]")}>Nothing is due right now.</p>
+      )}
+      {!loading && others.length > 0 ? (
+        <div className="mt-4">
+          <p className={cn("text-xs font-medium", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>Also waiting</p>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {others.map((task) => (
+              <li key={task.id}>
+                <PlanTaskRow task={task} style={style} onOpen={() => onOpen(task)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Loop layout: the single upgrade prompt. It sits below the next step, never above it. */
+function LoopUpgradeCard({
+  offer,
+  style,
+  shadow,
+}: {
+  offer: UpgradeOffer;
+  style: OverviewStyle;
+  shadow: string;
+}) {
+  const dark = style === "dark";
+  return (
+    <section
+      className={cn(
+        "flex flex-col gap-4 rounded-[28px] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6",
+        shadow,
+        dark ? "border border-white/15 bg-[#141414] text-white" : "border border-[#34412f] bg-white text-[#2c3628]"
+      )}
+    >
+      <div className="min-w-0">
+        <p className={cn("text-[10px] font-bold uppercase tracking-[0.16em]", dark ? "text-[#3DDBC8]" : "text-[#34412f]")}>
+          {offer.kicker}
+        </p>
+        <h2 className="mt-1 font-serif text-2xl leading-tight">{offer.headline}</h2>
+        <p className={cn("mt-1.5 max-w-2xl text-sm leading-snug", dark ? "text-white/80" : "text-[#3e473a]")}>{offer.body}</p>
+      </div>
+      <Link
+        href={offer.href}
+        className={cn(
+          "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]",
+          dark ? "bg-[#ffffff] text-[#141414]" : "bg-[#34412f] text-white"
+        )}
+      >
+        {offer.actionLabel}
       </Link>
     </section>
   );

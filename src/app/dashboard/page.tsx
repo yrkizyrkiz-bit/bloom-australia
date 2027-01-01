@@ -17,6 +17,7 @@ import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
 import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-membership-shared";
 import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
 import type { HomeGoalCard } from "@/lib/portal/home-client-cache";
+import type { MemberLoop } from "@/lib/portal/member-loop";
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -34,6 +35,7 @@ export default function DashboardPage() {
         doctorConsultStatus={home?.doctorConsult ?? null}
         nutritionConsultStatus={home?.nutritionConsult ?? null}
         goals={home?.goals ?? []}
+        loop={home?.loop ?? null}
         isLoading={isLoading}
         error={error}
       />
@@ -51,6 +53,7 @@ function DashboardPageContent({
   doctorConsultStatus,
   nutritionConsultStatus,
   goals,
+  loop,
   isLoading,
   error,
 }: {
@@ -63,6 +66,7 @@ function DashboardPageContent({
   doctorConsultStatus: ConsultFulfilmentStatus | null;
   nutritionConsultStatus: ConsultFulfilmentStatus | null;
   goals: HomeGoalCard[];
+  loop: MemberLoop | null;
   isLoading: boolean;
   error: string | null;
 }) {
@@ -203,6 +207,9 @@ function DashboardPageContent({
         doctorConsultStatus={doctorConsultStatus}
         nutritionConsultStatus={nutritionConsultStatus}
         goals={goals}
+        loop={loop}
+        promptReviewCount={summary?.counts.promptReview ?? 0}
+        suboptimalCount={summary?.counts.suboptimal ?? 0}
       />
       {error ? <p className="text-xs text-[#5c7a52]">Showing the last results we could load.</p> : null}
 

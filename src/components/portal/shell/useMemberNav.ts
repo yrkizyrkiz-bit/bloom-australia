@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLoopLayout } from "@/hooks/useLoopLayout";
 import { usePortalContext } from "@/hooks/usePortalContext";
 import { hasPortalFeature } from "@/components/portal/ProgramFeatureGate";
 import {
@@ -30,9 +31,10 @@ export function useMemberNav(options: { wearablesEnabled?: boolean } = {}) {
   const { data: portal, isLoading: portalLoading } = usePortalContext();
 
   const hasHealthResults = hasPortalFeature(portal, "biomarkerResults");
+  const loopLayout = useLoopLayout();
   const access: NavAccess = useMemo(
-    () => ({ hasHealthResults, wearablesEnabled }),
-    [hasHealthResults, wearablesEnabled]
+    () => ({ hasHealthResults, wearablesEnabled, loopLayout }),
+    [hasHealthResults, wearablesEnabled, loopLayout]
   );
 
   return useMemo(() => {

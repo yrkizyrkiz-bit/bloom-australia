@@ -372,6 +372,17 @@ export interface NavAccess {
   hasHealthResults: boolean;
   /** Device connections are switched on for this site. Off unless stated. */
   wearablesEnabled?: boolean;
+  /** The loop layout is switched on for this member. Off unless stated. */
+  loopLayout?: boolean;
+}
+
+/**
+ * True when the menu follows the loop layout: Goals is reached from Journey,
+ * and the phone tabs are Home, Health, Insights and Journey. Members without
+ * results keep today's menu, because they have no Home or Health to open.
+ */
+export function usesLoopLayout(access: NavAccess): boolean {
+  return access.loopLayout === true && access.hasHealthResults;
 }
 
 export function isNavItemVisible(item: Pick<NavItem, "requires">, access: NavAccess): boolean {
@@ -395,7 +406,10 @@ export function visibleReportsTabs(access: NavAccess): ReportsTab[] {
 }
 
 export function visibleSidebarItems(access: NavAccess): NavItem[] {
-  return SIDEBAR_ITEMS.filter((item) => isNavItemVisible(item, access));
+  const foldGoals = usesLoopLayout(access);
+  return SIDEBAR_ITEMS.filter(
+    (item) => isNavItemVisible(item, access) && !(foldGoals && item.id === "plans")
+  );
 }
 
 /** Where the logo goes: Overview, or Services for a member without results. */
@@ -424,6 +438,16 @@ const MOBILE_ORDER_WITHOUT_RESULTS: readonly SectionId[] = [
   "reports",
 ];
 
+/** Loop layout: the four loop pages take the tabs; The Clinic moves under More. */
+const MOBILE_ORDER_LOOP: readonly SectionId[] = [
+  "overview",
+  "health",
+  "reports",
+  "timeline",
+  "services",
+  "care-team",
+];
+
 /** Phone menu labels. Journey is shortened; other names match the sidebar. */
 export function mobileNavLabel(item: Pick<NavItem, "id" | "label">): string {
   if (item.id === "timeline") return "Journey";
@@ -440,7 +464,11 @@ export interface MobileNavLayout {
 
 export function resolveMobileNav(access: NavAccess): MobileNavLayout {
   const visible = visibleSidebarItems(access);
-  const order = access.hasHealthResults ? MOBILE_ORDER_WITH_RESULTS : MOBILE_ORDER_WITHOUT_RESULTS;
+  const order = usesLoopLayout(access)
+    ? MOBILE_ORDER_LOOP
+    : access.hasHealthResults
+      ? MOBILE_ORDER_WITH_RESULTS
+      : MOBILE_ORDER_WITHOUT_RESULTS;
   const ordered = order
     .map((id) => visible.find((item) => item.id === id))
     .filter((item): item is NavItem => Boolean(item));
