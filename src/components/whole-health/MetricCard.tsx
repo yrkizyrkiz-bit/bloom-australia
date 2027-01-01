@@ -49,8 +49,9 @@ interface MetricCardProps {
 }
 
 /**
- * One result. A blood marker shows Sanative's status and its range. A scan or test number
- * shows only what its provider printed, in the provider's words.
+ * One result. A blood marker shows Sanative's status and its range. A DEXA number shows
+ * the status from the DEXA report attached to that same scan. A VO2 or strength number
+ * shows what its provider printed, including percentiles and bands.
  */
 export function MetricCard({ metric, link = true, className }: MetricCardProps) {
   const body = (

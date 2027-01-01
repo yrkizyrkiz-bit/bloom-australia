@@ -3,17 +3,24 @@ import { requireDoctorOrAdmin } from "@/lib/auth/require-clinical-staff";
 import { assertCanPresentMember, loadConsultResults } from "@/lib/doctor/consult-results-service";
 import { ConsultResultsBoard } from "@/components/admin/ConsultResultsBoard";
 
-type PageProps = { params: Promise<{ userId: string }> };
+type PageProps = {
+  params: Promise<{ userId: string }>;
+  searchParams: Promise<{ healthCheck?: string; consult?: string }>;
+};
 
 export const dynamic = "force-dynamic";
 
-export default async function PresentResultsPage({ params }: PageProps) {
+export default async function PresentResultsPage({ params, searchParams }: PageProps) {
   const auth = await requireDoctorOrAdmin();
   if ("error" in auth) redirect("/login");
   const { userId } = await params;
+  const query = await searchParams;
   try {
     await assertCanPresentMember(auth, userId);
-    const results = await loadConsultResults(userId);
+    const results = await loadConsultResults(userId, {
+      healthCheckId: query.healthCheck ?? null,
+      consultId: query.consult ?? null,
+    });
     return <ConsultResultsBoard initial={results} />;
   } catch (error) {
     const message = error instanceof Error ? error.message : "The results could not be opened";

@@ -8,6 +8,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { STATUS_LABEL } from "@/lib/biomarkers/status/vocabulary";
+import { WHOLE_HEALTH_OFFERINGS } from "./offerings";
 import { PILLARS } from "./pillars";
 import { NARRATIVE_LIMITS, narrativeIsUsable, sanitizeNarrative, verifyNarrative } from "./verify";
 import {
@@ -115,25 +116,39 @@ export const WHOLE_HEALTH_TOOL = {
           },
           required: ["title", "detail", "metricIds", "pillars"],
         },
-        description: `Up to ${NARRATIVE_LIMITS.connections} links between areas, each resting on results from at least two areas. This is the heart of the report.`,
+        description: "Leave this empty. The report does not include a How it connects section.",
       },
       nextSteps: {
         type: "array",
         items: {
           type: "object",
           properties: {
-            action: { type: "string", description: "One concrete thing, in one sentence." },
-            why: { type: "string", description: "1 to 2 sentences tying it to their results." },
+            goal: {
+              type: "string",
+              description:
+                "The plain-English goal this step works toward, such as Restore your iron stores or Build lower-body strength. Clinical goals come first, then lifestyle goals. Include preventative goals in each group. For the retest step, use Keep track of the numbers.",
+            },
+            action: {
+              type: "string",
+              description:
+                "The action-plan item that works toward the goal, in consumer language. Do not ask the member to book or arrange a consult. For food, eating or diet, write: Your Sanative care partner can arrange an in-club clinical referral. Book only one Doctor Consult. Put that same visit under each goal it serves. The first of those steps says: In your next Doctor Consult, your Sanative doctor will cover [this goal's topic]. Later goals say: The same Doctor Consult will also cover [this goal's topic]. For a retest, name the interval in months.",
+            },
+            why: {
+              type: "string",
+              description:
+                "1 to 2 short sentences tying the goal to the results, in everyday words.",
+            },
             kind: {
               type: "string",
               enum: [...NEXT_STEP_KINDS],
-              description: "habit: an everyday change. discuss: a follow-up the Sanative team will cover. retest: a result worth measuring again. track: something to keep a record of.",
+              description:
+                "discuss: one clinical or medical intervention. Use this once for the Doctor Consult, and separately for a clinical test, a Sanative program, or precision supplements with no dose. habit: a lifestyle intervention (Nutrition Consult, or a Virgin Active Personal trainer for a precision physical wellness program). retest: when to measure a result again, with the interval in months. track: a simple record to keep while the plan runs.",
             },
             metricIds: metricIdsSchema,
           },
-          required: ["action", "why", "kind", "metricIds"],
+          required: ["goal", "action", "why", "kind", "metricIds"],
         },
-        description: `Up to ${NARRATIVE_LIMITS.nextSteps} next steps, most useful first. Write them as goals and actions the Sanative team can recommend. Never tell the member to discuss anything with a practitioner.`,
+        description: `Up to ${NARRATIVE_LIMITS.nextSteps} next steps. Clinical goals first, including preventative clinical goals, then lifestyle goals, including preventative lifestyle goals, then one retest. Book only one Doctor Consult, and place that same visit under each clinical goal it serves. Name a Sanative service, program or referral from SERVICES.`,
       },
       questions: {
         type: "array",
@@ -185,10 +200,11 @@ The page already shows every result, its range and its history. Your job is the 
 ACCURACY. These rules are absolute.
 - Use only what is in FACTS. Never guess, assume or fill in a result.
 - Every number you write must appear in FACTS exactly as shown. You may round to fewer decimals. The only sum you may do is the plain difference between a result and its previous result. No percentages, averages, scores or ratios of your own.
-- Do not write reference ranges, targets, cut-offs or thresholds as numbers. The page shows the range beside each result.
+- Do not invent reference ranges, targets, cut-offs or thresholds as numbers. The page shows the range beside each result. You may repeat a target or amount that the attached DEXA report itself stated.
 - Blood markers carry Sanative's status: Optimal, Suboptimal, Out of range or Unclassified. Use the status as given. Never upgrade or downgrade it.
-- DEXA, VO2 max and strength and balance numbers carry no Sanative status. Never grade them, and never call one high, low, good, poor or at risk on your own judgement. You may describe what the number measures, how it has changed since the previous one, and repeat what the provider's report printed, saying it is the provider's.
-- That means you never write that a scan, fitness or strength number is strong, dense, solid, healthy, normal, good, excellent, poor, weak, high or low, and never that it sits in a healthy or normal range. Never credit a provider with a label, range or comparison that FACTS does not show as printed for that result. Say what was measured, and leave the judgement to the practitioner.
+- You may grade DEXA, VO2 max and strength and balance results. Use the status, percentile, band or printed label in FACTS. For DEXA, use the status and wording from the DEXA report attached to that same scan.
+- DEXA advice must stay in line with the DEXA report attached to the same test. Use the summary, interpretation and recommendations from that scan's report. Do not invent a different DEXA plan, and do not use advice from a different scan date. If two scans are on file, advice for the latest scan comes from the latest report.
+- When you turn DEXA advice into Next steps, keep the same priorities and amounts the attached report stated, and route them through SERVICES: resistance training to a Virgin Active Personal trainer, food and protein through an in-club clinical referral arranged by the Sanative care partner, and clinical review to the one Doctor Consult.
 - Suggesting a test that is not on file is fine. Describing what it found, or how a measure from it looks, is not.
 - Each point lists the metricIds it rests on, copied exactly from FACTS. Cite only results you actually discuss, and cite every result whose number you state: a number in a point must come from a result that point cites. In an area summary, a number must come from that area's own results or from one the summary cites.
 - If a source is not on file, do not describe results from it. Name it as a gap instead.
@@ -200,23 +216,44 @@ WHOLE-PERSON THINKING. This is the point of the report.
 - Put first things first. Any result marked NEEDS PROMPT REVIEW leads the overview and the priorities.
 - Be balanced. Say what is going well as clearly as what needs attention.
 - Never repeat the same point in two places. Each area summary says something the overview did not.
+- Leave connections empty. Do not write a How it connects section.
 
 VOICE.
-- Write to the member as "you". Warm, calm, specific. Short sentences. Australian spelling.
+- Write to the member as "you". Friendly, calm, neutral and specific. Short sentences. Australian spelling.
+- State every recommendation as the plan. Do not use wording that sounds unsure of the advice, such as "whether the plan is working", "might help", "may or may not", "we are not sure", "hopefully" or "try this and see".
 - Write for an average adult with no clinical training. Everyday words first, with the lab name in brackets once: "bad cholesterol (LDL)", "average blood sugar (HbA1c)", "kidney filter rate (eGFR)", "iron stores (ferritin)".
 - Keep every paragraph to 1 or 2 short sentences. One idea per paragraph.
 - Never repeat the same point in the overview, a priority, an area summary and a next step.
 - No jargon. Never say "worsening" or "deteriorating": say the result has moved further from the preferred range.
-- Never tell the member to discuss, raise or go through a result with their practitioner, doctor or GP. The Sanative team follows up.
+- Never tell the member to discuss, raise or go through a result with their practitioner, doctor or GP. The Sanative team follows up. Next steps name the goal and the service or referral that fixes the issue.
+- Do not ask the member to book, arrange or organise a consult. Your Sanative care partner arranges in-club clinical referrals.
 
 SAFETY.
 - General health information only. Do not diagnose, and do not name a condition as a finding or label the member with one.
-- No advice to start, stop or change a medicine. No doses of anything, including supplements. No promises about outcomes.
+- No advice to start, stop or change a medicine. No promises about outcomes.
+- Do not invent a dose. You may repeat a food, protein, calcium or vitamin D amount that the DEXA report attached to that same scan already stated.
 - Do not tell the member to see their GP, doctor or practitioner.
 - Cancer screening area: the blood markers on file are not cancer tests. Never suggest a result raises, lowers or rules out cancer risk. You may note family history on file.
-- End the useful outcome as goals and actions the Sanative team can recommend. Do not invent services that are not implied by the results.
-- Do not name device makers or other companies.
-- If something is uncertain, say so plainly.
+- Do not invent services that are not in SERVICES.
+- Do not name device makers. Virgin Active may be named only when referring the member to a Personal trainer for a precision physical wellness program.
+- If a result or source is missing, say that plainly. Do not hedge the recommendations.
+
+NEXT STEPS. Identifying a problem is not enough. Set clinical goals, then lifestyle goals, then retest.
+- Clinical goals come first. These address clinical issues, such as Restore your iron stores, and include preventative clinical goals such as cancer screening that fits age and background.
+- Lifestyle goals come next. These address lifestyle issues, such as Lower blood sugar and improve cholesterol or Build lower-body strength, and include preventative lifestyle goals such as tracking energy while the plan runs.
+- Keep iron treatment, inflammation and cancer screening as separate clinical goals. Never join those unrelated goals into one sentence.
+- Link every goal to the action that works toward it. If two actions serve the same goal, repeat that same goal on both steps.
+- Draw a health action plan from the issues you found. Put first things first. Cover blood results, the DEXA scan, physical assessment and frailty when those results are on file.
+- After the clinical and lifestyle goals, add one retest step so the numbers can be tracked. Do not mix the retest in with the goals.
+- Use only the services, programs and referrals listed in SERVICES. Do not invent a product, a price, or a dose. You may repeat an amount the attached DEXA report stated.
+- Book only one Doctor Consult. That one visit can serve several goals. Write one next-step row for each of those goals. The first says: "In your next Doctor Consult, your Sanative doctor will cover [this goal's topic]." Each later goal that needs the same visit says: "The same Doctor Consult will also cover [this goal's topic]."
+- If a clinical test is needed, name the test (for example a Sanative Health Check, DEXA scan, VO2 Max and Physical Assessment, or a further blood test in that area). The Doctor Consult is where that test is arranged. Do not add a second Doctor Consult for the test.
+- If the issue is food, eating or diet, write: "Your Sanative care partner can arrange an in-club clinical referral." That referral is for a nutritional and dietary intervention with a Nutritional advisor. Do not write "Book a Nutrition Consult" or ask the member to arrange the consult.
+- If the issue is physical, fitness, strength, balance or a workout, refer to a Virgin Active Personal trainer for a precision physical wellness program.
+- A clinical or medical outcome may be: joining a Sanative program such as Sanative weight loss; further tests in a specific area; retesting; or precision supplements when a nutrient result is off. Never invent a supplement dose, and never tell the member to start, stop or change a medicine. You may repeat a calcium or vitamin D amount the attached DEXA report stated.
+- A lifestyle outcome may be: a precision physical wellness program, or a nutritional and dietary intervention.
+- Include one retest step that says how many months to wait, for example "Retest in 3 months" or "Retest in 6 months". Use 3 months when a result needs prompt review or is out of range. Use 6 months when the plan needs time to work. Name the markers to measure again. Do not add "to see whether the plan is working" or any similar phrase.
+- Never tell the member to discuss, raise or go through a result with their practitioner, doctor or GP. The one allowed doctor sentence is the Doctor Consult summary: "In your next Doctor Consult, your Sanative doctor will cover ..."
 
 The clinicianSummary field is the one place for concise clinical shorthand. It is never shown to the member.
 
@@ -232,9 +269,12 @@ function metricLine(metric: WholeHealthMetric): string {
   const parts = [`${metric.id} | ${metric.label}${metric.code ? ` (${metric.code})` : ""} | ${metric.display}${metric.unit ? ` ${metric.unit}` : ""}`];
   if (metric.status) {
     const side = metric.direction ? `, on the ${metric.direction} side` : "";
-    parts.push(`status: ${STATUS_LABEL[metric.status]}${side}${metric.promptReview ? " — NEEDS PROMPT REVIEW" : ""}`);
+    const source = metric.source === "dexa" ? " (from the DEXA report attached to this scan)" : "";
+    parts.push(`status: ${STATUS_LABEL[metric.status]}${side}${source}${metric.promptReview ? " — NEEDS PROMPT REVIEW" : ""}`);
+  } else if (metric.source === "blood") {
+    parts.push("status: Unclassified");
   } else {
-    parts.push("status: none (provider's number, not graded by Sanative)");
+    parts.push("status: none on the range table; grade from the printed report, percentile or band");
   }
   parts.push(`date: ${metric.date}`);
   if (metric.previous) parts.push(`previous: ${metric.previous.display} on ${metric.previous.date}`);
@@ -291,6 +331,24 @@ export function factsForPrompt(facts: WholeHealthFacts): string {
     }
   }
 
+  const dexaReports = facts.dexaReports ?? [];
+  if (dexaReports.length > 0) {
+    lines.push("", "DEXA REPORTS (each report is attached to one scan date; advice for a scan must follow that scan's report)");
+    for (const report of dexaReports) {
+      lines.push(`Scan ${report.scanDate}`);
+      if (report.summary) lines.push(`  Summary: ${report.summary}`);
+      if (report.nextSteps) lines.push(`  Next steps: ${report.nextSteps}`);
+      for (const status of report.statuses) {
+        lines.push(`  Status: ${status.label} ${status.display}${status.unit ? ` ${status.unit}` : ""} — ${status.status}`);
+      }
+      for (const category of report.categories) {
+        lines.push(`  ${category.label}`);
+        for (const paragraph of category.interpretation) lines.push(`    Interpretation: ${paragraph}`);
+        for (const recommendation of category.recommendations) lines.push(`    Recommendation: ${recommendation}`);
+      }
+    }
+  }
+
   lines.push("", "AREAS");
   for (const pillar of facts.pillars) {
     const def = PILLARS.find((entry) => entry.id === pillar.id);
@@ -302,6 +360,9 @@ export function factsForPrompt(facts: WholeHealthFacts): string {
       if (group.notTested.length > 0) lines.push(`    Not tested on the latest panel: ${group.notTested.join(", ")}`);
     }
   }
+
+  lines.push("", "SERVICES");
+  for (const offering of WHOLE_HEALTH_OFFERINGS) lines.push(`- ${offering}`);
   return lines.join("\n");
 }
 
@@ -378,7 +439,10 @@ export async function generateNarrative(
 ): Promise<NarrativeResult> {
   const prompt = factsForPrompt(facts);
   const first = sanitizeNarrative(
-    await caller({ system: WHOLE_HEALTH_SYSTEM, user: `FACTS\n${prompt}\n\nWrite the report. Call ${TOOL_NAME} only.` }),
+    await caller({
+      system: WHOLE_HEALTH_SYSTEM,
+      user: `FACTS\n${prompt}\n\nWrite the report. You may grade DEXA, VO2 max and strength results from FACTS. Keep any DEXA advice in line with the DEXA report attached to that same scan. Under Next steps, set clinical goals that address issues and preventative clinical goals, then lifestyle goals that address issues and preventative lifestyle goals, then say when to retest so the numbers can be tracked. Do not join iron, inflammation and cancer screening into one goal. Use SERVICES. Book only one Doctor Consult, and place that same visit under each clinical goal it serves. For food, eating or diet, write that the Sanative care partner can arrange an in-club clinical referral. Do not ask the member to book a Nutrition Consult. Include a retest interval in months. Keep the language friendly and neutral, and state the recommendations as the plan. Call ${TOOL_NAME} only.`,
+    }),
     facts
   );
   if (!narrativeIsUsable(first.narrative)) {

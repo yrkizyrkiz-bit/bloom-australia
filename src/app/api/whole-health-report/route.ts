@@ -6,11 +6,15 @@ import { buildMemberView } from "@/lib/whole-health/store";
 export const dynamic = "force-dynamic";
 
 /** The member's own report. The narrative is included only once a practitioner has released it. */
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const view = await buildMemberView(session.user.id);
+    const url = new URL(request.url);
+    const view = await buildMemberView(session.user.id, {
+      healthCheckId: url.searchParams.get("healthCheck"),
+      dateKey: url.searchParams.get("date"),
+    });
     if (!view) return NextResponse.json({ error: "Member not found" }, { status: 404 });
     return NextResponse.json(view);
   } catch (error) {

@@ -11,6 +11,8 @@
  * Nothing is rewritten. Each finding becomes a flag the reviewing practitioner sees beside
  * the draft, so the decision stays with a person.
  */
+import { consolidateNextSteps } from "./next-steps";
+import { WHOLE_HEALTH_OFFERINGS } from "./offerings";
 import { PILLARS } from "./pillars";
 import {
   NEXT_STEP_KINDS,
@@ -33,7 +35,7 @@ export const NARRATIVE_LIMITS = {
   strengths: 5,
   priorities: 5,
   connections: 6,
-  nextSteps: 8,
+  nextSteps: 12,
   questions: 6,
   gaps: 6,
   limitations: 6,
@@ -146,16 +148,26 @@ export function sanitizeNarrative(
   const nextSteps: NarrativeNextStep[] = [];
   for (const entry of list(input.nextSteps)) {
     const item = record(entry);
-    const action = text(item.action, 320);
-    const why = text(item.why, 500);
+    const action = text(item.action, 700);
+    const why = text(item.why, 1200);
+    const goal = text(item.goal, 180);
     if (!action || !why) continue;
     const kind: NextStepKind = (NEXT_STEP_KINDS as readonly string[]).includes(String(item.kind))
       ? (item.kind as NextStepKind)
       : "discuss";
     if (nextSteps.length < NARRATIVE_LIMITS.nextSteps) {
-      nextSteps.push({ action, why, kind, metricIds: metricIds(item.metricIds, `Next step: ${action.slice(0, 60)}`) });
+      nextSteps.push({
+        goal,
+        action,
+        why,
+        kind,
+        metricIds: metricIds(item.metricIds, `Next step: ${action.slice(0, 60)}`),
+      });
     }
   }
+  const consolidated = consolidateNextSteps(nextSteps, facts);
+  nextSteps.length = 0;
+  nextSteps.push(...consolidated);
 
   const gaps: Array<{ title: string; detail: string }> = [];
   for (const entry of list(input.gaps)) {
@@ -271,6 +283,19 @@ export function allowedNumbers(facts: WholeHealthFacts, only?: ReadonlySet<strin
     addDate(source.latestDate);
     addDate(source.earliestDate);
   }
+  for (const report of facts.dexaReports ?? []) {
+    addDate(report.scanDate);
+    addText(report.summary);
+    addText(report.nextSteps);
+    for (const status of report.statuses) {
+      addText(status.display);
+      addText(status.unit);
+    }
+    for (const category of report.categories) {
+      for (const paragraph of category.interpretation) addText(paragraph);
+      for (const recommendation of category.recommendations) addText(recommendation);
+    }
+  }
   const { profile } = facts;
   const written = [
     profile.goals,
@@ -284,6 +309,10 @@ export function allowedNumbers(facts: WholeHealthFacts, only?: ReadonlySet<strin
   ];
   for (const value of written) {
     if (value) for (const found of numbersIn(value)) stated.add(found.value);
+  }
+  // Package names such as Sanative 360 carry a number that is not a result.
+  for (const offering of WHOLE_HEALTH_OFFERINGS) {
+    for (const found of numbersIn(offering)) counts.add(found.value);
   }
   return { results: [...results], counts: [...counts], stated: [...stated] };
 }
@@ -338,50 +367,6 @@ const SOURCE_CLAIM = Object.fromEntries(
 /** A sentence that talks about a test as missing or still to do is not a claim that it was done. */
 const ABSENCE = /\b(no|not|without|isn'?t|aren'?t|haven'?t|hasn'?t|don'?t|doesn'?t|cannot|can'?t|missing|unknown|untested|yet|once|until|when|would|could|should|will|adding|add|consider|if you)\b/i;
 
-/** Measures that come from a scan or a fitness or strength test, which Sanative does not grade. */
-const SCAN_TERM =
-  /\b(bones?|bone (?:mineral )?density|bmd|t-score|z-score|visceral fat|body fat|fat (?:mass|distribution)|lean mass|muscle(?: mass)?|vo2(?: max)?|aerobic fitness|cardio fitness|grip|strength|balance|symmetry|asymmetry|bmi|body weight|metabolic rate)\b/gi;
-
-/** Words that grade a number. "Optimal" is left out: it is the status vocabulary for blood markers. */
-const GRADE_WORD =
-  /\b(strong(?:er|est)?|dense|solid|excellent|good|great|healthy|poor|weak|normal|ideal|concerning|favou?rabl[ey]|impressive|high|low|elevated|at risk|notabl[ey])\b/gi;
-
-/** A sentence about what is not known ("how strong that muscle is") is not a grade. */
-const NOT_A_GRADE = /\b(cannot|can'?t|does not|do not|not yet|whether|how (?:strong|good|well|dense|healthy))\b/i;
-
-/** The labels the providers' own reports printed, such as "Normal" or "Good". These may be repeated. */
-function printedLabels(facts: WholeHealthFacts): Set<string> {
-  const labels = new Set<string>();
-  for (const metric of Object.values(facts.metrics)) {
-    for (const match of (metric.printed ?? "").matchAll(/"([^"]+)"/g)) {
-      for (const word of match[1].toLowerCase().split(/\s+/)) labels.add(word);
-    }
-  }
-  return labels;
-}
-
-/** The grading word in a sentence that sits beside a scan or fitness measure, if there is one. */
-function gradeIn(sentence: string, printed: ReadonlySet<string>): string | null {
-  if (NOT_A_GRADE.test(sentence)) return null;
-  const terms = [...sentence.matchAll(SCAN_TERM)];
-  if (terms.length === 0) return null;
-  // A printed label may be repeated only where the sentence says whose label it is.
-  const attributed = /\b(provider|analyser|report|labell?ed|labels?|printed|band)\b/i.test(sentence);
-  for (const grade of sentence.matchAll(GRADE_WORD)) {
-    const word = grade[0].toLowerCase();
-    if (attributed && printed.has(word)) continue;
-    const at = grade.index ?? 0;
-    const near = terms.some((term) => {
-      const start = term.index ?? 0;
-      const end = start + term[0].length;
-      // "strong bones" has the grade just before; "bone density sits in a healthy range" has it after.
-      return at >= end ? at - end <= 70 : start - (at + word.length) <= 25;
-    });
-    if (near) return grade[0];
-  }
-  return null;
-}
-
 const WORDING: ReadonlyArray<{ pattern: RegExp; detail: string; unless?: RegExp }> = [
   {
     pattern: /\bdiagnos(is|e|ed|es|tic)\b/i,
@@ -396,6 +381,7 @@ const WORDING: ReadonlyArray<{ pattern: RegExp; detail: string; unless?: RegExp 
     detail: "Reads as advice about a medicine. Medicine changes are for the treating practitioner.",
   },
   // An amount to take, such as "1000 IU". A concentration such as "1.2 mg/L" is a result, not a dose.
+  // Amounts already stated on the attached DEXA report are checked separately.
   { pattern: /\b\d+(?:\.\d+)?\s?(mg|mcg|µg|ug|iu)\b(?!\s*\/)/i, detail: "States a dose. The report must not give doses." },
   { pattern: /\bworsen(s|ed|ing)?\b|\bdeteriorat|\bgetting worse\b/i, detail: 'Uses "worsening" wording. Say the result has moved further from the preferred range.' },
   { pattern: /\byour gp\b|\bsee a gp\b|\bgeneral practitioner\b/i, detail: "Hands the member off to a GP. House style keeps this to the Sanative practitioner review." },
@@ -409,6 +395,10 @@ const WORDING: ReadonlyArray<{ pattern: RegExp; detail: string; unless?: RegExp 
   },
   { pattern: /\b(rules? out|ruled out|no sign of|free of) (cancer|disease)\b/i, detail: "Says a result rules something out. Blood markers on file cannot do that." },
   { pattern: /\bhologic\b|\bmedix\b|\binmed\b|\bmeasureup\b|\bvo2 ?master\b|\bvald\b|\beverlab\b/i, detail: "Names a device maker or another company." },
+  {
+    pattern: /\bwhether the plan is working\b|\bif the plan is working\b|\bwe are not sure\b|\bwe're not sure\b|\bmay or may not\b|\btry this and see\b/i,
+    detail: "Sounds unsure of the recommendation. State the plan in friendly, neutral language.",
+  },
 ];
 
 function sentences(input: string): string[] {
@@ -437,7 +427,11 @@ function blocksOf(narrative: WholeHealthNarrative, facts: WholeHealthFacts): Blo
     ...narrative.strengths.map((entry) => ({ where: `Strengths: ${entry.title}`, text: `${entry.title}. ${entry.detail}`, cites: entry.metricIds })),
     ...narrative.priorities.map((entry) => ({ where: `Priorities: ${entry.title}`, text: `${entry.title}. ${entry.detail}`, cites: entry.metricIds })),
     ...narrative.connections.map((entry) => ({ where: `Connections: ${entry.title}`, text: `${entry.title}. ${entry.detail}`, cites: entry.metricIds })),
-    ...narrative.nextSteps.map((entry) => ({ where: `Next step: ${entry.action.slice(0, 60)}`, text: `${entry.action}. ${entry.why}`, cites: entry.metricIds })),
+    ...narrative.nextSteps.map((entry) => ({
+      where: `Next step: ${entry.action.slice(0, 60)}`,
+      text: `${entry.goal}. ${entry.action}. ${entry.why}`,
+      cites: entry.metricIds,
+    })),
     ...narrative.questions.map((entry, index) => ({ where: `Question ${index + 1}`, text: entry })),
     ...narrative.gaps.map((entry) => ({ where: `Gap: ${entry.title}`, text: `${entry.title}. ${entry.detail}`, aboutGaps: true })),
     ...narrative.limitations.map((entry, index) => ({ where: `Limitation ${index + 1}`, text: entry, aboutGaps: true })),
@@ -455,13 +449,60 @@ function blocksOf(narrative: WholeHealthNarrative, facts: WholeHealthFacts): Blo
   return blocks.filter((block) => block.text.trim().length > 0);
 }
 
+function dexaReportText(report: NonNullable<WholeHealthFacts["dexaReports"]>[number]): string {
+  return [
+    report.summary,
+    report.nextSteps,
+    ...report.categories.flatMap((category) => [...category.interpretation, ...category.recommendations]),
+  ].join(" ");
+}
+
+function doseAllowedByDexaReport(sentence: string, facts: WholeHealthFacts): boolean {
+  const reports = facts.dexaReports ?? [];
+  if (reports.length === 0) return false;
+  const compact = (value: string) => value.replace(/,/g, "").replace(/\s+/g, "").toLowerCase();
+  const doses = [...sentence.matchAll(/\b\d{1,3}(?:,\d{3})*(?:\.\d+)?\s?(?:mg|mcg|µg|ug|iu)\b(?!\s*\/)/gi)].map((match) =>
+    compact(match[0])
+  );
+  if (doses.length === 0) return false;
+  const latest = compact(dexaReportText(reports[0]));
+  return doses.every((dose) => latest.includes(dose));
+}
+
+const ADVICE_AMOUNTS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
+  { pattern: /(\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*g(?:rams)?(?:\s+of)?\s+protein/gi, label: "protein" },
+  { pattern: /(\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*mg(?:\s+of)?\s+calcium/gi, label: "calcium" },
+  { pattern: /(\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*(?:iu|IU)(?:\s+of)?\s+vitamin\s*d/gi, label: "vitamin D" },
+];
+
+function dexaAdviceFlags(narrative: WholeHealthNarrative, facts: WholeHealthFacts): ReviewFlag[] {
+  const latest = (facts.dexaReports ?? [])[0];
+  if (!latest) return [];
+  const reportText = dexaReportText(latest);
+  const flags: ReviewFlag[] = [];
+  for (const block of blocksOf(narrative, facts)) {
+    if (block.clinical) continue;
+    for (const rule of ADVICE_AMOUNTS) {
+      for (const match of block.text.matchAll(rule.pattern)) {
+        const amount = match[1].replace(/,/g, "");
+        const reportCompact = reportText.replace(/,/g, "");
+        if (new RegExp(`${amount}\\s*(?:g|mg|iu)`, "i").test(reportCompact)) continue;
+        flags.push({
+          kind: "wording",
+          where: block.where,
+          detail: `States a ${rule.label} amount (${amount}) that is not on the DEXA report attached to the ${latest.scanDate} scan.`,
+        });
+      }
+    }
+  }
+  return flags;
+}
+
 /** Check a narrative against the facts. An empty list means nothing was found. */
 export function verifyNarrative(narrative: WholeHealthNarrative, facts: WholeHealthFacts): ReviewFlag[] {
   const flags: ReviewFlag[] = [];
   const allowed = allowedNumbers(facts);
   const onFile = new Map(facts.sources.map((source) => [source.kind, source.onFile]));
-  const printed = printedLabels(facts);
-  const hasScanOrTest = facts.sources.some((source) => source.kind !== "blood" && source.onFile);
 
   for (const block of blocksOf(narrative, facts)) {
     const found = numbersIn(block.text);
@@ -504,21 +545,12 @@ export function verifyNarrative(narrative: WholeHealthNarrative, facts: WholeHea
 
     if (!block.clinical) {
       for (const rule of WORDING) {
-        const hit = sentences(block.text).find((sentence) => rule.pattern.test(sentence) && !(rule.unless?.test(sentence) ?? false));
+        const hit = sentences(block.text).find((sentence) => {
+          if (!rule.pattern.test(sentence) || (rule.unless?.test(sentence) ?? false)) return false;
+          if (rule.detail.startsWith("States a dose") && doseAllowedByDexaReport(sentence, facts)) return false;
+          return true;
+        });
         if (hit) flags.push({ kind: "wording", where: block.where, detail: rule.detail });
-      }
-      if (hasScanOrTest) {
-        const graded = sentences(block.text)
-          .map((sentence) => gradeIn(sentence, printed))
-          .filter((word): word is string => word !== null);
-        if (graded.length > 0) {
-          const words = [...new Set(graded.map((word) => word.toLowerCase()))].slice(0, 4);
-          flags.push({
-            kind: "wording",
-            where: block.where,
-            detail: `Grades a scan or fitness result (${words.map((word) => `"${word}"`).join(", ")}). Sanative does not grade these numbers and the provider's report did not print this label. Keep it only if you agree with it clinically.`,
-          });
-        }
       }
     }
   }
@@ -530,5 +562,6 @@ export function verifyNarrative(narrative: WholeHealthNarrative, facts: WholeHea
       flags.push({ kind: "wording", where: `${pillar.label}: summary`, detail: "This area has results on file but no summary was written for it." });
     }
   }
+  flags.push(...dexaAdviceFlags(narrative, facts));
   return flags;
 }

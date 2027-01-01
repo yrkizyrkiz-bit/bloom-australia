@@ -13,6 +13,7 @@ import { loadHomeGoals } from "@/lib/portal/home-goals";
 import { serviceById } from "@/lib/portal/service-catalogue";
 import { loadWholeHealthFacts } from "./context";
 import { factsHaveResults } from "./facts";
+import { consolidateNarrativeNextSteps } from "./next-steps";
 import { generateNarrative, WHOLE_HEALTH_MODEL, type ModelCaller } from "./narrative";
 import {
   APPROVAL_STATUSES,
@@ -80,7 +81,7 @@ export function readStored(data: unknown): WholeHealthStored | null {
     aiModel: text(input.aiModel) ?? "",
     generatedAt: text(input.generatedAt) ?? "",
     facts: input.facts as WholeHealthFacts,
-    narrative: input.narrative as WholeHealthNarrative,
+    narrative: consolidateNarrativeNextSteps(input.narrative as WholeHealthNarrative, input.facts as WholeHealthFacts),
     flags: Array.isArray(input.flags) ? (input.flags as ReviewFlag[]) : [],
     approvalStatus: normalizeApprovalStatus(input.approvalStatus),
     assignedDoctorId: text(input.assignedDoctorId),
@@ -90,6 +91,8 @@ export function readStored(data: unknown): WholeHealthStored | null {
     reviewedAt: text(input.reviewedAt),
     lastEditedByName: text(input.lastEditedByName),
     lastEditedAt: text(input.lastEditedAt),
+    healthCheckId: text(input.healthCheckId),
+    reportDateKey: text(input.reportDateKey),
   };
 }
 
@@ -137,12 +140,25 @@ export async function persistWholeHealthReport(input: {
   facts: WholeHealthFacts;
   narrative: WholeHealthNarrative;
   flags: ReviewFlag[];
+  healthCheckId?: string | null;
+  reportDateKey?: string | null;
+  keepPresented?: boolean;
 }): Promise<WholeHealthReport> {
   const history = await prisma.aIAnalysisHistory.findMany({
     where: { userId: input.userId, analysisType: WHOLE_HEALTH_ANALYSIS_TYPE },
     orderBy: { createdAt: "desc" },
     take: 12,
   });
+  const presented = input.keepPresented
+    ? new Set(
+        (
+          await prisma.consultationBooking.findMany({
+            where: { userId: input.userId, wholeHealthHistoryId: { not: null } },
+            select: { wholeHealthHistoryId: true },
+          })
+        ).flatMap((row) => (row.wholeHealthHistoryId ? [row.wholeHealthHistoryId] : []))
+      )
+    : new Set<string>();
 
   // A doctor who was already assigned to the draft being replaced keeps the new one.
   let assignedDoctorId: string | null = null;
@@ -155,6 +171,7 @@ export async function persistWholeHealthReport(input: {
       assignedDoctorId = previous.assignedDoctorId;
       assignedDoctorName = previous.assignedDoctorName;
     }
+    if (presented.has(row.id)) continue;
     await prisma.aIAnalysisHistory.update({
       where: { id: row.id },
       data: { analysisData: JSON.parse(JSON.stringify({ ...previous, approvalStatus: "superseded" })) },
@@ -177,6 +194,8 @@ export async function persistWholeHealthReport(input: {
     reviewedAt: null,
     lastEditedByName: null,
     lastEditedAt: null,
+    healthCheckId: input.healthCheckId ?? null,
+    reportDateKey: input.reportDateKey ?? null,
   };
 
   await writeCache(input.userId, report, input.facts.hash);
@@ -235,13 +254,34 @@ export async function loadLatestReleased(userId: string, current: WholeHealthSto
  * A failure is recorded against the member's report so the page can say so and offer another try.
  */
 export async function runWholeHealthJob(userId: string, caller?: ModelCaller): Promise<WholeHealthReport> {
-  const facts = await loadWholeHealthFacts(userId);
+  const { ensureHealthCheckRecordsForDatedResults, loadCycleFacts, attachWholeHealthReportToHealthCheck } =
+    await import("@/lib/health-check/cycle-report");
+  await ensureHealthCheckRecordsForDatedResults(userId);
+  const facts = (await loadCycleFacts(userId)) ?? (await loadWholeHealthFacts(userId));
   if (!facts) throw new Error("Member not found");
   if (!factsHaveResults(facts)) throw new Error("There are no results on file to write a report from");
 
   try {
     const { narrative, flags } = await generateNarrative(facts, caller);
-    return await persistWholeHealthReport({ userId, facts, narrative, flags });
+    const cycles = await prisma.healthCheck.findFirst({
+      where: { userId },
+      orderBy: { purchasedAt: "desc" },
+      select: { id: true, resultDateKey: true },
+    });
+    const report = await persistWholeHealthReport({
+      userId,
+      facts,
+      narrative,
+      flags,
+      healthCheckId: cycles?.id ?? null,
+      reportDateKey: cycles?.resultDateKey ?? facts.sources.find((source) => source.kind === "blood")?.latestDate ?? null,
+    });
+    await attachWholeHealthReportToHealthCheck({
+      userId,
+      healthCheckId: cycles?.id ?? null,
+      approved: false,
+    });
+    return report;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await markWholeHealthError(userId, facts.hash, message);
@@ -275,13 +315,39 @@ async function loadCarePlan(userId: string): Promise<WholeHealthCarePlan> {
 }
 
 /** What the member's page is given. The narrative is included only for a released report. */
-export async function buildMemberView(userId: string): Promise<WholeHealthMemberView | null> {
-  const facts = await loadWholeHealthFacts(userId);
+export async function buildMemberView(
+  userId: string,
+  options?: { healthCheckId?: string | null; dateKey?: string | null }
+): Promise<WholeHealthMemberView | null> {
+  const {
+    ensureHealthCheckRecordsForDatedResults,
+    loadCycleFacts,
+    loadWholeHealthHistoryReport,
+  } = await import("@/lib/health-check/cycle-report");
+  await ensureHealthCheckRecordsForDatedResults(userId);
+
+  const healthCheckId = options?.healthCheckId?.trim() || null;
+  const dateKey = options?.dateKey?.trim() || null;
+  const cycle = healthCheckId || dateKey
+    ? await prisma.healthCheck.findFirst({
+        where: {
+          userId,
+          ...(healthCheckId ? { id: healthCheckId } : { resultDateKey: dateKey }),
+        },
+        select: { id: true, doctorReportHistoryId: true, doctorReportApprovedAt: true },
+      })
+    : null;
+
+  const facts = (await loadCycleFacts(userId, cycle?.id)) ?? (await loadWholeHealthFacts(userId));
   if (!facts) return null;
   const carePlan = await loadCarePlan(userId);
 
   const cache = await loadStored(userId);
   let stored = cache?.stored ?? null;
+  if (cycle?.doctorReportHistoryId) {
+    const cycleReport = await loadWholeHealthHistoryReport(userId, cycle.doctorReportHistoryId);
+    if (cycleReport) stored = cycleReport;
+  }
 
   let generating = false;
   let generationError: string | null = null;
@@ -296,7 +362,11 @@ export async function buildMemberView(userId: string): Promise<WholeHealthMember
   }
   if (stored?.kind === "error") generationError = stored.message;
 
-  const released = await loadLatestReleased(userId, stored);
+  const released = cycle
+    ? stored?.kind === "report" && stored.approvalStatus === "approved"
+      ? stored
+      : null
+    : await loadLatestReleased(userId, stored);
   const draft =
     stored?.kind === "report" && (stored.approvalStatus === "pending_approval" || stored.approvalStatus === "held")
       ? stored
@@ -350,7 +420,9 @@ export async function buildStaffView(userId: string): Promise<WholeHealthStaffVi
   });
   if (!member) return null;
 
-  const facts = await loadWholeHealthFacts(userId);
+  const { ensureHealthCheckRecordsForDatedResults, loadCycleFacts } = await import("@/lib/health-check/cycle-report");
+  await ensureHealthCheckRecordsForDatedResults(userId);
+  const facts = (await loadCycleFacts(userId)) ?? (await loadWholeHealthFacts(userId));
   const cache = await loadStored(userId);
   let stored = cache?.stored ?? null;
 
@@ -371,8 +443,13 @@ export async function buildStaffView(userId: string): Promise<WholeHealthStaffVi
   const released = report?.approvalStatus === "approved";
   const inReview = report?.approvalStatus === "pending_approval" || report?.approvalStatus === "held";
   const hasResults = facts ? factsHaveResults(facts) : false;
-  const releasedIsCurrent = Boolean(released && facts && report && report.facts.hash === facts.hash);
-  const draftIsCurrent = Boolean(inReview && facts && report && report.facts.hash === facts.hash);
+  const factsUpdatedAfterWrite = Boolean(report && report.facts.builtAt > report.generatedAt);
+  const releasedIsCurrent = Boolean(
+    released && facts && report && report.facts.hash === facts.hash && !factsUpdatedAfterWrite
+  );
+  const draftIsCurrent = Boolean(
+    inReview && facts && report && report.facts.hash === facts.hash && !factsUpdatedAfterWrite
+  );
 
   let blockedReason: string | null = null;
   if (!hasResults) {

@@ -285,7 +285,8 @@ async function loadVisits(userId: string, currentOnly = true): Promise<VisitSour
   ];
 }
 
-async function countClosedConsults(
+/** Completed consultations in a blood-test cycle. Read-only; also used by the member loop. */
+export async function countClosedConsults(
   userId: string,
   cycle: HealthCheckCycle | null = null
 ): Promise<number> {
@@ -357,7 +358,7 @@ function presentMemberJourneySteps(
   );
 }
 
-type HealthCheckCycle = {
+export type HealthCheckCycle = {
   id: string;
   purchasedAt: Date;
   resultDateKey: string | null;

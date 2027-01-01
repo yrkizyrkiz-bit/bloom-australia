@@ -32,7 +32,8 @@ describe("health check fulfilment helpers", () => {
   it("builds record, results, and doctor-report links for a dated test", () => {
     expect(healthCheckRecordHref("hc-1")).toBe("/dashboard/services/health-check/record?id=hc-1");
     expect(healthCheckResultsHref("2026-06-14")).toBe("/dashboard/health/records/2026-06-14");
-    expect(healthCheckDoctorReportHref("2026-06-14")).toBe("/dashboard/reports?date=2026-06-14");
+    expect(healthCheckDoctorReportHref("hc-1", "2026-06-14")).toBe("/dashboard/reports/whole-health?healthCheck=hc-1");
+    expect(healthCheckDoctorReportHref(null, "2026-06-14")).toBe("/dashboard/reports/whole-health?date=2026-06-14");
   });
 
   it("creates the record at purchase and shows the health-plan progress steps", () => {
@@ -41,7 +42,9 @@ describe("health check fulfilment helpers", () => {
     expect(read("src/components/portal/health-check/HealthCheckRecordView.tsx")).toContain("Your progress");
     expect(read("src/components/portal/health-check/HealthCheckRecordView.tsx")).toContain("status.steps");
     expect(read("src/app/api/biomarkers/results/route.ts")).toContain("attachResultsToHealthCheck");
-    expect(read("src/lib/holistic-report-approval.ts")).toContain("attachDoctorReportToHealthCheck");
+    expect(read("src/lib/whole-health/approval.ts")).toContain("attachWholeHealthReportToHealthCheck");
+    expect(read("src/lib/health-check/cycle-report.ts")).toContain("ensureHealthCheckRecordsForDatedResults");
+    expect(read("src/lib/health-check/cycle-report.ts")).toContain("syncWholeHealthAfterPublishedSource");
     expect(read("src/components/dashboard/HolisticHealthReportView.tsx")).toContain("View results from this test");
     expect(read("src/components/portal/records/RecordDetail.tsx")).toContain("Health Check record");
   });

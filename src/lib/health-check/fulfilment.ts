@@ -56,7 +56,7 @@ function toSummary(row: HealthCheckRow, currentId: string | null): HealthCheckRe
     resultDateKey: row.resultDateKey,
     testedAt: row.testedAt?.toISOString() ?? null,
     resultsHref,
-    doctorReportHref: doctorReportReady ? healthCheckDoctorReportHref(row.resultDateKey) : null,
+    doctorReportHref: doctorReportReady ? healthCheckDoctorReportHref(row.id, row.resultDateKey) : null,
     doctorReportReady,
     current: row.id === currentId,
     recordHref: healthCheckRecordHref(row.id),
@@ -182,6 +182,11 @@ export async function getHealthCheckRecordStatus(
   userId: string,
   healthCheckId?: string | null
 ): Promise<HealthCheckRecordStatus> {
+  const { ensureHealthCheckRecordsForDatedResults, attachWholeHealthReportToHealthCheck } = await import(
+    "@/lib/health-check/cycle-report"
+  );
+  await ensureHealthCheckRecordsForDatedResults(userId);
+  await attachWholeHealthReportToHealthCheck({ userId, approved: false });
   const rows = await listHealthChecks(userId);
   const currentId = rows[0]?.id ?? null;
   const selected =
@@ -220,6 +225,8 @@ export async function findHealthCheckForResultDate(
 ): Promise<HealthCheckRecordSummary | null> {
   const key = resultDateKey.trim();
   if (!key) return null;
+  const { ensureHealthCheckRecordsForDatedResults } = await import("@/lib/health-check/cycle-report");
+  await ensureHealthCheckRecordsForDatedResults(userId);
   const rows = await listHealthChecks(userId);
   const match = rows.find((row) => row.resultDateKey === key);
   if (!match) return null;

@@ -18,6 +18,7 @@ import {
 } from "@/lib/portal/consult-fulfilment";
 import { ensureHealthCheckRecordAfterPurchase } from "@/lib/health-check/fulfilment";
 import { ensurePackageFulfilmentAfterPurchase } from "@/lib/portal/package-fulfilment";
+import { recordPlanPurchase } from "@/lib/portal/plan-level-service";
 import {
   getHealthCheckMembershipStatus,
   healthCheckInvoiceDescription,
@@ -64,10 +65,15 @@ async function resolveHealthCheckAction(
 async function fulfilPaidServices(
   userId: string,
   serviceIds: readonly string[],
-  healthCheckAction?: HealthCheckMembershipAction
+  healthCheckAction?: HealthCheckMembershipAction,
+  paymentIntentId?: string | null
 ) {
   const expanded = expandPurchasedServiceIds(serviceIds);
   await ensurePackageFulfilmentAfterPurchase({ userId, serviceIds, healthCheckAction });
+  // Plan level is a record beside fulfilment. A failure here must never stop a paid purchase.
+  await recordPlanPurchase({ userId, serviceIds, healthCheckAction, paymentIntentId }).catch((error) => {
+    console.error("[service-purchase] plan level was not recorded", error);
+  });
   await ensureHealthCheckRecordAfterPurchase({
     userId,
     serviceIds,
@@ -143,7 +149,7 @@ export async function payServicesWithSavedCard(input: { userId: string; serviceI
       description,
       paymentMethod: `${charge.card.brand} ${charge.card.last4}`,
     });
-    await fulfilPaidServices(input.userId, serviceIds, healthCheckAction);
+    await fulfilPaidServices(input.userId, serviceIds, healthCheckAction, charge.paymentIntentId);
   }
 
   return {
@@ -178,6 +184,6 @@ export async function confirmServicePayment(input: { userId: string; paymentInte
     description: intent.description || "Service",
     paymentMethod: null,
   });
-  await fulfilPaidServices(input.userId, serviceIds, healthCheckAction);
+  await fulfilPaidServices(input.userId, serviceIds, healthCheckAction, intent.id);
   return { alreadyProcessed: false, priceLabel: formatServicePrice(amountAud) };
 }

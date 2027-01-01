@@ -181,6 +181,17 @@ export async function approveWholeHealthReport(input: { userId: string; doctor: 
     lastEditedAt: reviewedAt,
   };
   await updateCurrentReport(input.userId, next);
+  try {
+    const { attachWholeHealthReportToHealthCheck } = await import("@/lib/health-check/cycle-report");
+    await attachWholeHealthReportToHealthCheck({
+      userId: input.userId,
+      healthCheckId: next.healthCheckId,
+      panelDate: next.facts.sources.find((source) => source.kind === "blood")?.latestDate ?? next.reportDateKey,
+      approved: true,
+    });
+  } catch (error) {
+    console.warn("[whole-health] health check link failed", error);
+  }
 
   try {
     await notifyMember({

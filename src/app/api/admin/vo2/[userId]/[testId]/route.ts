@@ -38,6 +38,14 @@ export async function PATCH(
       service: "vo2",
       kind: "ready",
     });
+    const { syncWholeHealthAfterPublishedSource } = await import("@/lib/health-check/cycle-report");
+    await syncWholeHealthAfterPublishedSource({
+      userId,
+      kind: "vo2",
+      dateKey: saved.value.testDate,
+    }).catch((error) => {
+      console.warn("[vo2] whole health cycle sync failed", error);
+    });
     return NextResponse.json({ test: saved.value }, { headers: NO_STORE });
   } catch {
     console.error("[api/admin/vo2] PATCH failed");

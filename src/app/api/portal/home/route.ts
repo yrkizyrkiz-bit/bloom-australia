@@ -13,6 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { syncPaidActionPlanServicesFromInvoices } from "@/lib/portal/action-plan-paid";
 import { getHealthCheckMembershipStatus } from "@/lib/portal/health-check-membership";
 import { loadHomeGoals } from "@/lib/portal/home-goals";
+import { loadMemberLoop } from "@/lib/portal/member-loop-service";
 import { isMemberResponse, requireMember } from "@/lib/portal/require-member";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export async function GET() {
       console.error("[api/portal/home] fulfilment", error);
     });
 
-    const [stats, journey, dexa, vo2, healthCheck, goals, doctorConsult, nutritionConsult] = await Promise.all([
+    const [stats, journey, dexa, vo2, healthCheck, goals, doctorConsult, nutritionConsult, planLoop] = await Promise.all([
       buildMemberDashboardStats(member.id),
       loadMemberCareJourney(member.id).catch((error) => {
         if (error instanceof CareJourneyError) {
@@ -74,6 +75,10 @@ export async function GET() {
         console.error("[api/portal/home] nutrition-consult", error);
         return null;
       }),
+      loadMemberLoop(member.id).catch((error) => {
+        console.error("[api/portal/home] plan-loop", error);
+        return null;
+      }),
     ]);
 
     if (!stats) {
@@ -81,7 +86,18 @@ export async function GET() {
     }
 
     return NextResponse.json(
-      { stats, journey, dexa, vo2, healthCheck, goals, doctorConsult, nutritionConsult },
+      {
+        stats,
+        journey,
+        dexa,
+        vo2,
+        healthCheck,
+        goals,
+        doctorConsult,
+        nutritionConsult,
+        plan: planLoop?.plan ?? null,
+        loop: planLoop?.loop ?? null,
+      },
       { headers: NO_STORE }
     );
   } catch (error) {

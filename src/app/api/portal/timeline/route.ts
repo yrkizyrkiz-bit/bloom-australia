@@ -6,6 +6,7 @@ import { groupResultsByTestDay } from "@/lib/portal/records";
 import { buildMemberTimeline } from "@/lib/portal/timeline";
 import { loadPaidActionPlanServiceIds, syncPaidActionPlanServicesFromInvoices } from "@/lib/portal/action-plan-paid";
 import { ensurePaidServiceFulfilment } from "@/lib/portal/consult-fulfilment";
+import { loadMemberLoop } from "@/lib/portal/member-loop-service";
 
 export const dynamic = "force-dynamic";
 
@@ -172,7 +173,15 @@ export async function GET() {
       })),
     });
 
-    return NextResponse.json({ timeline }, { headers: { "Cache-Control": "private, no-store" } });
+    const planLoop = await loadMemberLoop(userId).catch((error) => {
+      console.error("[api/portal/timeline] plan-loop", error);
+      return null;
+    });
+
+    return NextResponse.json(
+      { timeline, plan: planLoop?.plan ?? null, loop: planLoop?.loop ?? null },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
     console.error("[api/portal/timeline] failed:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

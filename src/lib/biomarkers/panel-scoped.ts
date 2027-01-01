@@ -83,13 +83,14 @@ export function getLatestPanelDateKey(
  * Keep only results whose UTC day equals the newest panel date across `results`.
  * If multiple rows share a biomarker on that day, keeps the latest timestamp.
  */
-export function filterToLatestPanelDate<T extends { biomarkerId: string; testedAt: Date | string }>(
-  results: T[]
+export function filterToPanelDate<T extends { biomarkerId: string; testedAt: Date | string }>(
+  results: T[],
+  panelDate: string | null | undefined
 ): T[] {
-  const panelDate = getLatestPanelDateKey(results);
-  if (!panelDate) return [];
+  const day = panelDate?.trim() ?? "";
+  if (!day) return [];
 
-  const onPanel = results.filter((r) => testedAtUtcDayKey(r.testedAt) === panelDate);
+  const onPanel = results.filter((r) => testedAtUtcDayKey(r.testedAt) === day);
   const byId = new Map<string, T>();
 
   for (const row of onPanel) {
@@ -104,6 +105,12 @@ export function filterToLatestPanelDate<T extends { biomarkerId: string; testedA
   }
 
   return Array.from(byId.values());
+}
+
+export function filterToLatestPanelDate<T extends { biomarkerId: string; testedAt: Date | string }>(
+  results: T[]
+): T[] {
+  return filterToPanelDate(results, getLatestPanelDateKey(results));
 }
 
 /**

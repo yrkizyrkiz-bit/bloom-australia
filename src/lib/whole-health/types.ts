@@ -45,8 +45,9 @@ export interface WholeHealthMetric {
   /** YYYY-MM-DD of the test, scan or report the number came from. */
   date: string;
   /**
-   * Sanative's status. Blood markers only: they are the only numbers with a range Sanative holds.
-   * Scan and test numbers carry no Sanative status, only what the provider printed.
+   * Sanative's status. Blood markers use the portal range table. DEXA numbers use the status
+   * on the DEXA report attached to that same scan. VO2 and strength numbers stay ungraded here
+   * and carry what their own report printed.
    */
   status: MemberStatus | null;
   /** True when an out-of-range blood result is far enough out to need prompt review. */
@@ -133,6 +134,20 @@ export interface WholeHealthSource {
   readings: number;
 }
 
+/** The published DEXA report attached to one scan. Advice for that scan must follow this report. */
+export interface WholeHealthDexaReport {
+  scanDate: string;
+  summary: string;
+  nextSteps: string;
+  categories: Array<{
+    key: string;
+    label: string;
+    interpretation: string[];
+    recommendations: string[];
+  }>;
+  statuses: Array<{ key: string; label: string; status: string; display: string; unit: string }>;
+}
+
 export interface WholeHealthFacts {
   version: typeof WHOLE_HEALTH_VERSION;
   builtAt: string;
@@ -144,6 +159,8 @@ export interface WholeHealthFacts {
   counts: PillarCounts & { promptReview: number };
   metrics: Record<string, WholeHealthMetric>;
   pillars: WholeHealthPillar[];
+  /** Published DEXA reports, newest first. Older stored facts may omit this. */
+  dexaReports?: WholeHealthDexaReport[];
 }
 
 /* ---------- Narrative (George) ---------- */
@@ -167,6 +184,8 @@ export const NEXT_STEP_KINDS = ["habit", "discuss", "retest", "track"] as const;
 export type NextStepKind = (typeof NEXT_STEP_KINDS)[number];
 
 export interface NarrativeNextStep {
+  /** The plain-English outcome this step works toward. */
+  goal: string;
   action: string;
   why: string;
   kind: NextStepKind;
@@ -224,6 +243,10 @@ export interface WholeHealthReport {
   reviewedAt: string | null;
   lastEditedByName: string | null;
   lastEditedAt: string | null;
+  /** Health Check cycle this report belongs to. */
+  healthCheckId?: string | null;
+  /** Dated key for this report: the blood test day, or the later scan that opened a new dated report. */
+  reportDateKey?: string | null;
 }
 
 export interface WholeHealthPending {

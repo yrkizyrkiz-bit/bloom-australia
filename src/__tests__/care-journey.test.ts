@@ -403,7 +403,7 @@ describe("health-check journey", () => {
     expect(overview).toContain("Biomarkers");
     expect(overview).toContain("DEXA");
     expect(overview).toContain("VO2");
-    expect(overview).toContain("VALD");
+    expect(overview).toContain("Physical strength and balance");
     expect(overview).toContain("Analysis of 85+ health markers");
     expect(overview).toContain("Track bone health and body composition");
     expect(overview).toContain("measure your cardiovascular fitness");

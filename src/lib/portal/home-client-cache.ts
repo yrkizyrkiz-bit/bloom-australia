@@ -4,6 +4,8 @@ import type { MemberCareJourney } from "@/lib/portal/care-journey";
 import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
 import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-membership-shared";
 import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
+import type { MemberLoop } from "@/lib/portal/member-loop";
+import type { PlanLevel } from "@/lib/portal/plan-level";
 export type HomeGoalCard = {
   id: string;
   plainEnglish: string;
@@ -36,6 +38,10 @@ export type PortalHomePayload = {
   goals?: HomeGoalCard[];
   doctorConsult?: ConsultFulfilmentStatus | null;
   nutritionConsult?: ConsultFulfilmentStatus | null;
+  /** Which package the member is on. Optional: payloads cached before this field existed stay valid. */
+  plan?: PlanLevel | null;
+  /** Where the member stands in Discover, Restore, Optimise, Prevent. */
+  loop?: MemberLoop | null;
 };
 
 function isHomePayload(value: unknown): value is PortalHomePayload {

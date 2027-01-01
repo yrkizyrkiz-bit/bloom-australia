@@ -8,24 +8,19 @@ import {
   CalendarCheck,
   CircleDashed,
   ClipboardList,
-  Link2,
   ListChecks,
-  MessageCircleQuestion,
-  NotebookPen,
   Repeat,
   ShieldCheck,
   Sparkles,
-  Sprout,
-  type LucideIcon,
 } from "lucide-react";
 import { StatusBadge } from "@/components/portal/status/StatusBadge";
 import { dayKeyLabel } from "@/lib/portal/date-labels";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import { cn } from "@/lib/utils";
+import { groupNextSteps, type NextStepGoalGroup } from "@/lib/whole-health/next-steps";
 import { pillarLabel } from "@/lib/whole-health/pillars";
 import {
   type BackgroundItem,
-  type NextStepKind,
   type PillarId,
   type SourceKind,
   type WholeHealthCarePlan,
@@ -52,13 +47,6 @@ const SOURCE_HREF: Record<SourceKind, string> = {
   vald: MEMBER_ROUTES.vald,
 };
 
-const STEP_KIND: Record<NextStepKind, { label: string; icon: LucideIcon }> = {
-  habit: { label: "Everyday habits", icon: Sprout },
-  discuss: { label: "Sanative team follow-up", icon: MessageCircleQuestion },
-  retest: { label: "Worth measuring again", icon: Repeat },
-  track: { label: "Keep a record of", icon: NotebookPen },
-};
-const STEP_ORDER: readonly NextStepKind[] = ["habit", "discuss", "retest", "track"];
 const REPORT_SECTIONS = [
   { id: "next", label: "Next steps" },
   { id: "profile", label: "Profile" },
@@ -67,13 +55,14 @@ const REPORT_SECTIONS = [
 type ReportSection = PillarId | (typeof REPORT_SECTIONS)[number]["id"];
 
 const PRACTITIONER_ASK = /\b(health )?practitioner\b|\byour doctor\b|\bsee (your |a )?gp\b/i;
+const SANATIVE_DOCTOR_COVER = /\bin your next doctor consult, your sanative doctor will cover\b/i;
 
 /** Drop sentences that ask the member to take a result to a practitioner. */
 function memberCopy(text: string): string {
   return text
     .split(/(?<=[.!?])\s+/)
     .map((part) => part.trim())
-    .filter((part) => part.length > 0 && !PRACTITIONER_ASK.test(part))
+    .filter((part) => part.length > 0 && (SANATIVE_DOCTOR_COVER.test(part) || !PRACTITIONER_ASK.test(part)))
     .join(" ");
 }
 
@@ -625,41 +614,6 @@ function OverviewSection({
   );
 }
 
-function ConnectionsSection({
-  facts,
-  narrative,
-  link,
-}: {
-  facts: WholeHealthFacts;
-  narrative: MemberNarrative;
-  link: boolean;
-}) {
-  if (narrative.connections.length === 0) return null;
-  return (
-    <section id="wh-connections" className={SECTION} aria-labelledby="wh-connections-title">
-      <div>
-        <h2 id="wh-connections-title" className="font-serif text-xl text-foreground sm:text-2xl">
-          How it connects
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">Where results from different areas point the same way.</p>
-      </div>
-      <ul className="grid gap-4 lg:grid-cols-2">
-        {narrative.connections.map((entry) => (
-          <li key={entry.title} className={cn(CARD, "min-w-0 p-5")}>
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              {entry.pillars.map((id) => pillarLabel(id)).join(" + ")}
-            </p>
-            <h3 className="mt-2 text-base font-medium text-foreground">{entry.title}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-foreground">{memberCopy(entry.detail)}</p>
-            <Cited facts={facts} ids={entry.metricIds} link={link} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 function ResultsSummary({ facts }: { facts: WholeHealthFacts }) {
   const { counts } = facts;
   if (counts.tested === 0) return null;
@@ -710,11 +664,55 @@ function NextStepsSection({
   carePlan: WholeHealthCarePlan | null;
   link: boolean;
 }) {
-  const goals = carePlan?.goals ?? [];
-  const actions = carePlan?.actionPlan ?? [];
+  const teamGoals = carePlan?.goals ?? [];
+  const teamActions = carePlan?.actionPlan ?? [];
   const steps = (narrative?.nextSteps ?? [])
-    .map((entry) => ({ ...entry, action: memberCopy(entry.action), why: memberCopy(entry.why) }))
+    .map((entry) => ({
+      ...entry,
+      goal: memberCopy(entry.goal ?? ""),
+      action: memberCopy(entry.action),
+      why: memberCopy(entry.why),
+    }))
     .filter((entry) => entry.action);
+  const grouped = groupNextSteps(steps);
+  const goalCards = (groups: NextStepGoalGroup[]) =>
+    groups.map((group) => (
+      <li key={group.goal} className={cn(CARD, "p-5")}>
+        <h4 className="flex items-start gap-2 text-base font-medium text-foreground">
+          <ListChecks className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          {group.goal}
+        </h4>
+        <ul className="mt-3 space-y-4">
+          {group.steps.map((entry) => (
+            <li key={entry.action} className="min-w-0">
+              {entry.why && <p className="text-sm leading-relaxed text-muted-foreground">{entry.why}</p>}
+              <p className="mt-1 text-sm font-medium text-foreground">{entry.action}</p>
+              <Cited facts={facts} ids={entry.metricIds} link={link} />
+            </li>
+          ))}
+        </ul>
+      </li>
+    ));
+  const lane = (title: string, groups: { issues: NextStepGoalGroup[]; preventative: NextStepGoalGroup[] }) => {
+    if (groups.issues.length === 0 && groups.preventative.length === 0) return null;
+    return (
+      <div className="space-y-4">
+        <h3 className="font-serif text-lg text-foreground">{title}</h3>
+        {groups.issues.length > 0 && (
+          <div className="space-y-3">
+            <p className={EYEBROW}>Addressing issues</p>
+            <ul className="space-y-3">{goalCards(groups.issues)}</ul>
+          </div>
+        )}
+        {groups.preventative.length > 0 && (
+          <div className="space-y-3">
+            <p className={EYEBROW}>Preventative</p>
+            <ul className="space-y-3">{goalCards(groups.preventative)}</ul>
+          </div>
+        )}
+      </div>
+    );
+  };
   return (
     <section id="wh-next" className={SECTION} aria-labelledby="wh-next-title">
       <div>
@@ -722,90 +720,79 @@ function NextStepsSection({
           Next steps
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Goals and the action plan recommended by your Sanative team.
+          Clinical goals, then lifestyle goals, then retesting to keep track of the numbers.
         </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {lane("Clinical goals", grouped.clinical)}
+      {lane("Lifestyle goals", grouped.lifestyle)}
+
+      {grouped.retest.length > 0 && (
         <div className={cn(CARD, "p-5")}>
           <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
-            <ListChecks className="h-4 w-4 shrink-0" aria-hidden />
-            Goals
+            <Repeat className="h-4 w-4 shrink-0" aria-hidden />
+            Retest to keep track of the numbers
           </h3>
-          {goals.length > 0 ? (
-            <ul className="mt-4 space-y-3">
-              {goals.map((goal) => (
-                <li key={goal.id} className="text-sm text-foreground">
-                  {goal.plainEnglish}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-3 text-sm text-muted-foreground">Your Sanative team has not set goals from this report yet.</p>
-          )}
-          {link && (
-            <Link
-              href={MEMBER_ROUTES.plans}
-              className="mt-4 inline-flex min-h-10 items-center text-sm font-medium text-foreground underline underline-offset-4"
-            >
-              Open goals
-            </Link>
-          )}
+          <ul className="mt-4 space-y-5">
+            {grouped.retest.map((entry) => (
+              <li key={entry.action} className="min-w-0">
+                <p className="text-sm font-medium text-foreground">{entry.action}</p>
+                {entry.why && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{entry.why}</p>}
+                <Cited facts={facts} ids={entry.metricIds} link={link} />
+              </li>
+            ))}
+          </ul>
         </div>
+      )}
 
-        <div className={cn(CARD, "p-5")}>
-          <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
-            <ClipboardList className="h-4 w-4 shrink-0" aria-hidden />
-            Action plan
-          </h3>
-          {actions.length > 0 ? (
-            <ul className="mt-4 space-y-3">
-              {actions.map((item) => (
-                <li key={item.id} className="text-sm text-foreground">
-                  {item.name}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Your Sanative team has not added services to this action plan yet.
-            </p>
-          )}
-          {link && (
-            <Link
-              href={`${MEMBER_ROUTES.journey}#action-plan`}
-              className="mt-4 inline-flex min-h-10 items-center text-sm font-medium text-foreground underline underline-offset-4"
-            >
-              Open action plan
-            </Link>
-          )}
-        </div>
-      </div>
-
-      {steps.length > 0 && (
+      {(teamGoals.length > 0 || teamActions.length > 0) && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {STEP_ORDER.map((kind) => {
-            const group = steps.filter((entry) => entry.kind === kind);
-            if (group.length === 0) return null;
-            const { label, icon: Icon } = STEP_KIND[kind];
-            return (
-              <div key={kind} className={cn(CARD, "p-5")}>
-                <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                  {label}
-                </h3>
-                <ul className="mt-4 space-y-5">
-                  {group.map((entry) => (
-                    <li key={entry.action} className="min-w-0">
-                      <p className="text-sm font-medium text-foreground">{entry.action}</p>
-                      {entry.why && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{entry.why}</p>}
-                      <Cited facts={facts} ids={entry.metricIds} link={link} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
+          {teamGoals.length > 0 && (
+            <div className={cn(CARD, "p-5")}>
+              <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+                <ListChecks className="h-4 w-4 shrink-0" aria-hidden />
+                Goals on your plan now
+              </h3>
+              <ul className="mt-4 space-y-3">
+                {teamGoals.map((goal) => (
+                  <li key={goal.id} className="text-sm text-foreground">
+                    {goal.plainEnglish}
+                  </li>
+                ))}
+              </ul>
+              {link && (
+                <Link
+                  href={MEMBER_ROUTES.plans}
+                  className="mt-4 inline-flex min-h-10 items-center text-sm font-medium text-foreground underline underline-offset-4"
+                >
+                  Open goals
+                </Link>
+              )}
+            </div>
+          )}
+          {teamActions.length > 0 && (
+            <div className={cn(CARD, "p-5")}>
+              <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+                <ClipboardList className="h-4 w-4 shrink-0" aria-hidden />
+                Services on your action plan now
+              </h3>
+              <ul className="mt-4 space-y-3">
+                {teamActions.map((item) => (
+                  <li key={item.id} className="text-sm text-foreground">
+                    {item.name}
+                  </li>
+                ))}
+              </ul>
+              {link && (
+                <Link
+                  href={`${MEMBER_ROUTES.journey}#action-plan`}
+                  className="mt-4 inline-flex min-h-10 items-center text-sm font-medium text-foreground underline underline-offset-4"
+                >
+                  Open action plan
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -897,10 +884,6 @@ export function WholeHealthReportView({
           {selected === "sources" && <RecordsSection facts={facts} link={link} />}
         </div>
       </div>
-
-      {narrative && selected !== "next" && selected !== "profile" && selected !== "sources" && (
-        <ConnectionsSection facts={facts} narrative={narrative} link={link} />
-      )}
     </article>
   );
 }

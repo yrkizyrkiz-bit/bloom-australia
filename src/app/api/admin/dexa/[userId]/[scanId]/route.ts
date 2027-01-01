@@ -158,6 +158,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         service: "dexa",
         kind: "ready",
       });
+      const { syncWholeHealthAfterPublishedSource } = await import("@/lib/health-check/cycle-report");
+      await syncWholeHealthAfterPublishedSource({
+        userId,
+        kind: "dexa",
+        dateKey: saved.value.scanDate,
+      }).catch((error) => {
+        console.warn("[dexa] whole health cycle sync failed", error);
+      });
     }
     return NextResponse.json({ scan: saved.value }, { headers: NO_STORE });
   } catch {

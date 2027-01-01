@@ -9,13 +9,16 @@ import {
 
 type RouteContext = { params: Promise<{ userId: string }> };
 
-export async function GET(_request: NextRequest, context: RouteContext) {
+export async function GET(request: NextRequest, context: RouteContext) {
   const auth = await requireDoctorOrAdmin();
   if ("error" in auth) return auth.error;
   const { userId } = await context.params;
   try {
     await assertCanPresentMember(auth, userId);
-    const results = await loadConsultResults(userId);
+    const results = await loadConsultResults(userId, {
+      healthCheckId: request.nextUrl.searchParams.get("healthCheck"),
+      consultId: request.nextUrl.searchParams.get("consult"),
+    });
     return NextResponse.json(results);
   } catch (error) {
     const message = error instanceof Error ? error.message : "The results could not be opened";

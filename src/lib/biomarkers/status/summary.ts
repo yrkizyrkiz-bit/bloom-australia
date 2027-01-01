@@ -1,7 +1,7 @@
 import { bloodPanelCategoryInfo, type BloodPanelCategoryKey } from "@/data/bloodPanelConfig";
 import { isCatalogBiomarker } from "@/lib/catalog-biomarkers";
 import { CATEGORY_ORDER, shouldShowPortalMarkerCard } from "@/lib/biomarkers/panel-biomarker-display";
-import { filterToLatestPanelDate, getLatestPanelDateKey } from "@/lib/biomarkers/panel-scoped";
+import { filterToLatestPanelDate, filterToPanelDate, getLatestPanelDateKey } from "@/lib/biomarkers/panel-scoped";
 import {
   CANONICAL_RANGE_SOURCE,
   evaluateMarker,
@@ -130,7 +130,8 @@ function toIsoString(value: Date | string): string {
  */
 export function buildBiomarkerSummary(
   results: readonly SummaryInputResult[],
-  sexInput: Sex | string | null | undefined
+  sexInput: Sex | string | null | undefined,
+  panelDateInput?: string | null
 ): BiomarkerSummary {
   const sex = normaliseSex(sexInput);
 
@@ -141,8 +142,9 @@ export function buildBiomarkerSummary(
       isCatalogBiomarker(result.biomarkerId) &&
       getMarkerRangeModel(result.biomarkerId, sex) !== null
   );
-  const panel = filterToLatestPanelDate([...usable]);
-  const panelDate = getLatestPanelDateKey(panel);
+  const requestedDay = panelDateInput?.trim() || null;
+  const panel = requestedDay ? filterToPanelDate([...usable], requestedDay) : filterToLatestPanelDate([...usable]);
+  const panelDate = requestedDay && panel.length > 0 ? requestedDay : getLatestPanelDateKey(panel);
 
   const markers: Record<string, SummaryMarker> = {};
   const totals = emptyCounts();

@@ -1,17 +1,18 @@
-import { bloodPanelConfig, getBiomarkerFromPanel, getEffectiveRange, type BloodPanelCategoryKey } from "@/data/bloodPanelConfig";
-import { CONSULT_GROUPS, groupConsultMarkers, RECOMMENDED_SERVICE_IDS, selectedServiceIds, type ConsultGroupId, type ConsultMarkerView } from "@/lib/doctor/consult-results";
-import { getLatestCatalogBiomarkerResults } from "@/lib/biomarkers/latest-results";
-import { normaliseSex } from "@/lib/biomarkers/status/vocabulary";
-import { dayKeyLabel } from "@/lib/portal/date-labels";
-import { dateKeyInZone } from "@/lib/portal/timeline";
+import { CONSULT_GROUPS, groupConsultFacts, RECOMMENDED_SERVICE_IDS, selectedServiceIds, type ConsultGroupId, type ConsultMarkerView } from "@/lib/doctor/consult-results";
 import { ensurePublishedCareJourney } from "@/lib/portal/care-journey-service";
 import { formatServicePrice, serviceById } from "@/lib/portal/service-catalogue";
 import { notifyMember } from "@/lib/notifications/member-notify";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import { getHealthCheckRecordStatus } from "@/lib/health-check/fulfilment";
+import {
+  ensureHealthCheckRecordsForDatedResults,
+  loadCycleFacts,
+  loadWholeHealthHistoryReport,
+  presentedHistoryIdForConsult,
+  stampConsultPresentation,
+} from "@/lib/health-check/cycle-report";
+import { loadStored } from "@/lib/whole-health/store";
 import { prisma } from "@/lib/prisma";
-
-const ZONE = "Australia/Sydney";
 
 export type ConsultPurchaseStatus = "purchased" | "pending";
 
@@ -32,12 +33,14 @@ export type ConsultResultsPayload = {
     purchaseStatus: ConsultPurchaseStatus;
   }>;
   published: boolean;
+  reportStatus: "draft" | "published" | "facts";
   healthCheck: {
     id: string;
     packageName: string;
     resultDateKey: string | null;
     recordHref: string;
     journeyHref: string;
+    reportDateKey: string | null;
   } | null;
 };
 
@@ -54,47 +57,45 @@ export async function assertCanPresentMember(actor: { userId: string; role: stri
   if (!booking) throw new Error("This member is not assigned to you");
 }
 
-export async function loadConsultResults(memberId: string): Promise<ConsultResultsPayload> {
+export async function loadConsultResults(
+  memberId: string,
+  options?: { healthCheckId?: string | null; consultId?: string | null }
+): Promise<ConsultResultsPayload> {
   const user = await prisma.user.findUnique({
     where: { id: memberId },
     select: { id: true, firstName: true, lastName: true, gender: true },
   });
   if (!user) throw new Error("Member not found");
-  const [results, selected, live, purchased, healthCheck] = await Promise.all([
-    getLatestCatalogBiomarkerResults(memberId),
+  await ensureHealthCheckRecordsForDatedResults(memberId);
+  const presentedId = await presentedHistoryIdForConsult(memberId, options?.consultId);
+  const healthCheck = await getHealthCheckRecordStatus(memberId, options?.healthCheckId);
+  const cycle = healthCheck.record;
+  const cycleRow = cycle
+    ? await prisma.healthCheck.findUnique({
+        where: { id: cycle.id },
+        select: { doctorReportHistoryId: true },
+      })
+    : null;
+  const historyId = presentedId ?? cycleRow?.doctorReportHistoryId ?? null;
+  const storedReport = await loadWholeHealthHistoryReport(memberId, historyId);
+  const cache = await loadStored(memberId);
+  const cacheReport = cache?.stored?.kind === "report" ? cache.stored : null;
+  const report = storedReport ?? cacheReport;
+  const facts = report?.facts ?? (await loadCycleFacts(memberId, cycle?.id));
+  if (!facts) throw new Error("There are no results on file to present");
+
+  const [selected, live, purchased] = await Promise.all([
     actionPlanIds(memberId, "DRAFT"),
     actionPlanIds(memberId, "LIVE"),
     purchasedRecommendedIds(memberId),
-    getHealthCheckRecordStatus(memberId),
   ]);
-  const sex = normaliseSex(user.gender);
-  const byId = new Map(results.map((row) => [row.biomarkerId, row]));
-  const markers = [];
-  const seen = new Set<string>();
-  for (const [panel, config] of Object.entries(bloodPanelConfig) as Array<
-    [BloodPanelCategoryKey, (typeof bloodPanelConfig)[BloodPanelCategoryKey]]
-  >) {
-    for (const biomarker of config.biomarkers) {
-      if (seen.has(biomarker.id)) continue;
-      seen.add(biomarker.id);
-      const row = byId.get(biomarker.id);
-      if (!row) continue;
-      const found = getBiomarkerFromPanel(biomarker.id);
-      const range = found ? getEffectiveRange(found.biomarker, sex) : null;
-      markers.push({
-        id: biomarker.id,
-        name: biomarker.name,
-        unit: biomarker.unit,
-        panel,
-        value: row.value,
-        status: row.status,
-        testedAt: dayKeyLabel(dateKeyInZone(row.testedAt, ZONE)),
-        normalLow: range?.normalLow ?? null,
-        normalHigh: range?.normalHigh ?? null,
-      });
-    }
-  }
-  const grouped = groupConsultMarkers(markers);
+  const grouped = groupConsultFacts(facts);
+  await stampConsultPresentation({
+    userId: memberId,
+    consultId: options?.consultId,
+    healthCheckId: cycle?.id ?? null,
+    historyId: historyId ?? (report ? cycleRow?.doctorReportHistoryId ?? null : null),
+  });
   return {
     userId: user.id,
     displayName: `${user.firstName} ${user.lastName}`.trim(),
@@ -116,13 +117,15 @@ export async function loadConsultResults(memberId: string): Promise<ConsultResul
       }];
     }),
     published: sameIds(selected, live),
-    healthCheck: healthCheck.record
+    reportStatus: report ? (report.approvalStatus === "approved" ? "published" : "draft") : "facts",
+    healthCheck: cycle
       ? {
-          id: healthCheck.record.id,
-          packageName: healthCheck.record.packageName,
-          resultDateKey: healthCheck.record.resultDateKey,
-          recordHref: healthCheck.record.recordHref,
+          id: cycle.id,
+          packageName: cycle.packageName,
+          resultDateKey: cycle.resultDateKey,
+          recordHref: cycle.recordHref,
           journeyHref: healthCheck.journeyHref,
+          reportDateKey: report?.reportDateKey ?? cycle.resultDateKey,
         }
       : null,
   };

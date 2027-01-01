@@ -957,7 +957,7 @@ export default function DoctorDashboardPage() {
                           Pathology Referral
                         </Button>
                         <Button variant="outline" size="sm" asChild>
-                          <Link href={`/doctor/present/${selectedConsultation.patient.id}`} target="_blank">
+                          <Link href={`/doctor/present/${selectedConsultation.patient.id}?consult=${selectedConsultation.id}`} target="_blank">
                             <FileText className="w-4 h-4 mr-2" />
                             Present results
                           </Link>

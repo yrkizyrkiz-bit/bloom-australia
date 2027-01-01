@@ -20,10 +20,15 @@ export function healthCheckResultsHref(resultDateKey?: string | null): string | 
   return `${MEMBER_ROUTES.records}/${encodeURIComponent(key)}`;
 }
 
-export function healthCheckDoctorReportHref(resultDateKey?: string | null): string {
+export function healthCheckDoctorReportHref(
+  healthCheckId?: string | null,
+  resultDateKey?: string | null
+): string {
+  const id = healthCheckId?.trim();
+  if (id) return `${MEMBER_ROUTES.wholeHealth}?healthCheck=${encodeURIComponent(id)}`;
   const key = resultDateKey?.trim();
-  if (!key) return MEMBER_ROUTES.reports;
-  return `${MEMBER_ROUTES.reports}?date=${encodeURIComponent(key)}`;
+  if (!key) return MEMBER_ROUTES.wholeHealth;
+  return `${MEMBER_ROUTES.wholeHealth}?date=${encodeURIComponent(key)}`;
 }
 
 export function serviceIdsIncludeHealthCheck(serviceIds: readonly string[]): boolean {

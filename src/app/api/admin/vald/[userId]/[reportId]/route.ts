@@ -32,6 +32,14 @@ export async function PATCH(
       message: "Your strength and balance results are in Results, and your VALD report is ready under Insights.",
       actionUrl: MEMBER_ROUTES.valdReport,
     }).catch(() => undefined);
+    const { syncWholeHealthAfterPublishedSource } = await import("@/lib/health-check/cycle-report");
+    await syncWholeHealthAfterPublishedSource({
+      userId,
+      kind: "vald",
+      dateKey: saved.value.reportDate,
+    }).catch((error) => {
+      console.warn("[vald] whole health cycle sync failed", error);
+    });
     return NextResponse.json({ report: saved.value }, { headers: NO_STORE });
   } catch {
     console.error("[api/admin/vald] PATCH failed");

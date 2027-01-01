@@ -20,6 +20,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "bun run prisma/seed.ts",
     "db:backfill-derived": "bun run scripts/backfill-derived-biomarkers.ts",
+    "db:backfill-member-plans": "bun run scripts/backfill-member-plans.ts",
     "db:cleanup-test": "bun run scripts/cleanup-test-data.ts",
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset"

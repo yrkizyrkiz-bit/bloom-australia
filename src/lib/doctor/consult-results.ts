@@ -1,7 +1,8 @@
 import type { BloodPanelCategoryKey } from "@/data/bloodPanelConfig";
 import { STATUS_LABEL, toMemberStatus, type MemberStatus } from "@/lib/biomarkers/status/vocabulary";
+import { dayKeyLabel } from "@/lib/portal/date-labels";
 import { PILLARS, pillarsForBloodMarker } from "@/lib/whole-health/pillars";
-import type { PillarId } from "@/lib/whole-health/types";
+import type { PillarId, WholeHealthFacts, WholeHealthMetric } from "@/lib/whole-health/types";
 
 export const CONSULT_GROUPS = PILLARS.map((pillar) => ({
   id: pillar.id,
@@ -73,6 +74,49 @@ export function groupConsultMarkers(markers: readonly ConsultMarkerInput[]): Rec
   }
   for (const group of CONSULT_GROUPS) {
     grouped[group.id].sort((left, right) => statusRank(left.status) - statusRank(right.status));
+  }
+  return grouped;
+}
+
+function metricRange(metric: WholeHealthMetric): { low: number; high: number } | null {
+  const mins = metric.segments.flatMap((segment) => (segment.min != null ? [segment.min] : []));
+  const maxes = metric.segments.flatMap((segment) => (segment.max != null ? [segment.max] : []));
+  if (mins.length === 0 || maxes.length === 0) return null;
+  return { low: Math.min(...mins), high: Math.max(...maxes) };
+}
+
+function metricView(metric: WholeHealthMetric): ConsultMarkerView {
+  const range = metricRange(metric);
+  const status = metric.status;
+  return {
+    id: metric.id,
+    name: metric.label,
+    valueLabel: `${metric.display}${metric.unit ? ` ${metric.unit}` : ""}`,
+    status,
+    statusLabel: status ? STATUS_LABEL[status] : STATUS_LABEL.unclassified,
+    testedAt: dayKeyLabel(metric.date) || metric.date,
+    position: range ? rangePosition(metric.value, range.low, range.high) : null,
+  };
+}
+
+/** Present the same sources and health areas as George's Whole health report. */
+export function groupConsultFacts(facts: WholeHealthFacts): Record<ConsultGroupId, ConsultMarkerView[]> {
+  const grouped = Object.fromEntries(CONSULT_GROUPS.map((group) => [group.id, [] as ConsultMarkerView[]])) as Record<
+    ConsultGroupId,
+    ConsultMarkerView[]
+  >;
+  for (const pillar of facts.pillars) {
+    const seen = new Set<string>();
+    for (const group of pillar.groups) {
+      for (const metricId of group.metricIds) {
+        if (seen.has(metricId)) continue;
+        seen.add(metricId);
+        const metric = facts.metrics[metricId];
+        if (!metric) continue;
+        grouped[pillar.id].push(metricView(metric));
+      }
+    }
+    grouped[pillar.id].sort((left, right) => statusRank(left.status) - statusRank(right.status));
   }
   return grouped;
 }

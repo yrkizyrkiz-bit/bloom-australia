@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { notifyMember } from "@/lib/notifications/member-notify";
 import { HOLISTIC_HEALTH_ANALYSIS_TYPE } from "@/lib/holistic-health-report";
-import { attachDoctorReportToHealthCheck } from "@/lib/health-check/fulfilment";
 import { testedAtUtcDayKey } from "@/lib/biomarkers/panel-scoped";
 import {
   normalizeHolisticApprovalStatus,
@@ -338,15 +337,11 @@ export async function approveHolisticReport(input: {
   if (!sanitized) throw new Error("Invalid report");
   await writeCacheAndLatestHistory(input.userId, JSON.parse(JSON.stringify(sanitized)));
   try {
-    const latestHistory = await prisma.aIAnalysisHistory.findFirst({
-      where: { userId: input.userId, analysisType: HOLISTIC_HEALTH_ANALYSIS_TYPE },
-      orderBy: { createdAt: "desc" },
-      select: { id: true },
-    });
-    await attachDoctorReportToHealthCheck({
+    const { attachWholeHealthReportToHealthCheck } = await import("@/lib/health-check/cycle-report");
+    await attachWholeHealthReportToHealthCheck({
       userId: input.userId,
       panelDate: testedAtUtcDayKey(panelDateFromReport(sanitized)) || panelDateFromReport(sanitized),
-      historyId: latestHistory?.id ?? null,
+      approved: false,
     });
   } catch (error) {
     console.warn("[holistic-report-approval] health check link failed", error);

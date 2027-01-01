@@ -92,6 +92,10 @@ export function ConsultResultsBoard({ initial }: { initial: ConsultResultsPayloa
             <p className="mt-2 text-xs text-[#5c6b57]">
               Linked to {initial.healthCheck.packageName}
               {initial.healthCheck.resultDateKey ? ` · test ${initial.healthCheck.resultDateKey}` : ""}
+              {initial.healthCheck.reportDateKey && initial.healthCheck.reportDateKey !== initial.healthCheck.resultDateKey
+                ? ` · report ${initial.healthCheck.reportDateKey}`
+                : ""}
+              {initial.reportStatus === "draft" ? " · draft for this consult" : ""}
               {" · "}
               <a href={initial.healthCheck.journeyHref} className="font-medium underline underline-offset-2">
                 Health journey
@@ -124,14 +128,14 @@ export function ConsultResultsBoard({ initial }: { initial: ConsultResultsPayloa
               className={`pb-2 ${tab === "markers" ? "border-b-2 border-[#1a1a1a]" : "text-[#5c6b57]"}`}
               onClick={() => setTab("markers")}
             >
-              Biomarkers
+              Results
             </button>
           </div>
 
           <div className="mt-6 grid gap-8 lg:grid-cols-2">
             <section>
               <h2 className="text-sm font-semibold">Priority markers</h2>
-              <p className="mt-1 text-xs text-[#5c6b57]">Latest result on file for this group.</p>
+              <p className="mt-1 text-xs text-[#5c6b57]">Results from George&apos;s report for this health test.</p>
               <div className="mt-4 space-y-3">
                 {shown.length === 0 ? (
                   <p className="rounded-lg border border-[#e6ebe3] bg-white px-4 py-6 text-sm text-[#5c6b57]">No result on file</p>

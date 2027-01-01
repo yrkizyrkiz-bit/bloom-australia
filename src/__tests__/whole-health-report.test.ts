@@ -23,6 +23,7 @@ import {
 } from "@/lib/whole-health/narrative";
 import { PILLARS, pillarBloodMarkerIds, valdGroupKind } from "@/lib/whole-health/pillars";
 import { readStored } from "@/lib/whole-health/store";
+import { consolidateNextSteps, groupNextSteps } from "@/lib/whole-health/next-steps";
 import { PILLAR_IDS, type WholeHealthNarrative } from "@/lib/whole-health/types";
 import {
   allowedNumbers,
@@ -524,7 +525,7 @@ describe("whole health narrative check", () => {
       narrative({
         overview: ["Your DEXA scan shows your muscle is well spread."],
         gaps: [{ title: "No DEXA scan", detail: "A DEXA scan would show where fat sits." }],
-        nextSteps: [{ action: "Consider adding a DEXA scan", why: "You do not have one on file yet.", kind: "discuss", metricIds: [] }],
+        nextSteps: [{ goal: "Complete the missing tests", action: "Consider adding a DEXA scan", why: "You do not have one on file yet.", kind: "discuss", metricIds: [] }],
       }),
       noScan
     );
@@ -553,33 +554,91 @@ describe("whole health narrative check", () => {
     expect(kinds("Your grip strength was well above average.")).toContain("source_not_on_file");
   });
 
-  it("flags a grade given to a scan or fitness number, unless the provider printed it", () => {
+  it("lets George grade a scan, fitness or strength result", () => {
     const grades = (text: string) =>
       verifyNarrative(narrative({ overview: [text] }), facts)
         .filter((entry) => entry.detail.startsWith("Grades a scan or fitness result"))
         .map((entry) => entry.detail);
-    expect(grades("Your bones are notably dense for your age.")).toHaveLength(1);
-    expect(grades("Strong bones are a valuable long-term asset.")[0]).toContain('"strong"');
-    expect(grades("Your body weight and BMI sit within a commonly used healthy range, according to the provider.")).toHaveLength(1);
-    expect(grades("Good symmetry between sides is a useful baseline.")).toHaveLength(1);
-    // The provider's own printed labels may be repeated.
+    expect(grades("Your bones are notably dense for your age.")).toEqual([]);
+    expect(grades("Your VO2 max is good for your age.")).toEqual([]);
+    expect(grades("Your grip strength is a strength to build on.")).toEqual([]);
     expect(grades('The analyser placed your VO2 max in the band it labels "Good".')).toEqual([]);
-    expect(grades('The scan provider labelled your visceral fat "Normal".')).toEqual([]);
-    // Describing, comparing and naming what is unknown are not grades.
-    expect(grades("Your arm bone density readings are lower than your leg readings.")).toEqual([]);
-    expect(grades("The scan cannot tell you how strong or functional that muscle is.")).toEqual([]);
-    expect(grades("Your HDL cholesterol is optimal.")).toEqual([]);
-    // The clinician summary is written for the practitioner and may grade.
-    expect(
-      verifyNarrative(narrative({ clinicianSummary: "Strong bone density; visceral fat high for BMI." }), facts)
-    ).toEqual([]);
   });
 
-  it("does not look for scan grades when only blood results are on file", () => {
-    const bloodOnly = buildWholeHealthFacts(fixture({ dexa: [], vo2: [], vald: [] }));
+  it("keeps DEXA advice in line with the report attached to the same scan", () => {
+    const withReport = fixture();
+    const dexaNow = withReport.dexa[0];
+    const reportFacts = buildWholeHealthFacts({
+      ...withReport,
+      dexa: [
+        {
+          ...dexaNow,
+          analysis: {
+            narrative: {
+              overallSummary: "Build lean muscle.",
+              nextSteps: "Aim for 90 g of protein a day.",
+              categories: [
+                {
+                  key: "muscle_longevity",
+                  label: "Muscle Mass & Longevity",
+                  metricKeys: [],
+                  interpretation: ["Your muscle index is slightly below optimal.", "Limb balance is even."],
+                  recommendations: ["Aim for 90 g of protein a day.", "Start resistance training.", "Keep sides even.", "Review iron."],
+                },
+                {
+                  key: "metabolic_health",
+                  label: "Metabolic Health",
+                  metricKeys: [],
+                  interpretation: ["Body fat is slightly high.", "Visceral fat is optimal."],
+                  recommendations: ["Walk most days.", "See a dietitian.", "Sleep well.", "Review sugar markers."],
+                },
+                {
+                  key: "bone_health",
+                  label: "Bone Health",
+                  metricKeys: [],
+                  interpretation: ["Bone density is optimal.", "Keep loading the bones."],
+                  recommendations: [
+                    "Keep walking.",
+                    "Resistance train.",
+                    "Aim for 1,000 mg of calcium a day.",
+                    "Aim for 1,000 IU of vitamin D a day.",
+                  ],
+                },
+              ],
+            },
+            metrics: [
+              {
+                key: "body_fat_pct",
+                label: "Total body fat %",
+                value: 24.4,
+                display: "24.4",
+                unit: "%",
+                status: "suboptimal",
+                source: "extracted",
+                extractionConfidence: null,
+                printedValue: 24.4,
+                mismatch: false,
+                segments: [],
+                scanMonth: "Nov 2026",
+              },
+            ],
+          },
+        },
+        ...withReport.dexa.slice(1),
+      ],
+    });
+    expect(reportFacts.metrics["dexa:percentFat"]?.status).toBe("suboptimal");
+    expect(factsForPrompt(reportFacts)).toContain("DEXA REPORTS");
+    expect(factsForPrompt(reportFacts)).toContain("Aim for 90 g of protein a day.");
     expect(
-      verifyNarrative(narrative({ overview: ["Good iron stores support strength training."], clinicianSummary: "Bloods only." }), bloodOnly)
+      verifyNarrative(narrative({ overview: ["Aim for 90 g of protein a day, as your DEXA report advises."] }), reportFacts)
     ).toEqual([]);
+    expect(
+      verifyNarrative(narrative({ overview: ["Aim for 1,000 IU of vitamin D a day, as your DEXA report advises."] }), reportFacts)
+    ).toEqual([]);
+    expect(
+      verifyNarrative(narrative({ overview: ["Aim for 140 g of protein a day."] }), reportFacts).map((entry) => entry.detail)
+    ).toContain("States a protein amount (140) that is not on the DEXA report attached to the 2026-11-20 scan.");
   });
 
   it("flags diagnosis, dose, medicine, promise and hand-off wording for the member", () => {
@@ -740,6 +799,110 @@ describe("whole health narrative rebuild", () => {
     expect(sanitizeNarrative("nonsense", facts).narrative.headline).toBe("");
     expect(sanitizeNarrative(null, facts).narrative.pillars).toEqual([]);
   });
+
+  it("turns three Doctor Consult bookings into one visit, and names a retest month", () => {
+    const steps = consolidateNextSteps(
+      [
+        {
+          action: "Book a Doctor Consult to address low iron stores.",
+          why: "Iron stores are out of range.",
+          kind: "discuss",
+          metricIds: ["blood:ldl_cholesterol"],
+        },
+        {
+          action: "Book a Nutrition Consult for a dietary plan.",
+          why: "Food can help.",
+          kind: "habit",
+          metricIds: [],
+        },
+        {
+          action: "Book a Doctor Consult to review raised inflammation.",
+          why: "Inflammation markers are out of range.",
+          kind: "discuss",
+          metricIds: ["blood:hdl_cholesterol"],
+        },
+        {
+          action: "Retest cholesterol at your next Sanative Health Check.",
+          why: "The plan needs time to work.",
+          kind: "retest",
+          metricIds: ["blood:ldl_cholesterol"],
+        },
+        {
+          action: "Book a Doctor Consult to review family history.",
+          why: "Family history is on file.",
+          kind: "discuss",
+          metricIds: [],
+        },
+      ],
+      facts
+    );
+    const consults = steps.filter((step) => /doctor consult/i.test(step.action));
+    expect(consults).toHaveLength(3);
+    expect(consults[0].action).toMatch(/^In your next Doctor Consult, your Sanative doctor will cover /);
+    expect(consults[0].goal).toBe("Restore your iron stores");
+    expect(consults[1].action).toMatch(/^The same Doctor Consult will also cover /);
+    expect(consults[1].goal).toBe("Reduce your inflammation markers");
+    expect(consults[2].goal).toBe("Complete cancer screening that fits your age and background");
+    expect(consults.map((step) => step.action).join(" ")).not.toMatch(/cover address|cover review/i);
+    expect(steps.find((step) => step.kind === "retest")?.action).toMatch(/in 6 months/);
+    expect(steps.find((step) => step.kind === "retest")?.goal).toBe("Keep track of the numbers");
+    expect(steps.some((step) => /care partner can arrange an in-club clinical referral/.test(step.action))).toBe(true);
+    expect(steps.some((step) => /Book a Nutrition Consult/i.test(step.action))).toBe(false);
+    expect(steps.every((step) => step.goal.length > 0)).toBe(true);
+    expect(steps.at(-1)?.kind).toBe("retest");
+    const grouped = groupNextSteps(steps);
+    expect(grouped.clinical.issues.map((group) => group.goal)).toEqual([
+      "Restore your iron stores",
+      "Reduce your inflammation markers",
+    ]);
+    expect(grouped.clinical.preventative.map((group) => group.goal)).toEqual([
+      "Complete cancer screening that fits your age and background",
+    ]);
+    expect(grouped.lifestyle.issues.map((group) => group.goal)).toEqual(["Improve the results that food can change"]);
+    expect(grouped.retest).toHaveLength(1);
+    expect(consolidateNextSteps(steps, facts).map((step) => step.goal)).toEqual(steps.map((step) => step.goal));
+  });
+
+  it("keeps a Nutrition Consult as one lifestyle goal", () => {
+    const steps = consolidateNextSteps(
+      [
+        {
+          action: "Book a Nutrition Consult to lower blood sugar and improve cholesterol through food.",
+          why: "Your average blood sugar (HbA1c) is Suboptimal. Your LDL cholesterol is also Suboptimal.",
+          kind: "habit",
+          metricIds: ["blood:glucose", "blood:ldl_cholesterol"],
+        },
+      ],
+      facts
+    );
+    const grouped = groupNextSteps(steps);
+    expect(steps).toHaveLength(1);
+    expect(steps[0].action).toBe(
+      "Your Sanative care partner can arrange an in-club clinical referral for lower blood sugar and improve cholesterol through food."
+    );
+    expect(steps[0].action).not.toMatch(/Book a Nutrition Consult/i);
+    expect(grouped.lifestyle.issues.map((group) => group.goal)).toEqual(["Lower blood sugar and improve cholesterol"]);
+    expect(grouped.clinical.issues).toEqual([]);
+  });
+
+  it("drops wording that sounds unsure of the retest plan", () => {
+    const steps = consolidateNextSteps(
+      [
+        {
+          goal: "See whether the plan is working",
+          action: "Retest your iron markers, full blood count, HbA1c and CRP in 3 months to see whether the plan is working.",
+          why: "These markers need to be tracked.",
+          kind: "retest",
+          metricIds: ["blood:glucose"],
+        },
+      ],
+      facts
+    );
+    expect(steps).toHaveLength(1);
+    expect(steps[0].goal).toBe("Keep track of the numbers");
+    expect(steps[0].action).toBe("Retest your iron markers, full blood count, HbA1c and CRP in 3 months.");
+    expect(steps[0].action).not.toMatch(/whether the plan is working/i);
+  });
 });
 
 describe("whole health narrative writing", () => {
@@ -750,7 +913,7 @@ describe("whole health narrative writing", () => {
     expect(prompt).toContain("blood:ldl_cholesterol | ");
     expect(prompt).toContain("4.4 mmol/L");
     expect(prompt).toContain("previous: 4.9 on 2026-06-01");
-    expect(prompt).toContain("status: none (provider's number, not graded by Sanative)");
+    expect(prompt).toContain("status: none on the range table; grade from the printed report, percentile or band");
     expect(prompt).toContain('printed: On the analyser\'s report: 62nd percentile, in the band it labels "Good".');
     expect(prompt).toContain("Current conditions: yes (Asthma)");
     expect(prompt).toContain("Allergies: none reported");
@@ -765,15 +928,41 @@ describe("whole health narrative writing", () => {
     expect(prompt).toContain("VO2 max test: NOT ON FILE.");
     expect(prompt).toContain("Health background: not filled in");
     expect(prompt).toContain("Missing: No VO2 max test on file");
+    expect(prompt).toContain("SERVICES");
+    expect(prompt).toContain("Nutrition Consult: a Nutritional advisor");
+    expect(prompt).toContain("Your Sanative care partner can arrange an in-club clinical referral");
+    expect(prompt).toContain("Virgin Active Personal trainer");
   });
 
   it("holds George to the rules that matter", () => {
     expect(WHOLE_HEALTH_SYSTEM).toContain("Use only what is in FACTS");
-    expect(WHOLE_HEALTH_SYSTEM).toContain("Never grade them");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("You may grade DEXA, VO2 max and strength and balance results");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("DEXA advice must stay in line with the DEXA report attached to the same test");
+    expect(WHOLE_HEALTH_SYSTEM).not.toContain("Never grade them");
     expect(WHOLE_HEALTH_SYSTEM).toContain("Do not diagnose");
     expect(WHOLE_HEALTH_SYSTEM).toContain("not cancer tests");
     expect(WHOLE_HEALTH_SYSTEM).toContain("Never tell the member to discuss");
     expect(WHOLE_HEALTH_SYSTEM).toContain("1 or 2 short sentences");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Identifying a problem is not enough");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Nutritional advisor");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Your Sanative care partner can arrange an in-club clinical referral");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Do not ask the member to book, arrange or organise a consult");
+    expect(WHOLE_HEALTH_SYSTEM).toContain('Do not write "Book a Nutrition Consult"');
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Virgin Active Personal trainer");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("precision physical wellness program");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Sanative weight loss");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Book only one Doctor Consult");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("your Sanative doctor will cover");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Retest in 3 months");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Set clinical goals, then lifestyle goals, then retest");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("preventative clinical goals");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("preventative lifestyle goals");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("The same Doctor Consult will also cover");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Cover blood results, the DEXA scan, physical assessment and frailty");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Friendly, calm, neutral and specific");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("whether the plan is working");
+    expect(WHOLE_HEALTH_SYSTEM).toContain("Do not hedge the recommendations");
+    expect(WHOLE_HEALTH_SYSTEM).not.toContain("See whether the plan is working");
     expect(WHOLE_HEALTH_TOOL.input_schema.required).toContain("clinicianSummary");
   });
 
@@ -783,10 +972,20 @@ describe("whole health narrative writing", () => {
     expect(view).toContain('label: "Profile"');
     expect(view).toContain('label: "Sources"');
     expect(view).toContain('aria-label="Report categories"');
-    expect(view).toContain("Goals and the action plan recommended by your Sanative team.");
+    expect(view).toContain("Clinical goals, then lifestyle goals, then retesting to keep track of the numbers.");
+    expect(view).toContain("Clinical goals");
+    expect(view).toContain("Lifestyle goals");
+    expect(view).toContain("Addressing issues");
+    expect(view).toContain("Preventative");
+    expect(view).toContain("Retest to keep track of the numbers");
+    expect(view).not.toContain("What we found");
+    expect(view).not.toContain("Your Sanative team has not set goals from this report yet.");
     expect(view).not.toContain("Questions to bring to your practitioner");
     expect(view).not.toContain("To go through with your practitioner");
     expect(view).not.toContain("What this report can and cannot tell you");
+    expect(view).not.toContain("How it connects");
+    const review = readFileSync(join(process.cwd(), "src/components/admin/WholeHealthReviewDialog.tsx"), "utf8");
+    expect(review).not.toContain("How it connects");
   });
 
   it("keeps Ask George off the member report and on the staff member profile", () => {
@@ -805,6 +1004,8 @@ describe("whole health narrative writing", () => {
     const context = readFileSync(join(process.cwd(), "src/lib/whole-health/context.ts"), "utf8");
     expect(context).toContain('where: { userId, state: "published" }');
     expect(context.match(/state: "published"/g)?.length).toBe(3);
+    expect(context).toContain("analysis: true");
+    expect(context).toContain("readAnalysis");
   });
 
   it("keeps a clean first draft and asks only once", async () => {
@@ -815,6 +1016,11 @@ describe("whole health narrative writing", () => {
     });
     expect(calls).toHaveLength(1);
     expect(calls[0].user).toContain("FACTS");
+    expect(calls[0].user).toContain("set clinical goals that address issues and preventative clinical goals, then lifestyle goals");
+    expect(calls[0].user).toContain("Keep the language friendly and neutral, and state the recommendations as the plan");
+    expect(calls[0].user).toContain("the Sanative care partner can arrange an in-club clinical referral");
+    expect(calls[0].user).toContain("Do not ask the member to book a Nutrition Consult");
+    expect(calls[0].user).toContain("Keep any DEXA advice in line with the DEXA report attached to that same scan");
     expect(result.repaired).toBe(false);
     expect(result.flags).toEqual([]);
   });

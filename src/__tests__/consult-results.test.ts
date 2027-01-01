@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { consultGroupFor, groupConsultMarkers, selectedServiceIds } from "@/lib/doctor/consult-results";
+import { consultGroupFor, groupConsultFacts, groupConsultMarkers, selectedServiceIds } from "@/lib/doctor/consult-results";
+import type { WholeHealthFacts } from "@/lib/whole-health/types";
 
 describe("consult results groups", () => {
   it("puts heart markers in cardiovascular and leftover panel markers in Sanative", () => {
@@ -76,7 +77,48 @@ describe("consult results groups", () => {
     expect(board).toContain("Member pending purchase");
     expect(board).toContain("Purchased by member");
     expect(service).toContain("getHealthCheckRecordStatus");
+    expect(service).toContain("loadWholeHealthHistoryReport");
+    expect(service).toContain("groupConsultFacts");
     expect(readFileSync(join(process.cwd(), "src/lib/doctor/consult-results.ts"), "utf8")).toContain("PILLARS");
     expect(readFileSync(join(process.cwd(), "src/lib/whole-health/pillars.ts"), "utf8")).toContain("sanativeBloodMarkerIds");
+    expect(readFileSync(join(process.cwd(), "src/app/admin/doctor/page.tsx"), "utf8")).toContain("consult=${selectedConsultation.id}");
+  });
+
+  it("shows DEXA and strength results from George's report on the consult board", () => {
+    const facts = {
+      pillars: [
+        {
+          id: "strength",
+          groups: [{ metricIds: ["dexa:appendicularLeanIndex", "vald:grip"] }],
+        },
+      ],
+      metrics: {
+        "dexa:appendicularLeanIndex": {
+          id: "dexa:appendicularLeanIndex",
+          source: "dexa",
+          label: "Appendicular lean mass index",
+          display: "7.1",
+          unit: "kg/m²",
+          date: "2026-12-25",
+          status: "optimal",
+          value: 7.1,
+          segments: [],
+        },
+        "vald:grip": {
+          id: "vald:grip",
+          source: "vald",
+          label: "Grip strength",
+          display: "32",
+          unit: "kg",
+          date: "2026-12-09",
+          status: null,
+          value: 32,
+          segments: [],
+        },
+      },
+    } as unknown as WholeHealthFacts;
+    const grouped = groupConsultFacts(facts);
+    expect(grouped.strength.map((marker) => marker.id)).toEqual(["dexa:appendicularLeanIndex", "vald:grip"]);
+    expect(grouped.cardiovascular).toEqual([]);
   });
 });

@@ -5,9 +5,9 @@
  * and the tests can check every number. Nothing here is estimated, rounded up or filled in.
  * A number that is not on file is left out, and the gap is named.
  *
- * Statuses come only from the range table the rest of the portal uses, and only for blood
- * markers. DEXA, VO2 max and strength numbers carry what their own report printed, in the
- * provider's terms, and no Sanative judgement.
+ * Blood statuses come from the range table the rest of the portal uses. DEXA statuses and
+ * advice come from the published DEXA report attached to that same scan. VO2 max and strength
+ * numbers carry what their own report printed, including percentiles and bands.
  */
 import { getMarkerRangeModel } from "@/lib/biomarkers/status/marker-status";
 import { buildBiomarkerSummary, type SummaryMarker } from "@/lib/biomarkers/status/summary";
@@ -15,6 +15,8 @@ import { STATUS_PRIORITY, type MemberStatus } from "@/lib/biomarkers/status/voca
 import { shouldShowPortalMarkerCard } from "@/lib/biomarkers/panel-biomarker-display";
 import { isCatalogBiomarker } from "@/lib/catalog-biomarkers";
 import { DEXA_INDICES, DEXA_REGION_LABEL, type DexaIndexKey, type DexaRegion, type DexaReportData } from "@/lib/dexa/report";
+import { DEXA_SPEC_CATEGORY_LABEL } from "@/lib/dexa/spec-catalogue";
+import type { DexaSpecMetric, DexaSpecNarrative, DexaSpecStatus } from "@/lib/dexa/spec-types";
 import { buildMarkerHistories } from "@/lib/portal/marker-history";
 import { formatResultValue } from "@/lib/portal/records";
 import { valdOrdinal } from "@/lib/vald/display";
@@ -28,6 +30,7 @@ import {
   type BackgroundItem,
   type PillarCounts,
   type SourceKind,
+  type WholeHealthDexaReport,
   type WholeHealthFacts,
   type WholeHealthGroup,
   type WholeHealthMetric,
@@ -61,12 +64,18 @@ export interface FactsInput {
   background: FactsBackgroundInput | null;
   /** Every blood result on file, in any order. */
   bloodResults: ReadonlyArray<{ id: string; biomarkerId: string; value: number; testedAt: Date | string }>;
-  /** Newest first. */
-  dexa: ReadonlyArray<{ scanDate: string; report: DexaReportData }>;
+  /** Newest first. `analysis` is the published DEXA report attached to that same scan. */
+  dexa: ReadonlyArray<{
+    scanDate: string;
+    report: DexaReportData;
+    analysis?: { narrative: DexaSpecNarrative | null; metrics: readonly DexaSpecMetric[] } | null;
+  }>;
   /** Newest first. */
   vo2: ReadonlyArray<{ testDate: string; report: Vo2ReportData }>;
   /** Newest first. */
   vald: ReadonlyArray<{ reportDate: string; report: ValdReportData }>;
+  /** When set, blood facts use this UTC day instead of the newest panel. */
+  bloodPanelDate?: string | null;
 }
 
 /** How many flagged blood markers a pillar leads with. */
@@ -311,6 +320,65 @@ function dexaRawMetrics(report: DexaReportData): RawMetric[] {
   return list;
 }
 
+const DEXA_STATUS_METRIC: Record<string, string> = {
+  body_fat_pct: "dexa:percentFat",
+  vat_mass: "dexa:vatMassG",
+  fmi: "dexa:fatMassIndex",
+  android_gynoid: "dexa:androidGynoidRatio",
+  bmi: "dexa:bmi",
+  rsmi: "dexa:appendicularLeanIndex",
+};
+
+function isDexaStatus(value: string | null): value is DexaSpecStatus {
+  return value === "optimal" || value === "suboptimal" || value === "out_of_range";
+}
+
+function dexaReportsFrom(scans: FactsInput["dexa"]): WholeHealthDexaReport[] {
+  return scans.flatMap((scan) => {
+    const narrative = scan.analysis?.narrative;
+    if (!narrative) return [];
+    return [
+      {
+        scanDate: scan.scanDate,
+        summary: narrative.overallSummary,
+        nextSteps: narrative.nextSteps,
+        categories: narrative.categories.map((category) => ({
+          key: category.key,
+          label: category.label || DEXA_SPEC_CATEGORY_LABEL[category.key],
+          interpretation: [...category.interpretation],
+          recommendations: [...category.recommendations],
+        })),
+        statuses: (scan.analysis?.metrics ?? [])
+          .filter((metric) => metric.status)
+          .map((metric) => ({
+            key: metric.key,
+            label: metric.label,
+            status: metric.status as string,
+            display: metric.display,
+            unit: metric.unit,
+          })),
+      },
+    ];
+  });
+}
+
+function applyDexaStatuses(metrics: Record<string, WholeHealthMetric>, scan: FactsInput["dexa"][number] | undefined) {
+  if (!scan?.analysis) return;
+  for (const metric of scan.analysis.metrics) {
+    const id = DEXA_STATUS_METRIC[metric.key];
+    if (!id || !metrics[id] || !isDexaStatus(metric.status)) continue;
+    metrics[id] = {
+      ...metrics[id],
+      status: metric.status,
+      segments: metric.segments.map((segment) => ({
+        status: segment.status,
+        ...(segment.min !== undefined ? { min: segment.min } : {}),
+        ...(segment.max !== undefined ? { max: segment.max } : {}),
+      })),
+    };
+  }
+}
+
 /* ---------- VO2 max ---------- */
 
 function vo2RawMetrics(report: Vo2ReportData): RawMetric[] {
@@ -527,7 +595,7 @@ export function buildWholeHealthFacts(input: FactsInput): WholeHealthFacts {
   const metrics: Record<string, WholeHealthMetric> = {};
 
   // Blood: the newest panel, with the status the rest of the portal shows.
-  const summary = buildBiomarkerSummary(input.bloodResults, gender);
+  const summary = buildBiomarkerSummary(input.bloodResults, gender, input.bloodPanelDate);
   const histories = buildMarkerHistories(input.bloodResults, gender);
   const panelDate = summary.panelDate;
   if (panelDate) {
@@ -574,6 +642,8 @@ export function buildWholeHealthFacts(input: FactsInput): WholeHealthFacts {
       )
     : [];
   for (const metric of [...dexaMetrics, ...vo2Metrics, ...valdMetrics]) metrics[metric.id] = metric;
+  applyDexaStatuses(metrics, dexaNow);
+  const dexaReports = dexaReportsFrom(input.dexa);
   const valdTestOf = new Map(valdRaw.map((metric) => [metric.id, metric.test]));
 
   const onFile: Record<SourceKind, boolean> = {
@@ -739,6 +809,7 @@ export function buildWholeHealthFacts(input: FactsInput): WholeHealthFacts {
           const metric = metrics[id];
           return [id, metric.display, metric.unit, metric.date, metric.status, metric.printed, metric.previous?.display ?? null];
         }),
+      dexaReports: dexaReports.map((report) => [report.scanDate, report.summary, report.nextSteps, report.categories, report.statuses]),
     })
   );
 
@@ -751,6 +822,7 @@ export function buildWholeHealthFacts(input: FactsInput): WholeHealthFacts {
     counts,
     metrics,
     pillars,
+    dexaReports,
   };
 }
 

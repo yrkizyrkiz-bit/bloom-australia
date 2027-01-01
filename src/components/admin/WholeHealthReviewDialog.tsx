@@ -208,28 +208,69 @@ function NarrativeEditor({
         </ul>
       </Block>
 
-      <Block title="How it connects">
-        <PairList
-          items={value.connections}
-          first="title"
-          second="detail"
-          firstLabel="Connection"
-          secondLabel="Detail"
-          note={(item) => item.pillars.map((id) => pillarLabel(id)).join(" + ")}
-          onChange={(next) => set("connections", next)}
-        />
-      </Block>
-
-      <Block title="Next steps">
-        <PairList
-          items={value.nextSteps}
-          first="action"
-          second="why"
-          firstLabel="Step"
-          secondLabel="Why"
-          note={(item) => `Kind: ${item.kind}`}
-          onChange={(next) => set("nextSteps", next)}
-        />
+      <Block title="Next steps" hint="Clinical goals first, then lifestyle goals, then retesting to keep track of the numbers. One Doctor Consult can cover the clinical goals that need it.">
+        {value.nextSteps.length === 0 && <p className="text-sm text-muted-foreground">None.</p>}
+        <ul className="space-y-4">
+          {value.nextSteps.map((item, index) => (
+            <li key={index} className="space-y-2 rounded-md border bg-muted/30 p-3">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <p className="text-xs text-muted-foreground">Kind: {item.kind}</p>
+                  <Field label="Goal">
+                    <Input
+                      value={item.goal ?? ""}
+                      onChange={(event) =>
+                        set(
+                          "nextSteps",
+                          value.nextSteps.map((entry, at) =>
+                            at === index ? { ...entry, goal: event.target.value } : entry
+                          )
+                        )
+                      }
+                    />
+                  </Field>
+                  <Field label="Action">
+                    <Input
+                      value={item.action}
+                      onChange={(event) =>
+                        set(
+                          "nextSteps",
+                          value.nextSteps.map((entry, at) =>
+                            at === index ? { ...entry, action: event.target.value } : entry
+                          )
+                        )
+                      }
+                    />
+                  </Field>
+                  <Field label="Why">
+                    <Textarea
+                      rows={3}
+                      value={item.why}
+                      onChange={(event) =>
+                        set(
+                          "nextSteps",
+                          value.nextSteps.map((entry, at) =>
+                            at === index ? { ...entry, why: event.target.value } : entry
+                          )
+                        )
+                      }
+                    />
+                  </Field>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0"
+                  aria-label={`Remove next step ${index + 1}`}
+                  onClick={() => set("nextSteps", value.nextSteps.filter((_, at) => at !== index))}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
         <Field label="Questions for the practitioner (one per line)">
           <Textarea
             rows={4}

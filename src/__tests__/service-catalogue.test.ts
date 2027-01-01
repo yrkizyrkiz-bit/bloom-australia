@@ -33,17 +33,17 @@ describe("service catalogue", () => {
       "vo2-max",
       "nutrition-consult",
     ]);
-    expect(SERVICE_CATALOGUE.map((service) => service.priceAud)).toEqual([299, 1599, 2999, 199, 279, 449, 249]);
+    expect(SERVICE_CATALOGUE.map((service) => service.priceAud)).toEqual([299, 1199, 2399, 199, 279, 449, 249]);
     expect(serviceById("health-check")?.virginActivePriceAud).toBe(199);
-    expect(serviceById("sanative-360")?.virginActivePriceAud).toBe(910);
-    expect(serviceById("sanative-360-plus")?.virginActivePriceAud).toBe(2600);
+    expect(serviceById("sanative-360")?.virginActivePriceAud).toBe(959);
+    expect(serviceById("sanative-360-plus")?.virginActivePriceAud).toBe(1799);
     expect(servicePriceAud(serviceById("health-check")!, true)).toBe(199);
-    expect(servicePriceAud(serviceById("sanative-360")!, true)).toBe(910);
-    expect(servicePriceAud(serviceById("sanative-360-plus")!, true)).toBe(2600);
+    expect(servicePriceAud(serviceById("sanative-360")!, true)).toBe(959);
+    expect(servicePriceAud(serviceById("sanative-360-plus")!, true)).toBe(1799);
     expect(quoteServices(["health-check"])?.amountAud).toBe(299);
     expect(quoteServices(["health-check"], { virginActiveMember: true })?.amountAud).toBe(199);
-    expect(quoteServices(["sanative-360"], { virginActiveMember: true })?.amountAud).toBe(910);
-    expect(quoteServices(["sanative-360-plus"])?.amountAud).toBe(2999);
+    expect(quoteServices(["sanative-360"], { virginActiveMember: true })?.amountAud).toBe(959);
+    expect(quoteServices(["sanative-360-plus"])?.amountAud).toBe(2399);
     expect(expandPurchasedServiceIds(["sanative-360"])).toEqual(["sanative-360", "dexa-scan", "vo2-max"]);
     expect(expandPurchasedServiceIds(["sanative-360-plus"])).toEqual([
       "sanative-360-plus",
@@ -63,6 +63,32 @@ describe("service catalogue", () => {
     expect(serviceById("sanative-360-plus")?.sections[0]?.bullets.map((bullet) => bullet.text)).toContain(
       "Quarterly progress tracking"
     );
+    expect(serviceById("health-check")?.sections[1]?.bullets.map((bullet) => bullet.text)).toEqual([
+      "Public price $299",
+      "Virgin Active upfront price $199",
+      "Virgin Active discount 33%",
+      "Member saving $100",
+    ]);
+    expect(serviceById("sanative-360")?.sections[1]?.bullets.map((bullet) => bullet.text)).toEqual([
+      "Public price $1,199",
+      "Virgin Active upfront price $959",
+      "Virgin Active discount 20%",
+      "Member saving $240",
+      "Weekly equivalent direct debit $20",
+      "Fortnightly direct debit $40",
+      "Annual direct debit total $1,040",
+      "Upfront upgrade after Check Up $760",
+    ]);
+    expect(serviceById("sanative-360-plus")?.sections[1]?.bullets.map((bullet) => bullet.text)).toEqual([
+      "Public price $2,399",
+      "Virgin Active upfront price $1,799",
+      "Virgin Active discount 25%",
+      "Member saving $600",
+      "Weekly equivalent direct debit $40",
+      "Fortnightly direct debit $80",
+      "Annual direct debit total $2,080",
+      "Upfront upgrade after Check Up $1,600",
+    ]);
     const source = read("src/lib/portal/service-catalogue.ts");
     expect(source).not.toMatch(/everlab/i);
     expect(source).not.toContain("10 to 30");

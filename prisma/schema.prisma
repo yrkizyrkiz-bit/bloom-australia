@@ -148,6 +148,7 @@ model User {
   dexaScans                       DexaScan[]
   vo2Tests                        Vo2Test[]
   healthChecks                    HealthCheck[]
+  memberPlans                     MemberPlan[]
   valdReports                     ValdReport[]
   careJourney                     CareJourney?
   conversations                   Conversation[]
@@ -336,7 +337,7 @@ model HealthCheck {
   resultDateKey          String?
   testedAt               DateTime?
   labReportId            String?
-  /// AIAnalysisHistory row for the doctor-reviewed report of this test.
+  /// AIAnalysisHistory row for George's Whole health report of this cycle.
   doctorReportHistoryId  String?
   doctorReportApprovedAt DateTime?
   createdAt              DateTime  @default(now())
@@ -346,6 +347,30 @@ model HealthCheck {
   @@index([userId])
   @@index([userId, purchasedAt])
   @@index([userId, resultDateKey])
+}
+
+/// Which package a member is on for a 12-month access period. History is kept:
+/// a later change supersedes the earlier row instead of editing it.
+/// Access itself is still decided by the MEMBERSHIP entitlement.
+model MemberPlan {
+  id               String    @id @default(cuid())
+  userId           String
+  /// HEALTH_CHECK | SANATIVE_360 | SANATIVE_360_PLUS
+  tier             String
+  startedAt        DateTime  @default(now())
+  accessEndsAt     DateTime?
+  /// PURCHASE | UPGRADE | BACKFILL | STAFF
+  source           String
+  upgradedFromTier String?
+  paymentIntentId  String?   @unique
+  supersededAt     DateTime?
+  createdByUserId  String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, supersededAt])
 }
 
 /// One DEXA scan on a member's file. Staff import it from the provider's report
@@ -1999,6 +2024,10 @@ model ConsultationBooking {
   meetUrl         String?
   doctorStartedAt DateTime?
   memberJoinedAt  DateTime?
+  /// Health Check cycle this consult presents.
+  healthCheckId   String?
+  /// George's Whole health history row this consult presented. Later repeat tests do not rewrite it.
+  wholeHealthHistoryId String?
   /// Set when the member has agreed to a recording before the doctor starts one.
   recordingConsentAt DateTime?
   createdAt       DateTime      @default(now())

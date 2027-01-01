@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { WholeHealthMemberView } from "@/lib/whole-health/types";
 
 function isView(value: unknown): value is WholeHealthMemberView {
@@ -18,6 +19,9 @@ export function useWholeHealthReport() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const alive = useRef(true);
+  const searchParams = useSearchParams();
+  const healthCheckId = searchParams.get("healthCheck")?.trim() || "";
+  const dateKey = searchParams.get("date")?.trim() || "";
 
   useEffect(() => {
     alive.current = true;
@@ -27,8 +31,13 @@ export function useWholeHealthReport() {
   }, []);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
-      const res = await fetch("/api/whole-health-report", { cache: "no-store" });
+      const query = new URLSearchParams();
+      if (healthCheckId) query.set("healthCheck", healthCheckId);
+      if (dateKey) query.set("date", dateKey);
+      const suffix = query.toString() ? `?${query.toString()}` : "";
+      const res = await fetch(`/api/whole-health-report${suffix}`, { cache: "no-store" });
       const data = await res.json().catch(() => null);
       if (!alive.current) return null;
       if (!res.ok || !isView(data)) {
@@ -43,7 +52,7 @@ export function useWholeHealthReport() {
     } finally {
       if (alive.current) setLoading(false);
     }
-  }, []);
+  }, [healthCheckId, dateKey]);
 
   useEffect(() => {
     void load();

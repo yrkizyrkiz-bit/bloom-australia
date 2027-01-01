@@ -324,8 +324,8 @@ export function ServicePanel({
             {savingAud ? (
               <p className="text-sm text-muted-foreground">
                 {virginActiveMember
-                  ? `Virgin Active member price. Standard price ${formatServicePrice(service.priceAud)}. Save ${formatServicePrice(savingAud)}.`
-                  : `Standard price. Virgin Active members pay ${formatServicePrice(service.virginActivePriceAud ?? 0)} and save ${formatServicePrice(savingAud)}.`}
+                  ? `Virgin Active upfront price. Public price ${formatServicePrice(service.priceAud)}. Member saving ${formatServicePrice(savingAud)}.`
+                  : `Public price. Virgin Active members pay ${formatServicePrice(service.virginActivePriceAud ?? 0)} upfront and save ${formatServicePrice(savingAud)}.`}
               </p>
             ) : null}
           </div>

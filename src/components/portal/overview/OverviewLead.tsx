@@ -110,7 +110,7 @@ const RESULT_CARDS = [
     darkHover: "linear-gradient(167deg, #0f3d38 -3.36%, #1f6f68 52%, #0f3d38 95.99%)",
   },
   {
-    label: "VALD",
+    label: "Physical strength and balance",
     href: MEMBER_ROUTES.vald,
     image: "/images/portal/results/vald.jpg",
     rest: "from-[#eee8df] via-[#f7f3ec] to-[#eee8df]",
