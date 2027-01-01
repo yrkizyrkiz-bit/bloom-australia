@@ -33,7 +33,13 @@ import { clinicComingUpAdvice, clinicComingUpTasks } from "@/lib/portal/clinic-c
 import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
 import { markDexaResultsViewed, readDexaResultsViewed } from "@/lib/portal/dexa-results-viewed";
 import { markVo2ResultsViewed, readVo2ResultsViewed } from "@/lib/portal/vo2-results-viewed";
-import { loopStripView, upgradeOffer, type UpgradeOffer } from "@/lib/portal/loop-view";
+import {
+  actionPlanName,
+  loopStripView,
+  openActionPlanLabel,
+  upgradeOffer,
+  type UpgradeOffer,
+} from "@/lib/portal/loop-view";
 import type { MemberLoop } from "@/lib/portal/member-loop";
 import { orderNextSteps, type NextStep } from "@/lib/portal/next-step";
 import { applyLeadOverride, type LeadKey } from "@/lib/portal/next-step-override";
@@ -484,9 +490,9 @@ export function OverviewLead({
 
       <div className="grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
         <HomeGeorgeCard
-          label="Action plan"
+          label={loopOn ? actionPlanName(loop?.planTier) : "Action plan"}
           href={`${MEMBER_ROUTES.journey}#action-plan`}
-          action="Open action plan"
+          action={loopOn ? openActionPlanLabel(loop?.planTier) : "Open action plan"}
           style={style}
           empty="Your care team has not added services to this plan yet."
           items={(journey?.actionPlan.services ?? []).map((service) => ({

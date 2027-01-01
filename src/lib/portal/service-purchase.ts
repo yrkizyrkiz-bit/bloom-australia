@@ -19,6 +19,13 @@ import {
 import { ensureHealthCheckRecordAfterPurchase } from "@/lib/health-check/fulfilment";
 import { ensurePackageFulfilmentAfterPurchase } from "@/lib/portal/package-fulfilment";
 import { recordPlanPurchase } from "@/lib/portal/plan-level-service";
+import { upgradeInvoiceDescription } from "@/lib/portal/plan-upgrade";
+import {
+  fulfilPlanUpgrade,
+  parseUpgradeFromTier,
+  quotePlanPurchaseFor,
+  upgradeTargetFromServiceIds,
+} from "@/lib/portal/plan-upgrade-service";
 import {
   getHealthCheckMembershipStatus,
   healthCheckInvoiceDescription,
@@ -124,20 +131,30 @@ export async function payServicesWithSavedCard(input: { userId: string; serviceI
 
   const serviceIds = quote.services.map((service) => service.id);
   const healthCheckAction = await resolveHealthCheckAction(input.userId, serviceIds);
-  const description = healthCheckAction
-    ? healthCheckInvoiceDescription(healthCheckAction)
-    : quote.description;
+
+  // A member who already holds a lower package pays the difference and keeps their end date.
+  // If the price cannot be worked out this throws, and nothing is charged.
+  const planQuote = await quotePlanPurchaseFor(input.userId, serviceIds);
+  const upgrade = planQuote?.kind === "upgrade" ? planQuote : null;
+  const amountAud = upgrade ? upgrade.amountAud : quote.amountAud;
+
+  const description = upgrade
+    ? upgradeInvoiceDescription(upgrade)
+    : healthCheckAction
+      ? healthCheckInvoiceDescription(healthCheckAction)
+      : quote.description;
   const charge = await chargeMembershipCard({
     userId: input.userId,
-    amountCents: quote.amountCents,
+    amountCents: amountAud * 100,
     description,
     metadata: {
       source: SOURCE,
       userId: input.userId,
       serviceIds: serviceIds.join(","),
-      priceLabel: formatServicePrice(quote.amountAud),
+      priceLabel: formatServicePrice(amountAud),
       virginActiveMember: virginActiveMember ? "true" : "false",
       ...(healthCheckAction ? { healthCheckAction } : {}),
+      ...(upgrade ? { planUpgrade: "true", upgradeFromTier: upgrade.fromTier } : {}),
     },
   });
 
@@ -145,18 +162,27 @@ export async function payServicesWithSavedCard(input: { userId: string; serviceI
     await recordPortalPaymentInvoice({
       userId: input.userId,
       paymentIntentId: charge.paymentIntentId,
-      amountAud: quote.amountAud,
+      amountAud,
       description,
       paymentMethod: `${charge.card.brand} ${charge.card.last4}`,
     });
-    await fulfilPaidServices(input.userId, serviceIds, healthCheckAction, charge.paymentIntentId);
+    if (upgrade) {
+      await fulfilPlanUpgrade({
+        userId: input.userId,
+        tier: upgrade.tier,
+        fromTier: upgrade.fromTier,
+        paymentIntentId: charge.paymentIntentId,
+      });
+    } else {
+      await fulfilPaidServices(input.userId, serviceIds, healthCheckAction, charge.paymentIntentId);
+    }
   }
 
   return {
     ...charge,
     alreadyPaid: false as const,
-    amountAud: quote.amountAud,
-    priceLabel: formatServicePrice(quote.amountAud),
+    amountAud,
+    priceLabel: formatServicePrice(amountAud),
     description,
   };
 }
@@ -184,6 +210,17 @@ export async function confirmServicePayment(input: { userId: string; paymentInte
     description: intent.description || "Service",
     paymentMethod: null,
   });
+  // An upgrade confirmed by the bank is fulfilled as an upgrade: no new period, no new blood-test cycle.
+  const upgradeTier = intent.metadata.planUpgrade === "true" ? upgradeTargetFromServiceIds(serviceIds) : null;
+  if (upgradeTier) {
+    await fulfilPlanUpgrade({
+      userId: input.userId,
+      tier: upgradeTier,
+      fromTier: parseUpgradeFromTier(intent.metadata.upgradeFromTier),
+      paymentIntentId: intent.id,
+    });
+    return { alreadyProcessed: false, priceLabel: formatServicePrice(amountAud) };
+  }
   await fulfilPaidServices(input.userId, serviceIds, healthCheckAction, intent.id);
   return { alreadyProcessed: false, priceLabel: formatServicePrice(amountAud) };
 }

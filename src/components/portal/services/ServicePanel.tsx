@@ -26,6 +26,7 @@ import {
   type ServiceResource,
 } from "@/lib/portal/service-catalogue";
 import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-membership-shared";
+import type { PlanPurchaseQuoteView } from "@/lib/portal/plan-upgrade";
 import { cn } from "@/lib/utils";
 
 function paidServiceHref(serviceId: string): string {
@@ -113,7 +114,21 @@ export function ServicePanel({
   const [paid, setPaid] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<{ clientSecret: string; paymentIntentId: string } | null>(null);
-  const priceLabel = formatServicePrice(servicePriceAud(service, virginActiveMember));
+  // Sanative 360 and 360 plus are priced by the server: a member who already holds a lower package pays the difference.
+  const isPlanPackage = service.id === "sanative-360" || service.id === "sanative-360-plus";
+  const {
+    data: planQuoteData,
+    isLoading: planQuoteLoading,
+    error: planQuoteError,
+  } = useApi<{ quote: PlanPurchaseQuoteView }>(
+    isPlanPackage ? `/api/portal/checkout/plan-quote?serviceId=${service.id}` : null
+  );
+  const planQuote = isPlanPackage ? (planQuoteData?.quote ?? null) : null;
+  const planQuotePending = isPlanPackage && !planQuote && planQuoteLoading;
+  const planQuoteFailed = isPlanPackage && !planQuote && !planQuoteLoading && Boolean(planQuoteError);
+  const priceLabel = planQuote
+    ? planQuote.priceLabel
+    : formatServicePrice(servicePriceAud(service, virginActiveMember));
   const savingAud = serviceSavingAud(service);
   const { data: dexaFulfilment, isLoading: dexaFulfilmentLoading } = useApi<{ status: DexaFulfilmentStatus }>(
     service.id === "dexa-scan" ? "/api/portal/dexa/fulfilment" : null
@@ -320,8 +335,10 @@ export function ServicePanel({
           />
           <p className="mt-5 text-xl font-semibold leading-snug text-foreground">{service.headline}</p>
           <div className="mt-3 space-y-1">
-            <p className="text-lg font-semibold text-foreground">{priceLabel}</p>
-            {savingAud ? (
+            <p className="text-lg font-semibold text-foreground">{planQuotePending ? "Checking your price" : priceLabel}</p>
+            {planQuote?.explanation ? (
+              <p className="text-sm text-muted-foreground">{planQuote.explanation}</p>
+            ) : savingAud ? (
               <p className="text-sm text-muted-foreground">
                 {virginActiveMember
                   ? `Virgin Active upfront price. Public price ${formatServicePrice(service.priceAud)}. Member saving ${formatServicePrice(savingAud)}.`
@@ -524,6 +541,11 @@ export function ServicePanel({
             ) : null}
             {paid ? null : <PrePaymentConsentCheckbox checked={consentChecked} onCheckedChange={setConsentChecked} />}
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            {planQuoteFailed ? (
+              <p className="text-sm text-destructive">
+                We could not work out your price for this package. Please try again, or message your care team.
+              </p>
+            ) : null}
             <Button
               type="button"
               className="h-14 w-full rounded-[14px] text-base"
@@ -532,6 +554,7 @@ export function ServicePanel({
                 charging ||
                 !consentChecked ||
                 !savedCard ||
+                (isPlanPackage && !planQuote) ||
                 (service.id === "health-check" && !resolvedHealthCheck)
               }
               onClick={() => void purchase()}
@@ -541,7 +564,7 @@ export function ServicePanel({
               ) : paid ? (
                 "Paid"
               ) : (
-                `${healthCheckActionLabel} ${priceLabel}`
+                planQuotePending ? "Checking" : `${planQuote ? planQuote.actionLabel : healthCheckActionLabel} ${priceLabel}`
               )}
             </Button>
             <p className="text-center text-xs leading-relaxed text-muted-foreground">

@@ -37,7 +37,7 @@ import {
 import { TIMELINE_KIND_ICON, TIMELINE_STATE_CLASS } from "./timeline-style";
 import { JourneyRail } from "@/components/portal/journey/JourneyRail";
 import { LoopStrip } from "@/components/portal/loop/LoopStrip";
-import { loopStripView } from "@/lib/portal/loop-view";
+import { actionPlanName, loopStripView } from "@/lib/portal/loop-view";
 import type { MemberLoop } from "@/lib/portal/member-loop";
 import type { MemberCareJourney } from "@/lib/portal/care-journey";
 
@@ -99,7 +99,11 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
       {loop ? <LoopStrip stages={loopStripView(loop)} /> : null}
 
       {journeyData?.journey ? (
-        <JourneyRail steps={journeyData.journey.steps} onRescheduled={() => void refetchJourney()} />
+        <JourneyRail
+          steps={journeyData.journey.steps}
+          actionPlanTitle={loop?.planTier ? actionPlanName(loop.planTier) : undefined}
+          onRescheduled={() => void refetchJourney()}
+        />
       ) : null}
 
       {showLoop ? (

@@ -12,12 +12,15 @@ export function JourneyRail({
   showPlanLink = true,
   showHeading = true,
   planHref,
+  actionPlanTitle,
   onRescheduled,
 }: {
   steps: CareJourneyStepView[];
   showPlanLink?: boolean;
   showHeading?: boolean;
   planHref?: string;
+  /** The member's own name for the action plan step. Replaces only the default title, never one staff wrote. */
+  actionPlanTitle?: string;
   onRescheduled?: () => void;
 }) {
   return (
@@ -45,12 +48,16 @@ export function JourneyRail({
         {steps.map((step, index) => {
           const href = planHref && step.stepType === "ACTION_PLAN" && step.action.href ? planHref : step.action.href;
           const style = journeyCardStyle(index, step.state, step.stepType);
+          const title =
+            actionPlanTitle && step.stepType === "ACTION_PLAN" && step.title === "Action plan"
+              ? actionPlanTitle
+              : step.title;
           const body = (
             <>
               <p className={cn("text-[10px] font-bold uppercase tracking-[0.16em]", style.muted)}>
                 {String(index + 1).padStart(2, "0")} · {stepStateLabel(step.state)}
               </p>
-              <p className="mt-1 font-serif text-lg leading-tight">{step.title}</p>
+              <p className="mt-1 font-serif text-lg leading-tight">{title}</p>
               {step.visit ? (
                 <p className={cn("mt-1 text-sm leading-snug", style.muted)}>
                   {step.visit.when}

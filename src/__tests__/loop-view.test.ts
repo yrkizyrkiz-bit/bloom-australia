@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loopStripView, planHref, shortPlanName, upgradeOffer } from "@/lib/portal/loop-view";
+import {
+  actionPlanName,
+  actionPlanTagline,
+  loopStripView,
+  openActionPlanLabel,
+  planHref,
+  shortPlanName,
+  upgradeOffer,
+} from "@/lib/portal/loop-view";
 import { buildMemberLoop, type LoopSignals } from "@/lib/portal/member-loop";
 
 const BLANK: LoopSignals = {
@@ -31,7 +39,7 @@ describe("loop strip wording", () => {
     expect(view.map((stage) => stage.note)).toEqual([
       "Blood test in",
       "Your doctor's review and consult",
-      "Adds a personalised action plan",
+      "Retests and builds on your action plan",
       "Adds repeat testing through the year",
     ]);
     expect(view.map((stage) => stage.href)).toEqual([
@@ -50,6 +58,21 @@ describe("loop strip wording", () => {
     expect(view[2].note).toBe("After your doctor consult");
     expect(view[2].href).toBe("/dashboard/journey#action-plan");
     expect(view[3].stateLabel).toBe("In 360 plus");
+  });
+
+  it("360 with the consult done and a scan outstanding: Optimise waits on the assessments, not the consult", () => {
+    const view = loopStripView(
+      loop({
+        planTier: "SANATIVE_360",
+        bloodOnFile: true,
+        doctorReportApproved: true,
+        resultsConsultDone: true,
+      })
+    );
+    expect(view[0].stateLabel).toBe("Now");
+    expect(view[1].stateLabel).toBe("Done");
+    expect(view[2].stateLabel).toBe("Next");
+    expect(view[2].note).toBe("After your remaining assessments");
   });
 
   it("360 plus with everything in: Optimise is now and Prevent is next", () => {
@@ -131,5 +154,40 @@ describe("upgrade offer", () => {
     expect(code).not.toMatch(/\$\d/);
     expect(code).not.toMatch(/out.of.range/i);
     expect(code).not.toMatch(/prompt review/i);
+  });
+});
+
+describe("action plan names", () => {
+  it("names the plan for the stages each package covers", () => {
+    expect(actionPlanName("HEALTH_CHECK")).toBe("Restore action plan");
+    expect(actionPlanName("SANATIVE_360")).toBe("Restore and Optimise action plan");
+    expect(actionPlanName("SANATIVE_360_PLUS")).toBe("Restore, Optimise and Prevent action plan");
+  });
+
+  it("keeps the plain name for a member with no package", () => {
+    expect(actionPlanName(null)).toBe("Action plan");
+    expect(actionPlanName(undefined)).toBe("Action plan");
+    expect(openActionPlanLabel(null)).toBe("Open action plan");
+  });
+
+  it("adds the longevity line on 360 plus only", () => {
+    expect(actionPlanTagline("SANATIVE_360_PLUS")).toBe("Your complete longevity journey.");
+    expect(actionPlanTagline("SANATIVE_360")).toBeNull();
+    expect(actionPlanTagline("HEALTH_CHECK")).toBeNull();
+    expect(actionPlanTagline(null)).toBeNull();
+  });
+
+  it("words the link with the member's plan name", () => {
+    expect(openActionPlanLabel("HEALTH_CHECK")).toBe("Open Restore action plan");
+  });
+});
+
+describe("upgrade card wording", () => {
+  it("says 360 builds on the action plan the member already has", () => {
+    const offer = upgradeOffer(loop({ planTier: "HEALTH_CHECK", bloodOnFile: true }), { suboptimal: 3 });
+    expect(offer?.body).toBe(
+      "Sanative 360 adds a DEXA scan, a VO2 max and strength assessment, and a second blood test and consultation, then builds on your action plan."
+    );
+    expect(offer?.body).not.toContain("personalised action plan");
   });
 });

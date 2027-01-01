@@ -21,10 +21,15 @@ export function ActionPlanPurchase({
   services,
   serviceIds,
   totalLabel,
+  title = "Action plan",
+  tagline = null,
 }: {
   services: PlanService[];
   serviceIds: string[];
   totalLabel: string | null;
+  /** The plan's name for this member. */
+  title?: string;
+  tagline?: string | null;
 }) {
   const router = useRouter();
   const { user } = useAuth();
@@ -137,7 +142,8 @@ export function ActionPlanPurchase({
 
   return (
     <div id="action-plan" className="scroll-mt-24 rounded-xl border border-border bg-card p-5">
-      <h2 className="font-serif text-xl text-foreground">Action plan</h2>
+      <h2 className="font-serif text-xl text-foreground">{title}</h2>
+      {tagline ? <p className="mt-1 text-sm font-medium text-foreground">{tagline}</p> : null}
       <p className="mt-1 text-sm text-muted-foreground">
         {allPaid
           ? "These services are paid. Open them on your Health Journey."

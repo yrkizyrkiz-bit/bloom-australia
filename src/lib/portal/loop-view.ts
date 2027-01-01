@@ -62,9 +62,9 @@ export function planHref(tier: PlanTier): string {
   return servicePath(planTierServiceId(tier));
 }
 
-function stageNote(stage: LoopStage): string {
+function stageNote(stage: LoopStage, all: readonly LoopStage[]): string {
   if (stage.state === "locked") {
-    if (stage.id === "optimise") return "Adds a personalised action plan";
+    if (stage.id === "optimise") return "Retests and builds on your action plan";
     if (stage.id === "prevent") return "Adds repeat testing through the year";
     return "Included in the Health Check";
   }
@@ -79,12 +79,19 @@ function stageNote(stage: LoopStage): string {
     return "Your doctor's review and consult";
   }
   if (stage.id === "optimise") {
-    return stage.state === "next" ? "After your doctor consult" : "Your action plan";
+    if (stage.state !== "next") return "Your action plan";
+    // Restore can be finished while a scan or assessment is still outstanding.
+    const restoreDone = all.find((other) => other.id === "restore")?.state === "done";
+    return restoreDone ? "After your remaining assessments" : "After your doctor consult";
   }
   return "Rechecks set by your doctor";
 }
 
-export function loopStageView(stage: LoopStage, index: number): LoopStageView {
+export function loopStageView(
+  stage: LoopStage,
+  index: number,
+  all: readonly LoopStage[] = [stage]
+): LoopStageView {
   const locked = stage.state === "locked";
   return {
     id: stage.id,
@@ -97,13 +104,41 @@ export function loopStageView(stage: LoopStage, index: number): LoopStageView {
           ? `In ${SHORT_PLAN_NAME[stage.unlockTier]}`
           : "Not in your plan"
         : STATE_LABEL[stage.state],
-    note: stageNote(stage),
+    note: stageNote(stage, all),
     href: locked && stage.unlockTier ? planHref(stage.unlockTier) : STAGE_HREF[stage.id],
   };
 }
 
 export function loopStripView(loop: MemberLoop): LoopStageView[] {
-  return loop.stages.map(loopStageView);
+  return loop.stages.map((stage, index) => loopStageView(stage, index, loop.stages));
+}
+
+/** What the plan is called where the loop layout is off, and for a member with no package. */
+export const DEFAULT_ACTION_PLAN_NAME = "Action plan";
+
+const ACTION_PLAN_NAME: Record<PlanTier, string> = {
+  HEALTH_CHECK: "Restore action plan",
+  SANATIVE_360: "Restore and Optimise action plan",
+  SANATIVE_360_PLUS: "Restore, Optimise and Prevent action plan",
+};
+
+/**
+ * The member's action plan is named for the stages their package covers:
+ * Restore on the Health Check, Restore and Optimise on 360, and all three on
+ * 360 plus.
+ */
+export function actionPlanName(tier: PlanTier | null | undefined): string {
+  return tier ? ACTION_PLAN_NAME[tier] : DEFAULT_ACTION_PLAN_NAME;
+}
+
+/** A line under the plan name. Only 360 plus has one. */
+export function actionPlanTagline(tier: PlanTier | null | undefined): string | null {
+  return tier === "SANATIVE_360_PLUS" ? "Your complete longevity journey." : null;
+}
+
+/** "Open action plan" in the member's own plan name, for example "Open Restore action plan". */
+export function openActionPlanLabel(tier: PlanTier | null | undefined): string {
+  return tier ? `Open ${ACTION_PLAN_NAME[tier]}` : "Open action plan";
 }
 
 export type UpgradeOffer = {
@@ -161,7 +196,7 @@ export function upgradeOffer(
       suboptimal > 0
         ? `Turn ${suboptimal} suboptimal ${suboptimal === 1 ? "result" : "results"} into a plan`
         : "Ready for the next stage",
-    body: `${planName} adds a DEXA scan, a VO2 max and strength assessment, a second blood test and consultation, and a personalised action plan.`,
+    body: `${planName} adds a DEXA scan, a VO2 max and strength assessment, and a second blood test and consultation, then builds on your action plan.`,
     actionLabel: `See what ${planName} adds`,
     href: planHref(tier),
   };
