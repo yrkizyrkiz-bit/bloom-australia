@@ -87,6 +87,7 @@ import { ValdImportDialog } from "@/components/admin/vald/ValdImportDialog";
 import { MemberValdPanel } from "@/components/admin/vald/MemberValdPanel";
 import { useAuth } from "@/contexts/AuthContext";
 import { EnrolledProgramBadges } from "@/components/admin/EnrolledProgramBadges";
+import { MemberLoopPanel } from "@/components/admin/MemberLoopPanel";
 import type { EnrolledProgram } from "@/lib/triage/enrolled-programs";
 import { collectEnrolledPrograms } from "@/lib/triage/enrolled-programs";
 
@@ -919,6 +920,8 @@ export default function CustomerDetailPage() {
           )}
         </div>
       </div>
+
+      <MemberLoopPanel memberId={customerId} />
 
       {/* Main Content */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

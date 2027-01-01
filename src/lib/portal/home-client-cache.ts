@@ -5,6 +5,7 @@ import type { Vo2FulfilmentStatus } from "@/lib/vo2/fulfilment-shared";
 import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-membership-shared";
 import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
 import type { MemberLoop } from "@/lib/portal/member-loop";
+import type { MemberLeadOverride } from "@/lib/portal/next-step-override";
 import type { PlanLevel } from "@/lib/portal/plan-level";
 export type HomeGoalCard = {
   id: string;
@@ -42,6 +43,8 @@ export type PortalHomePayload = {
   plan?: PlanLevel | null;
   /** Where the member stands in Discover, Restore, Optimise, Prevent. */
   loop?: MemberLoop | null;
+  /** What a doctor has asked this member to do first, if anything. */
+  nextStepOverride?: MemberLeadOverride | null;
 };
 
 function isHomePayload(value: unknown): value is PortalHomePayload {

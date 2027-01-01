@@ -19,6 +19,7 @@ import {
   type StaffCareJourney,
 } from "@/lib/portal/care-journey";
 import { SERVICE_CATALOGUE, formatServicePrice } from "@/lib/portal/service-catalogue";
+import { MemberLoopPanel } from "@/components/admin/MemberLoopPanel";
 import { JourneyStepFrame, journeyCardStyle, journeyFieldClass } from "@/components/portal/journey/JourneyStepFrame";
 import { cn } from "@/lib/utils";
 
@@ -157,6 +158,8 @@ export default function MemberCareJourneyPage() {
           </p>
         </div>
       </div>
+
+      <MemberLoopPanel memberId={memberId} />
 
       {loading ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">

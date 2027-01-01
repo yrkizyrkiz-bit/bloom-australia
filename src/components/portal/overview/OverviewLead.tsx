@@ -36,6 +36,7 @@ import { markVo2ResultsViewed, readVo2ResultsViewed } from "@/lib/portal/vo2-res
 import { loopStripView, upgradeOffer, type UpgradeOffer } from "@/lib/portal/loop-view";
 import type { MemberLoop } from "@/lib/portal/member-loop";
 import { orderNextSteps, type NextStep } from "@/lib/portal/next-step";
+import { applyLeadOverride, type LeadKey } from "@/lib/portal/next-step-override";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import type { OverviewStyle } from "@/lib/portal/overview-style";
 import type { HomeGoalCard } from "@/lib/portal/home-client-cache";
@@ -73,6 +74,8 @@ type OverviewLeadProps = {
   promptReviewCount?: number;
   /** Suboptimal results on the latest panel. */
   suboptimalCount?: number;
+  /** What a doctor has asked this member to do first, if anything. */
+  leadOverrideKey?: LeadKey | null;
 };
 
 const CATEGORY_ICONS: Record<string, typeof Heart> = {
@@ -154,6 +157,7 @@ export function OverviewLead({
   loop = null,
   promptReviewCount = 0,
   suboptimalCount = 0,
+  leadOverrideKey = null,
 }: OverviewLeadProps) {
   const { user } = useAuth();
   const loopLayout = useLoopLayout();
@@ -219,7 +223,7 @@ export function OverviewLead({
       doctorConsult: doctorConsultStatus,
       nutritionConsult: nutritionConsultStatus,
     });
-    return orderNextSteps({
+    const ordered = orderNextSteps({
       journeyTasks: planTasks(journeyLoading ? [] : steps).tasks,
       journeyStepTypes: Object.fromEntries(steps.map((step) => [step.id, step.stepType])),
       clinicTasks,
@@ -227,7 +231,9 @@ export function OverviewLead({
       currentStage: loop?.current ?? null,
       promptReviewCount,
     });
-  }, [dexaStatus, dexaResultsViewed, doctorConsultStatus, healthCheckStatus, journeyLoading, loop, nutritionConsultStatus, promptReviewCount, steps, vo2Status, vo2ResultsViewed]);
+    // A doctor can choose what leads. It only re-orders tasks the member already has.
+    return applyLeadOverride(ordered, leadOverrideKey);
+  }, [dexaStatus, dexaResultsViewed, doctorConsultStatus, healthCheckStatus, journeyLoading, leadOverrideKey, loop, nutritionConsultStatus, promptReviewCount, steps, vo2Status, vo2ResultsViewed]);
   const offer = loopOn ? upgradeOffer(loop, { suboptimal: suboptimalCount }) : null;
   const onOpenTask = (task: PlanTask) => {
     if (task.id === "dexa-results") {
@@ -255,6 +261,7 @@ export function OverviewLead({
             <LoopNextStepCard
               lead={nextSteps.lead}
               others={nextSteps.others}
+              fromDoctor={nextSteps.overridden}
               loading={journeyLoading}
               style={style}
               shadow={cardShadow}
@@ -575,6 +582,7 @@ function HomeGeorgeCard({
 function LoopNextStepCard({
   lead,
   others,
+  fromDoctor,
   loading,
   style,
   shadow,
@@ -582,6 +590,8 @@ function LoopNextStepCard({
 }: {
   lead: NextStep | null;
   others: NextStep[];
+  /** True when the lead is there because the member's doctor chose it. */
+  fromDoctor: boolean;
   loading: boolean;
   style: OverviewStyle;
   shadow: string;
@@ -613,6 +623,11 @@ function LoopNextStepCard({
         <p className={cn("mt-3 text-sm", dark ? "text-white" : "text-[#2c3628]")}>Checking your health check.</p>
       ) : lead ? (
         <div className="mt-3">
+          {fromDoctor ? (
+            <p className={cn("mb-1 text-xs font-medium", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>
+              Your doctor has asked for this first.
+            </p>
+          ) : null}
           <h2 className={cn("font-serif text-2xl leading-tight", dark ? "text-white" : "text-[#2c3628]")}>
             {lead.title}
           </h2>

@@ -18,6 +18,7 @@ import type { HealthCheckMembershipStatus } from "@/lib/portal/health-check-memb
 import type { ConsultFulfilmentStatus } from "@/lib/portal/consult-fulfilment-shared";
 import type { HomeGoalCard } from "@/lib/portal/home-client-cache";
 import type { MemberLoop } from "@/lib/portal/member-loop";
+import type { LeadKey } from "@/lib/portal/next-step-override";
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -36,6 +37,7 @@ export default function DashboardPage() {
         nutritionConsultStatus={home?.nutritionConsult ?? null}
         goals={home?.goals ?? []}
         loop={home?.loop ?? null}
+        leadOverrideKey={home?.nextStepOverride?.leadKey ?? null}
         isLoading={isLoading}
         error={error}
       />
@@ -54,6 +56,7 @@ function DashboardPageContent({
   nutritionConsultStatus,
   goals,
   loop,
+  leadOverrideKey,
   isLoading,
   error,
 }: {
@@ -67,6 +70,7 @@ function DashboardPageContent({
   nutritionConsultStatus: ConsultFulfilmentStatus | null;
   goals: HomeGoalCard[];
   loop: MemberLoop | null;
+  leadOverrideKey: LeadKey | null;
   isLoading: boolean;
   error: string | null;
 }) {
@@ -208,6 +212,7 @@ function DashboardPageContent({
         nutritionConsultStatus={nutritionConsultStatus}
         goals={goals}
         loop={loop}
+        leadOverrideKey={leadOverrideKey}
         promptReviewCount={summary?.counts.promptReview ?? 0}
         suboptimalCount={summary?.counts.suboptimal ?? 0}
       />

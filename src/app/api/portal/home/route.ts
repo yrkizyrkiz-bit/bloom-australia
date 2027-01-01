@@ -14,6 +14,7 @@ import { syncPaidActionPlanServicesFromInvoices } from "@/lib/portal/action-plan
 import { getHealthCheckMembershipStatus } from "@/lib/portal/health-check-membership";
 import { loadHomeGoals } from "@/lib/portal/home-goals";
 import { loadMemberLoop } from "@/lib/portal/member-loop-service";
+import { loadMemberLeadOverride } from "@/lib/portal/next-step-override-service";
 import { isMemberResponse, requireMember } from "@/lib/portal/require-member";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export async function GET() {
       console.error("[api/portal/home] fulfilment", error);
     });
 
-    const [stats, journey, dexa, vo2, healthCheck, goals, doctorConsult, nutritionConsult, planLoop] = await Promise.all([
+    const [stats, journey, dexa, vo2, healthCheck, goals, doctorConsult, nutritionConsult, planLoop, nextStepOverride] = await Promise.all([
       buildMemberDashboardStats(member.id),
       loadMemberCareJourney(member.id).catch((error) => {
         if (error instanceof CareJourneyError) {
@@ -79,6 +80,10 @@ export async function GET() {
         console.error("[api/portal/home] plan-loop", error);
         return null;
       }),
+      loadMemberLeadOverride(member.id).catch((error) => {
+        console.error("[api/portal/home] next-step-override", error);
+        return null;
+      }),
     ]);
 
     if (!stats) {
@@ -97,6 +102,7 @@ export async function GET() {
         nutritionConsult,
         plan: planLoop?.plan ?? null,
         loop: planLoop?.loop ?? null,
+        nextStepOverride,
       },
       { headers: NO_STORE }
     );

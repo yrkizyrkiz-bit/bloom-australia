@@ -149,6 +149,7 @@ model User {
   vo2Tests                        Vo2Test[]
   healthChecks                    HealthCheck[]
   memberPlans                     MemberPlan[]
+  nextStepOverrides               NextStepOverride[]
   valdReports                     ValdReport[]
   careJourney                     CareJourney?
   conversations                   Conversation[]
@@ -371,6 +372,26 @@ model MemberPlan {
 
   @@index([userId])
   @@index([userId, supersededAt])
+}
+
+/// A doctor's choice of what a member should do first, overriding the usual order.
+/// History is kept: replacing or clearing sets clearedAt instead of deleting.
+model NextStepOverride {
+  id              String    @id @default(cuid())
+  userId          String
+  /// DOCTOR | JOURNEY | DEXA | PHYSICAL | NUTRITION | RESULTS
+  leadKey         String
+  /// Internal reason. Staff only, never sent to the member.
+  note            String?
+  setByUserId     String
+  setByRole       String
+  createdAt       DateTime  @default(now())
+  clearedAt       DateTime?
+  clearedByUserId String?
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, clearedAt])
 }
 
 /// One DEXA scan on a member's file. Staff import it from the provider's report
