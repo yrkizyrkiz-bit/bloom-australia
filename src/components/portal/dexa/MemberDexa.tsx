@@ -4,6 +4,9 @@ import Link from "next/link";
 import { Bone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
+import { useLoopLayout } from "@/hooks/useLoopLayout";
+import { usePortalHome } from "@/hooks/usePortalHome";
+import { assessmentPageTitle, notMeasuredCopy } from "@/lib/portal/health-discover";
 import { PortalPageHeader } from "@/components/portal/common/PortalPageHeader";
 import { PortalEmptyState, PortalErrorState } from "@/components/portal/common/PortalStates";
 import { ListPageSkeleton } from "@/components/portal/skeletons/PortalSkeletons";
@@ -22,6 +25,11 @@ export function MemberDexa() {
   );
   const scans = data?.scans ?? null;
   const status = fulfilmentData?.status ?? null;
+  // Loop layout: a plain page name, and a clearer empty state for a package without this scan.
+  const loopLayout = useLoopLayout();
+  const { data: home } = usePortalHome();
+  const title = assessmentPageTitle("dexa", loopLayout, "DEXA");
+  const notMeasured = loopLayout ? notMeasuredCopy("dexa", home?.loop?.planTier) : null;
 
   if ((isLoading && !scans) || (fulfilmentLoading && !status)) {
     return <ListPageSkeleton label="Loading your DEXA scans" />;
@@ -30,7 +38,7 @@ export function MemberDexa() {
   if (error || !scans) {
     return (
       <div className="space-y-6">
-        <PortalPageHeader title="DEXA" description={DESCRIPTION} />
+        <PortalPageHeader title={title} description={DESCRIPTION} />
         <PortalErrorState title="We could not load your DEXA scans" onRetry={refetch} />
       </div>
     );
@@ -66,7 +74,9 @@ export function MemberDexa() {
               href: MEMBER_ROUTES.dexaBook,
               label: "Book your DEXA scan",
             }
-          : {
+          : notMeasured
+            ? notMeasured
+            : {
               title: "No DEXA scan on your file yet",
               message: "After a DEXA scan is published, the numbers appear here.",
               href: `${MEMBER_ROUTES.services}/dexa-scan`,
@@ -75,7 +85,7 @@ export function MemberDexa() {
 
     return (
       <div className="space-y-6">
-        <PortalPageHeader title="DEXA" description={DESCRIPTION} />
+        <PortalPageHeader title={title} description={DESCRIPTION} />
         <PortalEmptyState
           icon={Bone}
           title={empty.title}
@@ -95,7 +105,7 @@ export function MemberDexa() {
   return (
     <div className="space-y-6">
       <PortalPageHeader
-        title="DEXA"
+        title={title}
         description={DESCRIPTION}
         actions={
           <Button asChild variant="outline" className="rounded-full">

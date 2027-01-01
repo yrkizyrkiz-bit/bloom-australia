@@ -4,6 +4,9 @@ import Link from "next/link";
 import { Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
+import { useLoopLayout } from "@/hooks/useLoopLayout";
+import { usePortalHome } from "@/hooks/usePortalHome";
+import { assessmentPageTitle, notMeasuredCopy } from "@/lib/portal/health-discover";
 import { PortalPageHeader } from "@/components/portal/common/PortalPageHeader";
 import { PortalEmptyState, PortalErrorState } from "@/components/portal/common/PortalStates";
 import { ListPageSkeleton } from "@/components/portal/skeletons/PortalSkeletons";
@@ -22,6 +25,11 @@ export function MemberVo2() {
   );
   const tests = data?.tests ?? null;
   const status = fulfilmentData?.status ?? null;
+  // Loop layout: a plain page name, and a clearer empty state for a package without this test.
+  const loopLayout = useLoopLayout();
+  const { data: home } = usePortalHome();
+  const title = assessmentPageTitle("vo2", loopLayout, "VO2");
+  const notMeasured = loopLayout ? notMeasuredCopy("vo2", home?.loop?.planTier) : null;
 
   if ((isLoading && !tests) || (fulfilmentLoading && !status)) {
     return <ListPageSkeleton label="Loading your VO2 max tests" />;
@@ -30,7 +38,7 @@ export function MemberVo2() {
   if (error || !tests) {
     return (
       <div className="space-y-6">
-        <PortalPageHeader title="VO2" description={DESCRIPTION} />
+        <PortalPageHeader title={title} description={DESCRIPTION} />
         <PortalErrorState title="We could not load your VO2 max tests" onRetry={refetch} />
       </div>
     );
@@ -66,7 +74,9 @@ export function MemberVo2() {
               href: MEMBER_ROUTES.vo2Book,
               label: "Book your assessment",
             }
-          : {
+          : notMeasured
+            ? notMeasured
+            : {
               title: "No VO2 max test on your file yet",
               message: "After a VO2 max test is published, the numbers appear here.",
               href: `${MEMBER_ROUTES.services}/vo2-max`,
@@ -75,7 +85,7 @@ export function MemberVo2() {
 
     return (
       <div className="space-y-6">
-        <PortalPageHeader title="VO2" description={DESCRIPTION} />
+        <PortalPageHeader title={title} description={DESCRIPTION} />
         <PortalEmptyState
           icon={Activity}
           title={empty.title}
@@ -97,7 +107,7 @@ export function MemberVo2() {
   return (
     <div className="space-y-6">
       <PortalPageHeader
-        title="VO2"
+        title={title}
         description={DESCRIPTION}
         actions={
           <>
