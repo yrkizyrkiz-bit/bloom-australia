@@ -55,13 +55,13 @@ export function optimisePanel(input: {
   const tier = input.planTier;
   if (!tier) return null;
   if (tier === "HEALTH_CHECK") {
-    const next = PLAN_TIER_LABEL.SANATIVE_360;
+    // The wording of the approved concept page.
     return {
       eyebrow: "03 · Optimise · In 360",
-      title: "Build on your action plan",
-      body: `Your Health Check ends with your doctor's advice and your ${actionPlanName(tier)}. ${next} adds three more assessments, retests your blood, and builds the plan on from them.`,
-      bullets: ["Body composition", "Cardio fitness", "Strength and balance"],
-      actions: [{ label: `See what ${next} adds`, href: planHref("SANATIVE_360") }],
+      title: "12-week plan",
+      body: "Your Health Check ends with your doctor's advice. 360 adds three more assessments and a plan built from them.",
+      bullets: ["Strength development", "Cardiovascular conditioning", "Personalised nutrition"],
+      actions: [{ label: "See what 360 adds", href: planHref("SANATIVE_360") }],
       locked: true,
     };
   }
@@ -135,4 +135,34 @@ export function preventPanel(input: {
     actions: [{ label: "Trends and compare", href: MEMBER_ROUTES.trends }],
     locked: false,
   };
+}
+
+/** A service on the member's action plan that they have not paid for: shown in "Do next" as an optional add-on. */
+export type JourneyAddOn = { id: string; title: string; detail: string; href: string; actionLabel: string };
+
+/**
+ * Unpaid action plan services, as optional add-ons. A service that already
+ * has a task in the list (it is paid and waiting to be booked) is left out.
+ */
+export function journeyAddOns(
+  services: readonly { id: string; name: string; priceLabel: string; paid: boolean }[],
+  taskTitles: readonly string[]
+): JourneyAddOn[] {
+  const listed = taskTitles.map((title) => title.toLowerCase());
+  return services
+    .filter((service) => !service.paid && !listed.some((title) => title.includes(service.name.toLowerCase())))
+    .map((service) => ({
+      id: service.id,
+      title: service.name,
+      detail: service.priceLabel ? `Optional add-on · ${service.priceLabel}` : "Optional add-on",
+      href: `${MEMBER_ROUTES.journey}#action-plan`,
+      actionLabel: "Add",
+    }));
+}
+
+/** Care plan steps that are finished, in order, for "Show completed steps". Skipped steps are left out. */
+export function completedStepTitles(
+  steps: readonly { id: string; title: string; state: string }[]
+): Array<{ id: string; title: string }> {
+  return steps.filter((step) => step.state === "DONE").map((step) => ({ id: step.id, title: step.title }));
 }

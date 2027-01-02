@@ -101,17 +101,26 @@ describe("Journey and Clinic layout wiring", () => {
   const journey = read("src/components/portal/timeline/TimelineView.tsx");
   const clinic = read("src/components/portal/services/ServiceCatalogue.tsx");
 
-  it("puts Do next and the check-ups on Journey only where the loop layout is on", () => {
-    expect(journey).toContain("{showLoop ? <JourneyDoNext /> : null}");
-    expect(journey).toContain("{showLoop ? <JourneyStagePanels /> : null}");
-    expect(journey).toContain("plain={showLoop}");
-    expect(journey).toContain("foldCompleted={showLoop}");
+  it("lays Journey out as the concept page, only where the loop layout is on", () => {
+    const loopBranch = journey.slice(journey.indexOf("if (showLoop) {"), journey.lastIndexOf('<PortalPageHeader title="Health Journey" description={DESCRIPTION} />'));
+    const order = ["<LoopStrip", "<JourneyDoNext />", "<JourneyOptimisePanel />", "<JourneyPreventPanel />", 'title="Your care plan"', 'title="Appointments and history"'];
+    const positions = order.map((text) => loopBranch.indexOf(text));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((x, y) => x - y)).toEqual(positions);
+    expect(loopBranch).toContain("lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]");
+    expect(loopBranch).toContain(">Journey</h1>");
   });
 
-  it("folds the dated list on the Now view, and leaves the Past view and the switch-off page as they were", () => {
-    expect(journey).toContain('{showLoop && view === "now" ? (');
-    expect(journey).toMatch(/\) : \(\s*datedList\s*\)\}/);
-    expect(journey).toContain("Appointments and history");
+  it("folds the care plan and the dated list, and opens the care plan when a visit is booked", () => {
+    expect(journey).toContain("defaultOpen={hasBookedVisit}");
+    expect(journey).toContain('{view === "now" ? (');
+    expect(journey).toContain("plain={showLoop}");
+  });
+
+  it("leaves the switch-off page as it was: heading, care plan, dated list", () => {
+    const offBranch = journey.slice(journey.lastIndexOf('<PortalPageHeader title="Health Journey" description={DESCRIPTION} />'));
+    expect(offBranch).toMatch(/\{careRail\}\s*\{datedList\}/);
+    expect(offBranch).not.toContain("JourneyDoNext");
   });
 
   it("orders Journey's list with the same functions as Home", () => {
@@ -121,10 +130,12 @@ describe("Journey and Clinic layout wiring", () => {
     expect(list).toContain("home.nextStepOverride?.leadKey ?? null");
   });
 
-  it("keeps a folded step's number, and folds nothing when every step is done or none is", () => {
-    const rail = read("src/components/portal/journey/JourneyRail.tsx");
-    expect(rail).toContain("const folding = foldCompleted && completedCount > 0 && completedCount < steps.length;");
-    expect(rail).toContain("String(index + 1).padStart(2, \"0\")");
+  it("shows finished steps and optional add-ons inside Do next", () => {
+    const list = read("src/components/portal/journey/JourneyDoNext.tsx");
+    expect(list).toContain("Show completed steps");
+    expect(list).toContain("journeyAddOns(");
+    expect(list).toContain("completedStepTitles(steps)");
+    expect(list).not.toContain("bg-white");
   });
 
   it("shows the plan cards in place of the package rows, only where the loop layout is on", () => {

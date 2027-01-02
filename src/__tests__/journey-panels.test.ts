@@ -2,7 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCheckups, type CheckupResult } from "@/lib/portal/checkups";
-import { addMonthsToDayKey, optimisePanel, preventPanel } from "@/lib/portal/journey-panels";
+import {
+  addMonthsToDayKey,
+  completedStepTitles,
+  journeyAddOns,
+  optimisePanel,
+  preventPanel,
+} from "@/lib/portal/journey-panels";
 
 const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
 const START = "2026-09-01T00:00:00.000Z";
@@ -25,13 +31,16 @@ describe("addMonthsToDayKey", () => {
 });
 
 describe("optimisePanel", () => {
-  it("Health Check: locked, names what 360 adds, and links to it", () => {
+  it("Health Check: locked, in the words of the concept page", () => {
     const panel = optimisePanel({ planTier: "HEALTH_CHECK", actionPlanServices: ["Doctor Consult"] })!;
     expect(panel.locked).toBe(true);
     expect(panel.eyebrow).toBe("03 · Optimise · In 360");
-    expect(panel.body).toContain("your Restore action plan");
-    expect(panel.bullets).toEqual(["Body composition", "Cardio fitness", "Strength and balance"]);
-    expect(panel.actions).toEqual([{ label: "See what Sanative 360 adds", href: "/dashboard/services/sanative-360" }]);
+    expect(panel.title).toBe("12-week plan");
+    expect(panel.body).toBe(
+      "Your Health Check ends with your doctor's advice. 360 adds three more assessments and a plan built from them."
+    );
+    expect(panel.bullets).toEqual(["Strength development", "Cardiovascular conditioning", "Personalised nutrition"]);
+    expect(panel.actions).toEqual([{ label: "See what 360 adds", href: "/dashboard/services/sanative-360" }]);
   });
 
   it("360: open, named for the package, and lists what the doctor recommended", () => {
@@ -128,13 +137,49 @@ describe("Journey concept wiring", () => {
     expect(rail).toContain('{plain ? "Your care plan" : "Your Journey"}');
   });
 
-  it("puts the check-ups inside Prevent, and keeps the goals link for members without an open Optimise panel", () => {
-    const journey = read("src/components/portal/timeline/TimelineView.tsx");
-    expect(journey).toContain("{showLoop ? <JourneyStagePanels /> : null}");
-    expect(journey).toContain('showLoop && (!loop?.planTier || loop.planTier === "HEALTH_CHECK")');
-    expect(journey).not.toContain("JourneyCheckups");
+  it("lists check-ups inside Prevent only for a package with more than one", () => {
     const panels = read("src/components/portal/journey/JourneyStagePanels.tsx");
+    expect(panels).toContain("checkups && checkups.checkups.length > 1");
     expect(panels).toContain('useApi<{ checkups: Checkups }>("/api/portal/checkups")');
     expect(panels).not.toContain("bg-white");
+    expect(read("src/components/portal/timeline/TimelineView.tsx")).not.toContain("JourneyCheckups");
+  });
+
+  it("draws a locked stage with dashed lines on the page background", () => {
+    const panels = read("src/components/portal/journey/JourneyStagePanels.tsx");
+    expect(panels).toContain('panel.locked ? "border-dashed border-muted-foreground/60 bg-transparent" : "border-border bg-card"');
+  });
+});
+
+describe("Do next extras", () => {
+  const services = [
+    { id: "nutrition-consult", name: "Nutrition Consult", priceLabel: "$249", paid: false },
+    { id: "dexa-scan", name: "DEXA Body Composition & Bone Density Scan", priceLabel: "$279", paid: true },
+    { id: "doctor-consult", name: "Doctor Consult", priceLabel: "$199", paid: false },
+  ];
+
+  it("offers unpaid action plan services as optional add-ons, with their price", () => {
+    expect(journeyAddOns(services, [])).toEqual([
+      { id: "nutrition-consult", title: "Nutrition Consult", detail: "Optional add-on · $249", href: "/dashboard/journey#action-plan", actionLabel: "Add" },
+      { id: "doctor-consult", title: "Doctor Consult", detail: "Optional add-on · $199", href: "/dashboard/journey#action-plan", actionLabel: "Add" },
+    ]);
+  });
+
+  it("leaves out a paid service, and one that already has a task in the list", () => {
+    expect(journeyAddOns(services, ["Book your Doctor Consult"]).map((item) => item.id)).toEqual(["nutrition-consult"]);
+    expect(journeyAddOns([services[1]], [])).toEqual([]);
+  });
+
+  it("lists finished steps in order, and leaves out skipped ones", () => {
+    const steps = [
+      { id: "a", title: "Onboarding", state: "DONE" },
+      { id: "b", title: "Meet your doctor", state: "SKIPPED" },
+      { id: "c", title: "Complete blood draw", state: "DONE" },
+      { id: "d", title: "Doctor consultation", state: "CURRENT" },
+    ];
+    expect(completedStepTitles(steps)).toEqual([
+      { id: "a", title: "Onboarding" },
+      { id: "c", title: "Complete blood draw" },
+    ]);
   });
 });

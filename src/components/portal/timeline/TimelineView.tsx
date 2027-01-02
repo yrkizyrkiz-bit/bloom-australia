@@ -36,7 +36,8 @@ import {
 } from "@/lib/portal/timeline";
 import { TIMELINE_KIND_ICON, TIMELINE_STATE_CLASS } from "./timeline-style";
 import { JourneyRail } from "@/components/portal/journey/JourneyRail";
-import { JourneyStagePanels } from "@/components/portal/journey/JourneyStagePanels";
+import { JourneyOptimisePanel, JourneyPreventPanel } from "@/components/portal/journey/JourneyStagePanels";
+import { Collapsible } from "@/components/portal/common/Collapsible";
 import { JourneyDoNext } from "@/components/portal/journey/JourneyDoNext";
 import { LoopStrip } from "@/components/portal/loop/LoopStrip";
 import { actionPlanName, loopStripView } from "@/lib/portal/loop-view";
@@ -123,60 +124,81 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
     </>
   );
 
+  const careRail = journeyData?.journey ? (
+    <JourneyRail
+      steps={journeyData.journey.steps}
+      actionPlanTitle={loop?.planTier ? actionPlanName(loop.planTier) : undefined}
+      plain={showLoop}
+      showHeading={!showLoop}
+      onRescheduled={() => void refetchJourney()}
+    />
+  ) : null;
+
+  // Loop layout: the approved concept page. Heading, loop strip, "Do next" beside the
+  // Optimise panel, the Prevent panel across the page, then the folded sections.
+  if (showLoop) {
+    const hasBookedVisit = Boolean(journeyData?.journey?.steps.some((step) => step.visit?.bookingId));
+    return (
+      <div className="space-y-6">
+        <header>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+            03 · Optimise <span className="ml-3">04 · Prevent</span>
+          </p>
+          <h1 className="mt-2 font-serif text-4xl tracking-tight text-foreground sm:text-5xl">Journey</h1>
+          <p className="mt-2 text-base text-muted-foreground sm:text-lg">
+            What to do, in order, and when we measure again.
+          </p>
+        </header>
+
+        {loop ? <LoopStrip stages={loopStripView(loop)} /> : null}
+
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <JourneyDoNext />
+          <JourneyOptimisePanel />
+        </div>
+
+        <JourneyPreventPanel />
+
+        {careRail ? (
+          // Open when a visit is booked, so its video link and reschedule control are in view.
+          <Collapsible
+            title="Your care plan"
+            description="The steps your care team has set, in order."
+            defaultOpen={hasBookedVisit}
+          >
+            {careRail}
+          </Collapsible>
+        ) : null}
+
+        {view === "now" ? (
+          <Collapsible title="Appointments and history" description="Every appointment, test and result in date order.">
+            {datedList}
+          </Collapsible>
+        ) : (
+          datedList
+        )}
+
+        <p>
+          <Link
+            href={MEMBER_ROUTES.plans}
+            className="text-sm font-semibold text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]"
+          >
+            Open your goals
+          </Link>
+        </p>
+
+        <EventDrawer event={openEvent} hasHealth={hasHealth} onClose={close} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <PortalPageHeader
-        title="Health Journey"
-        description={showLoop ? "What to do, in order, and when we measure again." : DESCRIPTION}
-      />
+      <PortalPageHeader title="Health Journey" description={DESCRIPTION} />
 
-      {loop ? <LoopStrip stages={loopStripView(loop)} /> : null}
+      {careRail}
 
-      {showLoop ? <JourneyDoNext /> : null}
-
-      {journeyData?.journey ? (
-        <JourneyRail
-          steps={journeyData.journey.steps}
-          actionPlanTitle={loop?.planTier ? actionPlanName(loop.planTier) : undefined}
-          foldCompleted={showLoop}
-          plain={showLoop}
-          onRescheduled={() => void refetchJourney()}
-        />
-      ) : null}
-
-      {showLoop ? <JourneyStagePanels /> : null}
-
-      {/* Sanative 360 and 360 plus reach their goals from the Optimise panel. */}
-      {showLoop && (!loop?.planTier || loop.planTier === "HEALTH_CHECK") ? (
-        <Link
-          href={MEMBER_ROUTES.plans}
-          className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-5 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]"
-        >
-          <span>
-            <span className="block font-serif text-xl text-foreground">Your goals</span>
-            <span className="mt-1 block text-sm text-muted-foreground">Targets set with your care team, and how you are tracking.</span>
-          </span>
-          <span className="shrink-0 text-sm font-medium text-primary">Open goals</span>
-        </Link>
-      ) : null}
-
-      {showLoop && view === "now" ? (
-        <details className="group rounded-xl border border-border bg-card">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-5 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]">
-            <span>
-              <span className="block font-serif text-xl text-foreground">Appointments and history</span>
-              <span className="mt-1 block text-sm text-muted-foreground">
-                Every appointment, test and result in date order.
-              </span>
-            </span>
-            <span className="shrink-0 text-sm font-medium text-primary group-open:hidden">Open</span>
-            <span className="hidden shrink-0 text-sm font-medium text-primary group-open:inline">Close</span>
-          </summary>
-          <div className="space-y-6 border-t border-border p-5">{datedList}</div>
-        </details>
-      ) : (
-        datedList
-      )}
+      {datedList}
 
       <EventDrawer
         event={openEvent}
