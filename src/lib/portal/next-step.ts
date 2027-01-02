@@ -3,7 +3,9 @@
  *
  * Pure logic. It does not create tasks: it takes the tasks Home already
  * builds (care journey steps, clinic bookings, the renewal reminder) and puts
- * them in order of priority. Nothing is added and nothing is dropped.
+ * them in order of priority. Nothing is added. One row is folded away: the
+ * paid "Book your Doctor Consult" row, while the care plan is already asking
+ * the member to book a doctor consultation on the same page.
  */
 import type { PlanTask } from "@/lib/portal/care-journey";
 import type { LoopStageId } from "@/lib/portal/plan-level";
@@ -102,6 +104,18 @@ export type NextSteps = {
   others: NextStep[];
 };
 
+/** The paid Clinic consult row. It opens the same booking page as the care plan's consult step. */
+export const CLINIC_DOCTOR_BOOK_ID = "doctor-consult-book";
+
+/** True when a care plan task is already asking the member to book a doctor consultation at this address. */
+function journeyAsksToBookDoctorAt(input: NextStepInput, href: string | null | undefined): boolean {
+  if (!href) return false;
+  return input.journeyTasks.some((task) => {
+    const stepType = input.journeyStepTypes[task.id];
+    return Boolean(stepType && DOCTOR_STEP_TYPES.has(stepType)) && !task.bookingId && task.href === href;
+  });
+}
+
 export function orderNextSteps(input: NextStepInput): NextSteps {
   const seen = new Set<string>();
   const all: NextStep[] = [];
@@ -112,7 +126,11 @@ export function orderNextSteps(input: NextStepInput): NextSteps {
     all.push({ ...task, kind: classifyNextStep(task, source, stepType) });
   };
   for (const task of input.journeyTasks) add(task, "journey");
-  for (const task of input.clinicTasks) add(task, "clinic");
+  for (const task of input.clinicTasks) {
+    // One ask, one row: both would send the member to the same booking page.
+    if (task.id === CLINIC_DOCTOR_BOOK_ID && journeyAsksToBookDoctorAt(input, task.href)) continue;
+    add(task, "clinic");
+  }
   if (input.renewTask) add(input.renewTask, "renew");
 
   const order = doctorComesFirst(input.currentStage, input.promptReviewCount) ? DOCTOR_FIRST : JOURNEY_FIRST;

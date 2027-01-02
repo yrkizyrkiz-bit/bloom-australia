@@ -29,9 +29,16 @@ const REPORTS_TAB_LABEL: Record<string, string> = {
   vald: "Strength and balance report",
 };
 
-/** Health tabs with loop names. The same tabs, ids and addresses come back; only labels differ. */
+/**
+ * Health tabs for the loop layout: plain names, and no Organs tab, because
+ * organs are a section of the Discover page. Ids and addresses do not change,
+ * and the Organs pages stay reachable by their own addresses.
+ */
 export function loopHealthTabs<T extends { id: string; label: string }>(tabs: readonly T[], loopLayout: boolean): T[] {
-  return tabs.map((tab) => (loopLayout && HEALTH_TAB_LABEL[tab.id] ? { ...tab, label: HEALTH_TAB_LABEL[tab.id] } : tab));
+  if (!loopLayout) return [...tabs];
+  return tabs
+    .filter((tab) => tab.id !== "organs")
+    .map((tab) => (HEALTH_TAB_LABEL[tab.id] ? { ...tab, label: HEALTH_TAB_LABEL[tab.id] } : tab));
 }
 
 /** Insights tabs with loop names. */
@@ -255,4 +262,60 @@ export function notMeasuredCopy(id: PhysicalAssessmentId, planTier: PlanTier | n
     href: servicePath(planTierServiceId("SANATIVE_360")),
     label: `See what ${plan} adds`,
   };
+}
+
+/** Blood result groups that are organs. Everything else is "more from your blood test". */
+export const ORGAN_SYSTEM_KEYS: readonly string[] = ["heart", "liver", "kidney", "thyroid", "metabolism", "hormones"];
+
+/** What the Discover page needs from one blood result group. The shared summary supplies it. */
+export type BodySystemInput = {
+  key: string;
+  name: string;
+  score: number | null;
+  tested: number;
+  optimal: number;
+  suboptimal: number;
+  outOfRange: number;
+};
+
+export type BodySystemCard = {
+  key: string;
+  name: string;
+  /** Score out of 100 from the shared summary, or null until a result can be classified. */
+  score: number | null;
+  /** For example "9 of 13 optimal", or "Not tested yet". */
+  countLabel: string;
+  /** The least favourable status among this group's results. Null when nothing is tested. */
+  status: "optimal" | "suboptimal" | "out_of_range" | null;
+};
+
+/** One card: its score, how many results are optimal, and the least favourable status present. */
+export function bodySystemCard(system: BodySystemInput): BodySystemCard {
+  const status =
+    system.tested === 0
+      ? null
+      : system.outOfRange > 0
+        ? "out_of_range"
+        : system.suboptimal > 0
+          ? "suboptimal"
+          : system.optimal > 0
+            ? "optimal"
+            : null;
+  return {
+    key: system.key,
+    name: system.name,
+    score: system.tested > 0 ? system.score : null,
+    countLabel: system.tested > 0 ? `${system.optimal} of ${system.tested} optimal` : "Not tested yet",
+    status,
+  };
+}
+
+/** Split the blood result groups into organs and the rest, each in the order given. */
+export function splitBodySystems(systems: readonly BodySystemInput[]): { organs: BodySystemCard[]; more: BodySystemCard[] } {
+  const organs: BodySystemCard[] = [];
+  const more: BodySystemCard[] = [];
+  for (const system of systems) {
+    (ORGAN_SYSTEM_KEYS.includes(system.key) ? organs : more).push(bodySystemCard(system));
+  }
+  return { organs, more };
 }

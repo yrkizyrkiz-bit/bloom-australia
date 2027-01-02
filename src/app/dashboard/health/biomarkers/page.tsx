@@ -1,7 +1,11 @@
 "use client";
 
 import { Suspense, useCallback, useState, useMemo, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useLoopLayout } from "@/hooks/useLoopLayout";
+import { DiscoverSystems } from "@/components/portal/health/DiscoverSystems";
+import { MEMBER_ROUTES } from "@/lib/portal/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useBiomarkerResults } from "@/hooks/useApi";
 import { BiomarkerCard } from "@/components/dashboard/BiomarkerCard";
@@ -101,6 +105,12 @@ function BiomarkersPageContent() {
   const { markerId: markerParam, openMarker, closeMarker } = useMarkerParam();
   const openMarkerId = parseMarkerParam(markerParam);
   const [layoutMode, setLayoutMode] = useState<"list" | "cards">("list");
+  const loopLayout = useLoopLayout();
+  const [showEveryResult, setShowEveryResult] = useState(false);
+  // A link straight to the result list (#biomarker-results) opens the list.
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#biomarker-results") setShowEveryResult(true);
+  }, []);
   const [visibleGroupCount, setVisibleGroupCount] = useState(3);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const [rawHistoryByMarker, setRawHistoryByMarker] = useState<Record<string, BiomarkerResult[]>>({});
@@ -466,6 +476,10 @@ function BiomarkersPageContent() {
 
   const hasActiveFilters = searchQuery || selectedCategory || statusFilter !== "all";
 
+  // Loop layout: the page opens on the summary, organs and groups. The full
+  // marker list shows once the member opens a group, filters, or asks for it.
+  const showResultList = !loopLayout || Boolean(hasActiveFilters) || showEveryResult;
+
   // Reveal more categories as the member scrolls down the full list.
   const showAllCategories = Boolean(hasActiveFilters);
   const displayedGroups = useMemo(
@@ -513,6 +527,14 @@ function BiomarkersPageContent() {
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* Header */}
+      {loopLayout ? (
+        <div>
+          <h2 className="font-serif text-xl text-foreground">Blood results</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {counts.tested} of {counts.totalInPanel} markers tested
+          </p>
+        </div>
+      ) : (
       <div>
         <h1 className="text-2xl sm:text-3xl font-serif text-foreground">
           Biomarkers
@@ -521,6 +543,7 @@ function BiomarkersPageContent() {
           View and explore {counts.totalInPanel} biomarkers across {visibleCategories.length} health categories
         </p>
       </div>
+      )}
 
       <BiomarkerSummaryCard
         tested={counts.tested}
@@ -531,6 +554,7 @@ function BiomarkersPageContent() {
         showViewAll={false}
       />
 
+      {showResultList ? (
       <div className="sm:hidden" data-biomarker-search="mobile">
         <BiomarkerSearchField
           value={searchQuery}
@@ -540,8 +564,20 @@ function BiomarkersPageContent() {
           }}
         />
       </div>
+      ) : null}
 
-      {categoryCards.length > 0 ? (
+      {loopLayout && categoryCards.length > 0 ? (
+        <>
+          <DiscoverSystems systems={categoryCards} activeKey={selectedCategory} onOpen={openCategory} />
+          {showResultList ? null : (
+            <div>
+              <Button type="button" variant="outline" className="rounded-full" onClick={() => setShowEveryResult(true)}>
+                View every result
+              </Button>
+            </div>
+          )}
+        </>
+      ) : categoryCards.length > 0 ? (
         <div>
           <h2 className="mb-4 text-xl font-serif text-foreground">Categories</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -564,6 +600,8 @@ function BiomarkersPageContent() {
         </div>
       ) : null}
 
+      {showResultList ? (
+      <>
       {/* Filters — deep-linked from dashboard category cards */}
       <div id="biomarker-results" ref={resultsFilterRef} className="scroll-mt-24 space-y-4">
       {/* Filters */}
@@ -792,6 +830,22 @@ function BiomarkersPageContent() {
           </CardContent>
         </Card>
       )}
+      </>
+      ) : null}
+
+      {loopLayout ? (
+        <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="font-serif text-xl text-foreground">Records</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Original lab, scan and test reports, ready to download or share with your GP.
+            </p>
+          </div>
+          <Button asChild variant="outline" className="shrink-0 rounded-full">
+            <Link href={MEMBER_ROUTES.records}>Open records</Link>
+          </Button>
+        </section>
+      ) : null}
 
       {/* Biomarker Detail Dialog */}
       <BiomarkerDetailDialog

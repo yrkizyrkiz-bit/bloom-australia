@@ -88,9 +88,9 @@ describe("orderNextSteps", () => {
         promptReviewCount: 2,
       })
     );
+    // The paid consult row is folded into the care plan's consult: both open the same booking page.
     expect(ids(result)).toEqual([
       "step-consult",
-      "doctor-consult-book",
       "step-insights",
       "dexa-book",
       "nutrition-consult-arrange",
@@ -128,7 +128,7 @@ describe("orderNextSteps", () => {
     expect(result.others.map((item) => item.id)).toEqual(["vo2-review"]);
   });
 
-  it("keeps every task exactly once", () => {
+  it("keeps every task exactly once, and folds only the doubled doctor booking", () => {
     const result = orderNextSteps(
       input({
         journeyTasks: [INSIGHTS, CONSULT],
@@ -138,8 +138,8 @@ describe("orderNextSteps", () => {
       })
     );
     const all = ids(result);
-    expect(all).toHaveLength(5);
-    expect(new Set(all).size).toBe(5);
+    expect(all).toEqual(["step-consult", "step-insights", "membership-renew", "dexa-book"]);
+    expect(new Set(all).size).toBe(all.length);
   });
 
   it("returns nothing when there is nothing to do", () => {

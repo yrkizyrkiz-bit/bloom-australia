@@ -41,6 +41,7 @@ import {
   type UpgradeOffer,
 } from "@/lib/portal/loop-view";
 import type { MemberLoop } from "@/lib/portal/member-loop";
+import { PLAN_TIER_LABEL } from "@/lib/portal/plan-level";
 import { orderNextSteps, type NextStep } from "@/lib/portal/next-step";
 import { applyLeadOverride, type LeadKey } from "@/lib/portal/next-step-override";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
@@ -221,7 +222,7 @@ export function OverviewLead({
     return { advice, tasks };
   }, [dexaStatus, dexaResultsViewed, doctorConsultStatus, firstName, healthCheckStatus, journeyLoading, nutritionConsultStatus, steps, vo2Status, vo2ResultsViewed]);
 
-  // Loop layout: the same tasks as Coming up, put in order of priority. Nothing is added or dropped.
+  // Loop layout: the same tasks as Coming up, put in order of priority. Nothing is added.
   const nextSteps = useMemo(() => {
     const clinicTasks = clinicComingUpTasks(dexaStatus, vo2Status, {
       dexaResultsViewed: dexaResultsViewed !== false,
@@ -257,7 +258,17 @@ export function OverviewLead({
       : null;
   return (
     <div className="space-y-5">
-      <h1 className="font-serif text-3xl tracking-tight text-[#34412f] sm:text-4xl">Hello, {firstName}</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1 className="font-serif text-3xl tracking-tight text-[#34412f] sm:text-4xl">Hello, {firstName}</h1>
+        {loopOn && loop?.planTier ? (
+          <Link
+            href={MEMBER_ROUTES.services}
+            className="rounded-full text-sm font-medium text-[#34412f] underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]"
+          >
+            Your plan: {PLAN_TIER_LABEL[loop.planTier]}
+          </Link>
+        ) : null}
+      </div>
 
       {loopOn && loop ? <LoopStrip stages={loopStripView(loop)} dark={dark} /> : null}
 
@@ -266,7 +277,7 @@ export function OverviewLead({
           {loopOn ? (
             <LoopNextStepCard
               lead={nextSteps.lead}
-              others={nextSteps.others}
+              others={[]}
               fromDoctor={nextSteps.overridden}
               loading={journeyLoading}
               style={style}
@@ -335,6 +346,8 @@ export function OverviewLead({
             </section>
           )}
 
+          {/* Loop layout: results are reached from Health, so the shortcuts are left out. */}
+          {loopOn ? null : (
           <section aria-label="My Results" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {RESULT_CARDS.map((card) => (
               <Link
@@ -378,6 +391,7 @@ export function OverviewLead({
               </Link>
             ))}
           </section>
+          )}
         </div>
 
         <div className="flex h-full min-w-0 flex-col gap-4 md:gap-5">
@@ -406,6 +420,8 @@ export function OverviewLead({
             />
           </div>
 
+          {/* Loop layout: organ scores live on Health, under Discover. */}
+          {loopOn ? null : (
           <section
             className={cn(
               "relative flex flex-1 flex-col overflow-hidden rounded-[28px] p-4 sm:p-5",
@@ -483,11 +499,18 @@ export function OverviewLead({
               })}
             </div>
           </section>
+          )}
         </div>
       </div>
 
       {offer ? <LoopUpgradeCard offer={offer} style={style} shadow={cardShadow} /> : null}
 
+      {loopOn ? (
+        <>
+          <LoopAlsoWaiting others={nextSteps.others} loading={journeyLoading} style={style} onOpen={onOpenTask} />
+          <LoopCareTeamCard style={style} shadow={cardShadow} />
+        </>
+      ) : (
       <div className="grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
         <HomeGeorgeCard
           label={loopOn ? actionPlanName(loop?.planTier) : "Action plan"}
@@ -512,7 +535,66 @@ export function OverviewLead({
           }))}
         />
       </div>
+      )}
     </div>
+  );
+}
+
+/** Loop layout: everything else that is waiting, under the one next step. */
+function LoopAlsoWaiting({
+  others,
+  loading,
+  style,
+  onOpen,
+}: {
+  others: NextStep[];
+  loading: boolean;
+  style: OverviewStyle;
+  onOpen: (task: PlanTask) => void;
+}) {
+  if (loading || others.length === 0) return null;
+  const dark = style === "dark";
+  return (
+    <section aria-label="Also waiting">
+      <h2 className={cn("text-sm font-medium", dark ? "text-[#3DDBC8]" : "text-[#5c7a52]")}>Also waiting</h2>
+      <ul className="mt-2 grid gap-1.5 md:grid-cols-2">
+        {others.map((task) => (
+          <li key={task.id}>
+            <PlanTaskRow task={task} style={style} onOpen={() => onOpen(task)} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Loop layout: one way to reach the care team, at the foot of Home. */
+function LoopCareTeamCard({ style, shadow }: { style: OverviewStyle; shadow: string }) {
+  const dark = style === "dark";
+  return (
+    <section
+      className={cn(
+        "flex flex-col gap-3 rounded-[28px] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6",
+        shadow,
+        dark ? "border border-white/15 bg-[#141414] text-white" : "border border-[#e6ebe3] bg-[#e6ebe3] text-[#2c3628]"
+      )}
+    >
+      <div className="min-w-0">
+        <h2 className="font-serif text-xl leading-tight">A question about your results?</h2>
+        <p className={cn("mt-1 text-sm", dark ? "text-white/80" : "text-[#3e473a]")}>
+          Your care team replies here in the portal.
+        </p>
+      </div>
+      <Link
+        href={MEMBER_ROUTES.careTeam}
+        className={cn(
+          "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]",
+          dark ? "bg-[#ffffff] text-[#141414]" : "bg-[#34412f] text-white"
+        )}
+      >
+        Message care team
+      </Link>
+    </section>
   );
 }
 

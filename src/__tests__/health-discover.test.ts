@@ -4,10 +4,14 @@ import { describe, expect, it } from "vitest";
 import type { DexaFulfilmentStatus } from "@/lib/dexa/fulfilment-shared";
 import {
   assessmentPageTitle,
+  ORGAN_SYSTEM_KEYS,
+  bodySystemCard,
   discoverAssessments,
   loopHealthTabs,
   loopReportsTabs,
   notMeasuredCopy,
+  splitBodySystems,
+  type BodySystemInput,
   type DiscoverInput,
 } from "@/lib/portal/health-discover";
 import { HEALTH_TABS, REPORTS_TABS } from "@/lib/portal/navigation";
@@ -57,18 +61,18 @@ const cards = (input: Partial<DiscoverInput>) => discoverAssessments({ ...BASE, 
 const byId = (input: Partial<DiscoverInput>, id: string) => cards(input).find((card) => card.id === id)!;
 
 describe("loop names for tabs and pages", () => {
-  it("renames the three physical tabs only, and keeps every id and address", () => {
+  it("renames the three physical tabs, drops the Organs tab, and keeps every other id and address", () => {
     const tabs = loopHealthTabs(HEALTH_TABS, true);
     expect(tabs.map((tab) => tab.label)).toEqual([
       "Biomarkers",
-      "Organs",
       "Body composition",
       "Cardio fitness",
       "Strength and balance",
       "Records",
     ]);
-    expect(tabs.map((tab) => tab.id)).toEqual(HEALTH_TABS.map((tab) => tab.id));
-    expect(tabs.map((tab) => tab.href)).toEqual(HEALTH_TABS.map((tab) => tab.href));
+    const kept = HEALTH_TABS.filter((tab) => tab.id !== "organs");
+    expect(tabs.map((tab) => tab.id)).toEqual(kept.map((tab) => tab.id));
+    expect(tabs.map((tab) => tab.href)).toEqual(kept.map((tab) => tab.href));
   });
 
   it("renames the three report tabs the same way", () => {
@@ -247,5 +251,84 @@ describe("health discover wiring", () => {
     expect(source.match(/state: "published"/g)?.length).toBe(3);
     expect(source.match(/where: \{ userId, /g)?.length).toBe(3);
     expect(source).not.toMatch(/export async function (POST|PUT|PATCH|DELETE)/);
+  });
+});
+
+describe("organs and body systems", () => {
+  const system = (key: string, name: string, counts: Partial<BodySystemInput> = {}): BodySystemInput => ({
+    key,
+    name,
+    score: 80,
+    tested: 10,
+    optimal: 10,
+    suboptimal: 0,
+    outOfRange: 0,
+    ...counts,
+  });
+
+  it("treats heart, liver, kidney, thyroid, metabolic and hormones as organs", () => {
+    expect([...ORGAN_SYSTEM_KEYS]).toEqual(["heart", "liver", "kidney", "thyroid", "metabolism", "hormones"]);
+  });
+
+  it("splits the groups into organs and the rest, keeping the order given", () => {
+    const { organs, more } = splitBodySystems([
+      system("heart", "Heart Health"),
+      system("nutrients", "Nutrients"),
+      system("liver", "Liver Function"),
+      system("blood", "Complete Blood Count"),
+      system("inflammation", "Inflammation & Stress"),
+      system("metabolism", "Metabolic"),
+    ]);
+    expect(organs.map((card) => card.key)).toEqual(["heart", "liver", "metabolism"]);
+    expect(more.map((card) => card.key)).toEqual(["nutrients", "blood", "inflammation"]);
+  });
+
+  it("shows the least favourable status in the group", () => {
+    expect(bodySystemCard(system("heart", "Heart", { optimal: 8, suboptimal: 5, tested: 13 })).status).toBe("suboptimal");
+    expect(bodySystemCard(system("blood", "Blood", { optimal: 12, suboptimal: 2, outOfRange: 6, tested: 20 })).status).toBe("out_of_range");
+    expect(bodySystemCard(system("liver", "Liver", { optimal: 13, tested: 13 })).status).toBe("optimal");
+  });
+
+  it("counts optimal results out of those tested, with the score the summary gives", () => {
+    const card = bodySystemCard(system("heart", "Heart Health", { score: 76, optimal: 8, suboptimal: 5, tested: 13 }));
+    expect(card.countLabel).toBe("8 of 13 optimal");
+    expect(card.score).toBe(76);
+  });
+
+  it("shows no score and no status for a group with nothing tested", () => {
+    const card = bodySystemCard(system("hormones", "Hormones", { score: 50, tested: 0, optimal: 0 }));
+    expect(card).toEqual({ key: "hormones", name: "Hormones", score: null, countLabel: "Not tested yet", status: null });
+  });
+});
+
+describe("Health layout wiring", () => {
+  const page = read("src/app/dashboard/health/biomarkers/page.tsx");
+
+  it("opens on organs and groups, and shows the marker list only when asked", () => {
+    expect(page).toContain("const showResultList = !loopLayout || Boolean(hasActiveFilters) || showEveryResult;");
+    expect(page).toContain("<DiscoverSystems systems={categoryCards} activeKey={selectedCategory} onOpen={openCategory} />");
+    expect(page).toContain("View every result");
+    expect(page).toContain('window.location.hash === "#biomarker-results") setShowEveryResult(true)');
+  });
+
+  it("takes organ scores and counts from the shared summary, not from a second scoring method", () => {
+    const systems = read("src/components/portal/health/DiscoverSystems.tsx");
+    expect(systems).not.toContain("healthTestScoring");
+    expect(systems).not.toContain("bg-white");
+    expect(page).toContain("score: category.score,");
+  });
+
+  it("keeps today's page for the switch-off branch", () => {
+    for (const text of ["Biomarkers", "View and explore", "Categories", "<CategoryCard"]) {
+      expect(page, text).toContain(text);
+    }
+  });
+
+  it("keeps the marker drawer outside the folded list, so a marker link always opens", () => {
+    expect(page.indexOf("<BiomarkerDetailDialog")).toBeGreaterThan(page.lastIndexOf(") : null}"));
+  });
+
+  it("gives Health one page heading on the Discover header", () => {
+    expect(read("src/components/portal/health/DiscoverHeader.tsx")).toContain(">Health</h1>");
   });
 });

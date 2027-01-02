@@ -44,6 +44,7 @@ export function DiscoverHeader() {
     <section aria-label="Discover" className="space-y-3">
       <div>
         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">01 · Discover</p>
+        <h1 className="mt-1 font-serif text-2xl text-foreground sm:text-3xl">Health</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground sm:text-base">
           Everything we measured, in one place. For what it means, open{" "}
           <Link href={MEMBER_ROUTES.reports} className="font-medium text-primary underline underline-offset-2">
