@@ -228,6 +228,14 @@ describe("health discover wiring", () => {
     expect(source).toContain("const show = loopLayout && onLanding &&");
     expect(source).toContain('show ? "/api/portal/health/assessments" : null');
     expect(source).not.toContain("bg-white");
+    expect(source).toContain("/images/portal/results/biomarkers.jpg");
+    expect(source).toContain("/images/portal/results/dexa.jpg");
+    expect(source).toContain("/images/portal/results/vo2.jpg");
+    expect(source).toContain("/images/portal/results/vald.jpg");
+    expect(source).toContain("#194737");
+    expect(source).toContain("#8a5a42");
+    expect(source).toContain("#1f6f68");
+    expect(source).toContain("#5c7a52");
   });
 
   it("keeps the old tab names and page titles when the loop layout is off", () => {
