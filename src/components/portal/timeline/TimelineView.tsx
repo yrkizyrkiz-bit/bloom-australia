@@ -36,6 +36,8 @@ import {
 } from "@/lib/portal/timeline";
 import { TIMELINE_KIND_ICON, TIMELINE_STATE_CLASS } from "./timeline-style";
 import { JourneyRail } from "@/components/portal/journey/JourneyRail";
+import { JourneyCheckups } from "@/components/portal/journey/JourneyCheckups";
+import { JourneyDoNext } from "@/components/portal/journey/JourneyDoNext";
 import { LoopStrip } from "@/components/portal/loop/LoopStrip";
 import { actionPlanName, loopStripView } from "@/lib/portal/loop-view";
 import type { MemberLoop } from "@/lib/portal/member-loop";
@@ -92,33 +94,9 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
 
   const nowCount = timeline.counts.action + timeline.counts.upcoming;
 
-  return (
-    <div className="space-y-6">
-      <PortalPageHeader title="Health Journey" description={DESCRIPTION} />
-
-      {loop ? <LoopStrip stages={loopStripView(loop)} /> : null}
-
-      {journeyData?.journey ? (
-        <JourneyRail
-          steps={journeyData.journey.steps}
-          actionPlanTitle={loop?.planTier ? actionPlanName(loop.planTier) : undefined}
-          onRescheduled={() => void refetchJourney()}
-        />
-      ) : null}
-
-      {showLoop ? (
-        <Link
-          href={MEMBER_ROUTES.plans}
-          className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-5 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]"
-        >
-          <span>
-            <span className="block font-serif text-xl text-foreground">Your goals</span>
-            <span className="mt-1 block text-sm text-muted-foreground">Targets set with your care team, and how you are tracking.</span>
-          </span>
-          <span className="shrink-0 text-sm font-medium text-primary">Open goals</span>
-        </Link>
-      ) : null}
-
+  // The dated list of appointments and results. Loop layout: it sits under "Do next", folded on the Now view.
+  const datedList = (
+    <>
       <nav aria-label="Health Journey" className="border-b border-border">
         <ul className="flex gap-6">
           <TimelineTab href={MEMBER_ROUTES.timeline} active={view === "now"} label="Now" count={nowCount} />
@@ -141,6 +119,61 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
         <p className="text-xs text-muted-foreground">
           Times are shown in {timeline.timezonePlace} time.
         </p>
+      )}
+    </>
+  );
+
+  return (
+    <div className="space-y-6">
+      <PortalPageHeader
+        title="Health Journey"
+        description={showLoop ? "What to do, in order, and when we measure again." : DESCRIPTION}
+      />
+
+      {loop ? <LoopStrip stages={loopStripView(loop)} /> : null}
+
+      {showLoop ? <JourneyDoNext /> : null}
+
+      {journeyData?.journey ? (
+        <JourneyRail
+          steps={journeyData.journey.steps}
+          actionPlanTitle={loop?.planTier ? actionPlanName(loop.planTier) : undefined}
+          foldCompleted={showLoop}
+          onRescheduled={() => void refetchJourney()}
+        />
+      ) : null}
+
+      {showLoop ? <JourneyCheckups /> : null}
+
+      {showLoop ? (
+        <Link
+          href={MEMBER_ROUTES.plans}
+          className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-5 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]"
+        >
+          <span>
+            <span className="block font-serif text-xl text-foreground">Your goals</span>
+            <span className="mt-1 block text-sm text-muted-foreground">Targets set with your care team, and how you are tracking.</span>
+          </span>
+          <span className="shrink-0 text-sm font-medium text-primary">Open goals</span>
+        </Link>
+      ) : null}
+
+      {showLoop && view === "now" ? (
+        <details className="group rounded-xl border border-border bg-card">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-5 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]">
+            <span>
+              <span className="block font-serif text-xl text-foreground">Appointments and history</span>
+              <span className="mt-1 block text-sm text-muted-foreground">
+                Every appointment, test and result in date order.
+              </span>
+            </span>
+            <span className="shrink-0 text-sm font-medium text-primary group-open:hidden">Open</span>
+            <span className="hidden shrink-0 text-sm font-medium text-primary group-open:inline">Close</span>
+          </summary>
+          <div className="space-y-6 border-t border-border p-5">{datedList}</div>
+        </details>
+      ) : (
+        datedList
       )}
 
       <EventDrawer

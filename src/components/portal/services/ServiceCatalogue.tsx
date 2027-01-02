@@ -18,7 +18,11 @@ import {
   type ServiceFilter,
   type ServiceOffering,
 } from "@/lib/portal/service-catalogue";
+import { useLoopLayout } from "@/hooks/useLoopLayout";
 import { usePortalContext } from "@/hooks/usePortalContext";
+import { usePortalHome } from "@/hooks/usePortalHome";
+import { hasPortalFeature } from "@/components/portal/ProgramFeatureGate";
+import { PlanCards } from "@/components/portal/clinic/PlanCards";
 import { useApi } from "@/hooks/useApi";
 import { cn } from "@/lib/utils";
 import { CatalogueIcon, CatalogueRow } from "@/components/portal/services/CatalogueRow";
@@ -37,7 +41,13 @@ export function ServiceCatalogue() {
   const virginActiveMember = Boolean(portal?.virginActiveMember);
   const openId = serviceIdFromPath(pathname);
   const openService = serviceById(openId);
-  const visible = filterServices(SERVICE_CATALOGUE, category, query);
+  // Loop layout: the three packages are shown as "Your plan" above the list, so the list holds single services.
+  const loopLayout = useLoopLayout();
+  const { data: home } = usePortalHome();
+  const showPlanCards = loopLayout && Boolean(portal) && hasPortalFeature(portal, "biomarkerResults") && Boolean(home);
+  const visible = filterServices(SERVICE_CATALOGUE, category, query).filter(
+    (service) => !(showPlanCards && service.category === "packages")
+  );
   const { data: healthCheckStatus, isLoading: healthCheckStatusLoading } = useApi<{
     status: HealthCheckMembershipStatus;
   }>("/api/portal/health-check/status");
@@ -65,9 +75,20 @@ export function ServiceCatalogue() {
       </h1>
       <p className="mt-2 text-[#5c7a52]">Health packages, consults, scans, nutrition sessions and membership programs.</p>
 
+      {showPlanCards ? (
+        <>
+          <PlanCards
+            currentTier={home?.loop?.planTier ?? null}
+            virginActiveMember={virginActiveMember}
+            onRememberScroll={rememberScroll}
+          />
+          <h2 className="mt-8 font-serif text-xl text-foreground">Or add one service</h2>
+        </>
+      ) : null}
+
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter services">
-          {SERVICE_FILTERS.map((filter) => {
+          {SERVICE_FILTERS.filter((filter) => !(showPlanCards && filter.id === "packages")).map((filter) => {
             const active = filter.id === category;
             return (
               <button

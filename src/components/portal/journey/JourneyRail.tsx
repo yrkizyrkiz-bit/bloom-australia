@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { stepStateLabel, type CareJourneyStepView } from "@/lib/portal/care-journey";
@@ -13,6 +16,7 @@ export function JourneyRail({
   showHeading = true,
   planHref,
   actionPlanTitle,
+  foldCompleted = false,
   onRescheduled,
 }: {
   steps: CareJourneyStepView[];
@@ -21,8 +25,13 @@ export function JourneyRail({
   planHref?: string;
   /** The member's own name for the action plan step. Replaces only the default title, never one staff wrote. */
   actionPlanTitle?: string;
+  /** Hide done and skipped steps behind a "Show completed steps" button. Step numbers do not change. */
+  foldCompleted?: boolean;
   onRescheduled?: () => void;
 }) {
+  const [showCompleted, setShowCompleted] = useState(false);
+  const completedCount = steps.filter((step) => step.state === "DONE" || step.state === "SKIPPED").length;
+  const folding = foldCompleted && completedCount > 0 && completedCount < steps.length;
   return (
     <section className="rounded-xl border border-border bg-card p-5" aria-labelledby={showHeading ? "care-journey-heading" : undefined}>
       {showHeading || showPlanLink ? (
@@ -44,8 +53,19 @@ export function JourneyRail({
           ) : null}
         </div>
       ) : null}
+      {folding ? (
+        <button
+          type="button"
+          aria-expanded={showCompleted}
+          onClick={() => setShowCompleted((value) => !value)}
+          className="mb-3 text-sm font-medium text-primary underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]"
+        >
+          {showCompleted ? "Hide completed steps" : `Show completed steps (${completedCount})`}
+        </button>
+      ) : null}
       <ol className="max-w-lg">
         {steps.map((step, index) => {
+          if (folding && !showCompleted && (step.state === "DONE" || step.state === "SKIPPED")) return null;
           const href = planHref && step.stepType === "ACTION_PLAN" && step.action.href ? planHref : step.action.href;
           const style = journeyCardStyle(index, step.state, step.stepType);
           const title =
