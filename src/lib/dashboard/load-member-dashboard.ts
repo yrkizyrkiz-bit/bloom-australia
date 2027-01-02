@@ -3,6 +3,20 @@ import prisma from "@/lib/prisma";
 import { isCatalogBiomarker } from "@/lib/catalog-biomarkers";
 
 /**
+ * Postgres `json_build_object` writes timestamps with no zone. Those values
+ * are UTC. `new Date("2026-09-03T00:00:00")` would otherwise read them as
+ * local time and move a midnight result onto the day before.
+ */
+export function utcIsoFromDashboardTimestamp(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return trimmed;
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const normalised = trimmed.includes("T") ? trimmed : trimmed.replace(" ", "T");
+  const parsed = new Date(hasZone ? trimmed : `${normalised}Z`);
+  return Number.isNaN(parsed.getTime()) ? trimmed : parsed.toISOString();
+}
+
+/**
  * One round trip for the member dashboard.
  * Netlify uses a single database connection, so the old fan-out of separate
  * Prisma reads waited on each other across the network.
@@ -229,9 +243,13 @@ export async function loadMemberDashboard(userId: string, now: Date) {
   const payload = rows[0]?.payload;
   if (!payload?.user) return null;
 
-  const biomarkerResults = (payload.biomarkerResults ?? []).filter((row) =>
-    isCatalogBiomarker(row.biomarkerId)
-  );
+  const biomarkerResults = (payload.biomarkerResults ?? [])
+    .filter((row) => isCatalogBiomarker(row.biomarkerId))
+    .map((row) => ({
+      ...row,
+      testedAt: utcIsoFromDashboardTimestamp(row.testedAt),
+      uploadedAt: utcIsoFromDashboardTimestamp(row.uploadedAt),
+    }));
 
   return {
     user: payload.user,

@@ -33,6 +33,8 @@ export type InsightFinding = {
   markers: string;
   /** Opens Health at this body system. */
   href: string;
+  /** How this compares with the previous blood test, for example "2 fewer than Thu 3 Sep 2026". Null with no earlier test. */
+  change?: string | null;
 };
 
 export type InsightFindings = {
@@ -180,4 +182,104 @@ export function reviewStatus(restore: LoopRestoreStatus | null | undefined): { s
     };
   }
   return { stage: "discussed", line: "Reviewed with your doctor." };
+}
+
+/**
+ * The day of the panel a summary describes, as the portal's day key
+ * (YYYY-MM-DD, the UTC day of the newest result). Taken from the results
+ * themselves, so two summaries of one panel always agree on the day.
+ */
+export function panelDayKey(summary: BiomarkerSummary | null | undefined): string | null {
+  if (!summary) return null;
+  let latest = "";
+  for (const marker of Object.values(summary.markers)) {
+    const day = typeof marker.testedAt === "string" ? marker.testedAt.slice(0, 10) : "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day) && day > latest) latest = day;
+  }
+  return latest || summary.panelDate;
+}
+
+function changeText(now: number, before: number, previousLabel: string): string {
+  const difference = now - before;
+  if (difference === 0) return `Same as ${previousLabel}`;
+  const size = Math.abs(difference);
+  return `${size} ${difference < 0 ? "fewer" : "more"} than ${previousLabel}`;
+}
+
+/**
+ * Add, to each finding, how its count compares with the previous blood test.
+ * A body system that had no finding of that status last time is compared with zero.
+ * Returns the findings unchanged when there is no earlier test.
+ */
+export function withFindingChanges(
+  current: InsightFindings,
+  previous: InsightFindings | null | undefined,
+  previousLabel: string
+): InsightFindings {
+  if (!previous || !previousLabel) return current;
+  const before = new Map<string, number>();
+  for (const finding of [...previous.outOfRange, ...previous.suboptimal]) {
+    before.set(`${finding.status}|${finding.key}`, finding.count);
+  }
+  const compare = (finding: InsightFinding): InsightFinding => ({
+    ...finding,
+    change: changeText(finding.count, before.get(`${finding.status}|${finding.key}`) ?? 0, previousLabel),
+  });
+  return { ...current, outOfRange: current.outOfRange.map(compare), suboptimal: current.suboptimal.map(compare) };
+}
+
+/** Where the doctor's report for one blood test stands. */
+export type DateReview = {
+  /** none: no report yet. in_review: written, not approved. reviewed: approved by a doctor. */
+  state: "none" | "in_review" | "reviewed";
+  reviewedByName: string | null;
+  /** Day the report was approved, YYYY-MM-DD. */
+  reviewedOn: string | null;
+};
+
+/**
+ * The sentence under the Restore heading for the blood test being shown.
+ * For the newest test it follows the loop: results, review, consult.
+ * For an earlier test it only says whether a doctor reviewed it.
+ */
+export function dateReviewLine(input: {
+  review: DateReview | null | undefined;
+  isNewest: boolean;
+  consultDone: boolean;
+  reviewedOnLabel: string | null;
+}): string | null {
+  const review = input.review;
+  if (!review) return null;
+  if (review.state === "reviewed") {
+    if (input.isNewest && !input.consultDone) {
+      return "Your doctor has reviewed these results. Your consult is where you go through them together.";
+    }
+    const who = review.reviewedByName ? ` by ${review.reviewedByName}` : " by your doctor";
+    return `Reviewed${who}${input.reviewedOnLabel ? ` on ${input.reviewedOnLabel}` : ""}.`;
+  }
+  if (input.isNewest) {
+    return "Your doctor is reviewing these results. Their report appears below once it is approved.";
+  }
+  return review.state === "in_review"
+    ? "The doctor's report for this test was not approved."
+    : "There is no doctor's report for this test.";
+}
+
+/** One blood test the member can open on Insights. */
+export type InsightsDate = {
+  /** The portal's day key, YYYY-MM-DD. */
+  dateKey: string;
+  review: DateReview;
+};
+
+/** Which test to show: the one asked for when it exists, otherwise the newest. */
+export function pickInsightsDate(dates: readonly InsightsDate[], requested: string | null | undefined): InsightsDate | null {
+  if (dates.length === 0) return null;
+  return dates.find((item) => item.dateKey === requested) ?? dates[0];
+}
+
+/** The test before the one shown, for "what changed". Dates are newest first. */
+export function previousInsightsDate(dates: readonly InsightsDate[], dateKey: string): InsightsDate | null {
+  const index = dates.findIndex((item) => item.dateKey === dateKey);
+  return index >= 0 ? (dates[index + 1] ?? null) : null;
 }

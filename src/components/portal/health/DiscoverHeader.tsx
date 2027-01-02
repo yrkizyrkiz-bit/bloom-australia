@@ -11,6 +11,7 @@ import { usePortalHome } from "@/hooks/usePortalHome";
 import { hasPortalFeature } from "@/components/portal/ProgramFeatureGate";
 import { checkupSummaryLine, type Checkups } from "@/lib/portal/checkups";
 import { discoverAssessments, type AssessmentCard } from "@/lib/portal/health-discover";
+import { panelDayKey } from "@/lib/portal/insight-findings";
 import { MEMBER_ROUTES, resolveHealthTab } from "@/lib/portal/navigation";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +71,8 @@ export function DiscoverHeader() {
   const summary = home.stats?.biomarkerSummary;
   const cards = discoverAssessments({
     planTier: home.loop?.planTier ?? null,
-    blood: summary ? { tested: summary.counts.tested, panelDateKey: summary.panelDate } : null,
+    // The day comes from the results themselves, so it matches the Results Summary below.
+    blood: summary ? { tested: summary.counts.tested, panelDateKey: panelDayKey(summary) } : null,
     dexa: home.dexa ?? null,
     vo2: home.vo2 ?? null,
     latest: assessments.latest,

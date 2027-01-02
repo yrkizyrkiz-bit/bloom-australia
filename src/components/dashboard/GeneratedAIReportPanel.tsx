@@ -16,6 +16,7 @@ import {
   preloadGeorgeLoaderFrames,
 } from "@/components/dashboard/GeorgeReportLoader";
 import { useHolisticHealthReport } from "@/hooks/useHolisticHealthReport";
+import { useLoopLayout } from "@/hooks/useLoopLayout";
 import { useGeorgeLoaderPhase } from "@/hooks/useGeorgeLoaderPhase";
 import { Loader2 } from "lucide-react";
 import { testedAtUtcDayKey } from "@/lib/biomarkers/panel-scoped";
@@ -49,6 +50,9 @@ export function GeneratedAIReportPanel() {
   const userId = user?.id || "";
   const userName = user?.firstName || "Member";
   const requestedDate = useSearchParams().get("date")?.trim() || null;
+  // Loop layout: the test is chosen by the one control at the top of Insights, through ?date=.
+  const loopLayout = useLoopLayout();
+  const [noReportForDate, setNoReportForDate] = useState(false);
   const [healthCheck, setHealthCheck] = useState<HealthCheckRecordSummary | null>(null);
 
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -105,6 +109,8 @@ export function GeneratedAIReportPanel() {
         ? list.findIndex((item) => testedAtUtcDayKey(item.dataDate) === requestedDate)
         : 0;
       setIndex(requestedIndex >= 0 ? requestedIndex : 0);
+      // An earlier test that has no report must not show the newest report in its place.
+      setNoReportForDate(Boolean(requestedDate) && requestedIndex < 0);
     } catch (err) {
       setHistoryError(err instanceof Error ? err.message : "Could not load report history");
     } finally {
@@ -197,7 +203,19 @@ export function GeneratedAIReportPanel() {
     );
   }
 
-  if (!current) {
+  if (loopLayout && noReportForDate) {
+    return <p className="py-8 text-center text-sm text-muted-foreground">There is no doctor's report for this test.</p>;
+  }
+
+  // Loop layout: a new blood test with no report yet must not show the previous test's report as if it were its own.
+  const reportIsForAnEarlierTest =
+    loopLayout &&
+    !requestedDate &&
+    Boolean(current?.dataDate) &&
+    Boolean(state?.dataDate) &&
+    testedAtUtcDayKey(current?.dataDate) !== testedAtUtcDayKey(state?.dataDate);
+
+  if (!current || reportIsForAnEarlierTest) {
     return (
       <HolisticHealthReportEmpty
         biomarkerCount={state?.biomarkerCount || 0}
@@ -218,7 +236,7 @@ export function GeneratedAIReportPanel() {
       canGenerate={isLatest && canGenerate}
       waitingForClaude={waitingForClaude}
       onGenerate={generateReport}
-      dateNav={dateNav}
+      dateNav={loopLayout ? null : dateNav}
       resultsHref={healthCheck?.resultsHref ?? healthCheckResultsHref(resultDateKey)}
       healthCheckHref={healthCheck?.recordHref ?? (healthCheck ? healthCheckRecordHref(healthCheck.id) : null)}
     />

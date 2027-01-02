@@ -4,7 +4,14 @@ import { describe, expect, it } from "vitest";
 import type { BiomarkerSummary, SummaryMarker } from "@/lib/biomarkers/status/summary";
 import {
   buildInsightFindings,
+  dateReviewLine,
   findingPlanLink,
+  panelDayKey,
+  pickInsightsDate,
+  previousInsightsDate,
+  withFindingChanges,
+  type DateReview,
+  type InsightsDate,
   reviewStatus,
   suboptimalUpgradeLine,
 } from "@/lib/portal/insight-findings";
@@ -237,7 +244,7 @@ describe("insights wiring", () => {
   it("shows findings only with the loop layout on, for members with results", () => {
     const source = read("src/components/portal/insights/InsightFindings.tsx");
     expect(source).toContain('const show = loopLayout && Boolean(portal) && hasPortalFeature(portal, "biomarkerResults");');
-    expect(source).toContain("buildInsightFindings(home.stats?.biomarkerSummary)");
+    expect(source).toContain("buildInsightFindings(data.summary)");
     expect(source).not.toContain("bg-white");
     expect(read("src/app/dashboard/reports/page.tsx")).toContain("<InsightFindings />");
   });
@@ -253,5 +260,136 @@ describe("insights wiring", () => {
     const source = read("src/lib/holistic-health-report.ts");
     expect(source).toContain('if (status === "optimal") return "good";');
     expect(source).not.toContain('status === "optimal" || status === "normal"');
+  });
+});
+
+describe("one test at a time", () => {
+  const date = (dateKey: string, state: DateReview["state"] = "none"): InsightsDate => ({
+    dateKey,
+    review: { state, reviewedByName: state === "reviewed" ? "Dr Example" : null, reviewedOn: state === "reviewed" ? "2026-12-30" : null },
+  });
+  const DATES = [date("2027-03-01"), date("2026-09-03", "reviewed"), date("2026-03-01", "in_review")];
+
+  it("opens on the newest test unless a test on file is asked for", () => {
+    expect(pickInsightsDate(DATES, null)?.dateKey).toBe("2027-03-01");
+    expect(pickInsightsDate(DATES, "2026-09-03")?.dateKey).toBe("2026-09-03");
+    expect(pickInsightsDate(DATES, "2020-01-01")?.dateKey).toBe("2027-03-01");
+    expect(pickInsightsDate([], "2026-09-03")).toBeNull();
+  });
+
+  it("compares with the test before it, and the oldest with nothing", () => {
+    expect(previousInsightsDate(DATES, "2027-03-01")?.dateKey).toBe("2026-09-03");
+    expect(previousInsightsDate(DATES, "2026-03-01")).toBeNull();
+    expect(previousInsightsDate(DATES, "2020-01-01")).toBeNull();
+  });
+
+  it("says a new test is with the doctor, whether or not a draft exists", () => {
+    for (const state of ["none", "in_review"] as const) {
+      expect(dateReviewLine({ review: date("2027-03-01", state).review, isNewest: true, consultDone: false, reviewedOnLabel: null })).toBe(
+        "Your doctor is reviewing these results. Their report appears below once it is approved."
+      );
+    }
+  });
+
+  it("points the newest reviewed test at the consult until the consult is done", () => {
+    const review = date("2026-09-03", "reviewed").review;
+    expect(dateReviewLine({ review, isNewest: true, consultDone: false, reviewedOnLabel: "Wed 30 Dec 2026" })).toBe(
+      "Your doctor has reviewed these results. Your consult is where you go through them together."
+    );
+    expect(dateReviewLine({ review, isNewest: true, consultDone: true, reviewedOnLabel: "Wed 30 Dec 2026" })).toBe(
+      "Reviewed by Dr Example on Wed 30 Dec 2026."
+    );
+  });
+
+  it("says plainly what an earlier test has", () => {
+    expect(dateReviewLine({ review: date("2026-09-03", "reviewed").review, isNewest: false, consultDone: false, reviewedOnLabel: null })).toBe(
+      "Reviewed by Dr Example."
+    );
+    expect(dateReviewLine({ review: date("2026-03-01", "in_review").review, isNewest: false, consultDone: false, reviewedOnLabel: null })).toBe(
+      "The doctor's report for this test was not approved."
+    );
+    expect(dateReviewLine({ review: date("2026-03-01").review, isNewest: false, consultDone: false, reviewedOnLabel: null })).toBe(
+      "There is no doctor's report for this test."
+    );
+    expect(dateReviewLine({ review: null, isNewest: true, consultDone: false, reviewedOnLabel: null })).toBeNull();
+  });
+});
+
+describe("what changed since the last test", () => {
+  const BEFORE = summary([
+    marker("ldl", "LDL cholesterol", "out_of_range", ["heart"]),
+    marker("apob", "ApoB", "out_of_range", ["heart"]),
+    marker("hdl", "HDL cholesterol", "suboptimal", ["heart"]),
+    marker("alt", "ALT", "suboptimal", ["liver"]),
+  ]);
+  const AFTER = summary([
+    marker("ldl", "LDL cholesterol", "out_of_range", ["heart"]),
+    marker("apob", "ApoB", "optimal", ["heart"]),
+    marker("hdl", "HDL cholesterol", "suboptimal", ["heart"]),
+    marker("alt", "ALT", "suboptimal", ["liver"]),
+    marker("ast", "AST", "suboptimal", ["liver"]),
+    marker("ferritin", "Ferritin", "out_of_range", ["nutrients"]),
+  ]);
+
+  it("says fewer, more or the same for each finding", () => {
+    const changed = withFindingChanges(buildInsightFindings(AFTER)!, buildInsightFindings(BEFORE), "Thu 3 Sep 2026");
+    const text = Object.fromEntries([...changed.outOfRange, ...changed.suboptimal].map((item) => [`${item.status}|${item.key}`, item.change]));
+    expect(text["out_of_range|heart"]).toBe("1 fewer than Thu 3 Sep 2026");
+    expect(text["suboptimal|heart"]).toBe("Same as Thu 3 Sep 2026");
+    expect(text["suboptimal|liver"]).toBe("1 more than Thu 3 Sep 2026");
+    // A body system with nothing flagged last time is compared with zero.
+    expect(text["out_of_range|nutrients"]).toBe("1 more than Thu 3 Sep 2026");
+  });
+
+  it("adds nothing when there is no earlier test", () => {
+    const current = buildInsightFindings(AFTER)!;
+    expect(withFindingChanges(current, null, "")).toBe(current);
+    expect(current.outOfRange.every((item) => item.change === undefined)).toBe(true);
+  });
+
+  it("dates a panel by its results, whatever the summary's own date field says", () => {
+    const panel = summary([marker("ldl", "LDL", "optimal", ["heart"])]);
+    expect(panelDayKey({ ...panel, panelDate: "2026-09-02" })).toBe("2026-09-03");
+    expect(panelDayKey(null)).toBeNull();
+  });
+});
+
+describe("Insights layout wiring", () => {
+  it("drives the findings and the report from one address parameter", () => {
+    const findings = read("src/components/portal/insights/InsightFindings.tsx");
+    expect(findings).toContain('const DATE_PARAM = "date";');
+    expect(findings).toContain("router.replace(");
+    const panel = read("src/components/dashboard/GeneratedAIReportPanel.tsx");
+    expect(panel).toContain('useSearchParams().get("date")');
+    expect(panel).toContain("dateNav={loopLayout ? null : dateNav}");
+    expect(panel).toContain("setNoReportForDate(Boolean(requestedDate) && requestedIndex < 0);");
+    expect(panel).toContain("reportIsForAnEarlierTest");
+  });
+
+  it("folds the full report away where the loop layout is on, and leaves it as it was where it is off", () => {
+    const page = read("src/app/dashboard/reports/page.tsx");
+    expect(page).toContain("<details");
+    expect(page).toContain("Your doctor's full report");
+    expect(page).toMatch(/\) : \(\s*report\s*\)\}/);
+  });
+
+  it("chooses the report that counts by package, and only reads", () => {
+    const service = read("src/lib/portal/insights-service.ts");
+    expect(service).toContain('plan.tier === "SANATIVE_360" || plan.tier === "SANATIVE_360_PLUS"');
+    expect(service).toContain("listMemberHolisticReports(userId)");
+    expect(service).toContain("doctorReportApprovedAt");
+    const code = service.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(code).not.toMatch(/prisma\.\w+\.(create|update|updateMany|upsert|delete|deleteMany)\(/);
+  });
+
+  it("serves Insights to the signed-in member only", () => {
+    const route = read("src/app/api/portal/insights/route.ts");
+    expect(route).toContain("requireMember()");
+    expect(route).toContain("isDayKey(requested) ? requested : null");
+    expect(route).not.toMatch(/export async function (POST|PUT|PATCH|DELETE)/);
+  });
+
+  it("dates the Blood card on Health from the results", () => {
+    expect(read("src/components/portal/health/DiscoverHeader.tsx")).toContain("panelDateKey: panelDayKey(summary)");
   });
 });
