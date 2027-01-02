@@ -103,7 +103,8 @@ describe("Journey and Clinic layout wiring", () => {
 
   it("puts Do next and the check-ups on Journey only where the loop layout is on", () => {
     expect(journey).toContain("{showLoop ? <JourneyDoNext /> : null}");
-    expect(journey).toContain("{showLoop ? <JourneyCheckups /> : null}");
+    expect(journey).toContain("{showLoop ? <JourneyStagePanels /> : null}");
+    expect(journey).toContain("plain={showLoop}");
     expect(journey).toContain("foldCompleted={showLoop}");
   });
 

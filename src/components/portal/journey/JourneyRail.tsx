@@ -5,7 +5,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { stepStateLabel, type CareJourneyStepView } from "@/lib/portal/care-journey";
 import { MEMBER_ROUTES } from "@/lib/portal/navigation";
-import { JourneyStepFrame, journeyCardStyle } from "./JourneyStepFrame";
+import { JourneyStepFrame, journeyCardStyle, plainJourneyCardStyle } from "./JourneyStepFrame";
 import { ConsultationVideo } from "./ConsultationVideo";
 import { RescheduleVisitButton } from "./RescheduleVisitButton";
 
@@ -17,6 +17,7 @@ export function JourneyRail({
   planHref,
   actionPlanTitle,
   foldCompleted = false,
+  plain = false,
   onRescheduled,
 }: {
   steps: CareJourneyStepView[];
@@ -27,6 +28,8 @@ export function JourneyRail({
   actionPlanTitle?: string;
   /** Hide done and skipped steps behind a "Show completed steps" button. Step numbers do not change. */
   foldCompleted?: boolean;
+  /** Loop layout: plain cards in the portal's theme colours, and the heading "Your care plan". */
+  plain?: boolean;
   onRescheduled?: () => void;
 }) {
   const [showCompleted, setShowCompleted] = useState(false);
@@ -39,9 +42,11 @@ export function JourneyRail({
           {showHeading ? (
             <div>
               <h2 id="care-journey-heading" className="font-serif text-xl text-foreground">
-                Your Journey
+                {plain ? "Your care plan" : "Your Journey"}
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">The steps in your health check.</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {plain ? "The steps your care team has set, in order." : "The steps in your health check."}
+              </p>
             </div>
           ) : (
             <span />
@@ -63,11 +68,11 @@ export function JourneyRail({
           {showCompleted ? "Hide completed steps" : `Show completed steps (${completedCount})`}
         </button>
       ) : null}
-      <ol className="max-w-lg">
+      <ol className={plain ? "max-w-2xl" : "max-w-lg"}>
         {steps.map((step, index) => {
           if (folding && !showCompleted && (step.state === "DONE" || step.state === "SKIPPED")) return null;
           const href = planHref && step.stepType === "ACTION_PLAN" && step.action.href ? planHref : step.action.href;
-          const style = journeyCardStyle(index, step.state, step.stepType);
+          const style = plain ? plainJourneyCardStyle(step.state) : journeyCardStyle(index, step.state, step.stepType);
           const title =
             actionPlanTitle && step.stepType === "ACTION_PLAN" && step.title === "Action plan"
               ? actionPlanTitle
@@ -105,7 +110,7 @@ export function JourneyRail({
             </>
           );
           return (
-            <JourneyStepFrame key={step.id} index={index} state={step.state} stepType={step.stepType} last={index === steps.length - 1}>
+            <JourneyStepFrame key={step.id} index={index} state={step.state} stepType={step.stepType} last={index === steps.length - 1} plain={plain}>
               {href && !step.visit?.bookingId ? (
                 <Link href={href} className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]">
                   {body}

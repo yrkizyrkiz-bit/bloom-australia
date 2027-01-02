@@ -94,6 +94,22 @@ export function journeyCardStyle(
   return SANATIVE_CARDS[index % SANATIVE_CARDS.length];
 }
 
+/**
+ * Loop layout: one plain card for every step, in the portal's own theme
+ * colours, so the steps read as a list and the page has one accent.
+ */
+export function plainJourneyCardStyle(state: CareJourneyStepState): JourneyCardStyle {
+  return {
+    tone: "light",
+    card:
+      state === "CURRENT"
+        ? "border border-foreground bg-card text-foreground"
+        : "border border-border bg-card text-foreground",
+    muted: "text-muted-foreground",
+    line: "bg-border",
+  };
+}
+
 export function journeyFieldClass(tone: JourneyCardStyle["tone"]): string {
   return tone === "dark"
     ? "border-white/20 bg-white/10 text-white placeholder:text-white/50"
@@ -106,29 +122,36 @@ export function JourneyStepFrame({
   state,
   stepType,
   last,
+  plain = false,
   children,
 }: {
+  /** Loop layout: the plain card, with none of the coloured fills. */
+  plain?: boolean;
   index: number;
   state: CareJourneyStepState;
   stepType?: CareJourneyStepType;
   last: boolean;
   children: ReactNode;
 }) {
-  const style = journeyCardStyle(index, state, stepType);
+  const style = plain ? plainJourneyCardStyle(state) : journeyCardStyle(index, state, stepType);
   return (
     <li className="flex flex-col">
       <div
         data-journey-step={stepType}
-        className={cn(
-          "journey-step-card rounded-2xl px-4 py-3 shadow-sm",
-          style.tone === "light" ? "journey-step-card--light" : "journey-step-card--dark",
-          style.card.includes("bg-[#1a1a1a]") ? "journey-step-card--current" : null,
-          style.card
-        )}
+        className={
+          plain
+            ? cn("rounded-xl px-4 py-3", style.card)
+            : cn(
+                "journey-step-card rounded-2xl px-4 py-3 shadow-sm",
+                style.tone === "light" ? "journey-step-card--light" : "journey-step-card--dark",
+                style.card.includes("bg-[#1a1a1a]") ? "journey-step-card--current" : null,
+                style.card
+              )
+        }
       >
         {children}
       </div>
-      {last ? null : <span className={cn("mx-auto h-6 w-0.5", style.line)} aria-hidden />}
+      {last ? null : <span className={cn("mx-auto w-0.5", plain ? "h-3" : "h-6", style.line)} aria-hidden />}
     </li>
   );
 }

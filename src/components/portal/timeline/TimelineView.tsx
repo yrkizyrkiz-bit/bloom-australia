@@ -36,7 +36,7 @@ import {
 } from "@/lib/portal/timeline";
 import { TIMELINE_KIND_ICON, TIMELINE_STATE_CLASS } from "./timeline-style";
 import { JourneyRail } from "@/components/portal/journey/JourneyRail";
-import { JourneyCheckups } from "@/components/portal/journey/JourneyCheckups";
+import { JourneyStagePanels } from "@/components/portal/journey/JourneyStagePanels";
 import { JourneyDoNext } from "@/components/portal/journey/JourneyDoNext";
 import { LoopStrip } from "@/components/portal/loop/LoopStrip";
 import { actionPlanName, loopStripView } from "@/lib/portal/loop-view";
@@ -139,13 +139,15 @@ export function TimelineView({ view }: { view: TimelineViewMode }) {
           steps={journeyData.journey.steps}
           actionPlanTitle={loop?.planTier ? actionPlanName(loop.planTier) : undefined}
           foldCompleted={showLoop}
+          plain={showLoop}
           onRescheduled={() => void refetchJourney()}
         />
       ) : null}
 
-      {showLoop ? <JourneyCheckups /> : null}
+      {showLoop ? <JourneyStagePanels /> : null}
 
-      {showLoop ? (
+      {/* Sanative 360 and 360 plus reach their goals from the Optimise panel. */}
+      {showLoop && (!loop?.planTier || loop.planTier === "HEALTH_CHECK") ? (
         <Link
           href={MEMBER_ROUTES.plans}
           className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-5 outline-none focus-visible:ring-2 focus-visible:ring-[#e10600]"
