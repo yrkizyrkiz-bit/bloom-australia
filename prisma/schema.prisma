@@ -150,6 +150,7 @@ model User {
   healthChecks                    HealthCheck[]
   memberPlans                     MemberPlan[]
   nextStepOverrides               NextStepOverride[]
+  checkupOverrides                CheckupOverride[]
   valdReports                     ValdReport[]
   careJourney                     CareJourney?
   conversations                   Conversation[]
@@ -382,6 +383,30 @@ model NextStepOverride {
   /// DOCTOR | JOURNEY | DEXA | PHYSICAL | NUTRITION | RESULTS
   leadKey         String
   /// Internal reason. Staff only, never sent to the member.
+  note            String?
+  setByUserId     String
+  setByRole       String
+  createdAt       DateTime  @default(now())
+  clearedAt       DateTime?
+  clearedByUserId String?
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, clearedAt])
+}
+
+/// A doctor's decision to file one result under a different check-up, or as an extra.
+/// Filing is otherwise worked out from the results on file.
+model CheckupOverride {
+  id              String    @id @default(cuid())
+  userId          String
+  /// BLOOD | DEXA | VO2 | VALD
+  resultKind      String
+  /// HealthCheck, DexaScan, Vo2Test or ValdReport id, by resultKind.
+  resultId        String
+  /// "1", "2", "3" or "EXTRA"
+  target          String
+  /// Internal reason. Staff only.
   note            String?
   setByUserId     String
   setByRole       String

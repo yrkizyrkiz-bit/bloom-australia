@@ -9,6 +9,7 @@ import { useOverviewStyle } from "@/hooks/useOverviewStyle";
 import { usePortalContext } from "@/hooks/usePortalContext";
 import { usePortalHome } from "@/hooks/usePortalHome";
 import { hasPortalFeature } from "@/components/portal/ProgramFeatureGate";
+import { checkupSummaryLine, type Checkups } from "@/lib/portal/checkups";
 import { discoverAssessments, type AssessmentCard } from "@/lib/portal/health-discover";
 import { MEMBER_ROUTES, resolveHealthTab } from "@/lib/portal/navigation";
 import { cn } from "@/lib/utils";
@@ -60,6 +61,9 @@ export function DiscoverHeader() {
   const show = loopLayout && onLanding && Boolean(portal) && hasPortalFeature(portal, "biomarkerResults");
   const { data: home } = usePortalHome();
   const { data: assessments } = useApi<{ latest: Latest }>(show ? "/api/portal/health/assessments" : null);
+  // Where this plan year's check-ups stand. The header still shows if this does not load.
+  const { data: checkupData } = useApi<{ checkups: Checkups }>(show ? "/api/portal/checkups" : null);
+  const checkupLine = checkupSummaryLine(checkupData?.checkups);
 
   if (!show || !home || !assessments) return null;
 
@@ -84,6 +88,7 @@ export function DiscoverHeader() {
           </Link>
           .
         </p>
+        {checkupLine ? <p className="mt-2 text-sm font-medium text-foreground">{checkupLine}</p> : null}
       </div>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 lg:gap-3">
         {cards.map((card) => {

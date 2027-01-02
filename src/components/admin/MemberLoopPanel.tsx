@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { MemberCheckupsSection } from "@/components/admin/MemberCheckupsSection";
 import { useAuth } from "@/contexts/AuthContext";
 import { loopStripView } from "@/lib/portal/loop-view";
 import type { MemberLoop } from "@/lib/portal/member-loop";
@@ -222,6 +223,7 @@ export function MemberLoopPanel({ memberId }: { memberId: string }) {
             <p className="text-xs text-muted-foreground">A doctor or admin can change this.</p>
           )}
         </div>
+        <MemberCheckupsSection memberId={memberId} canMove={canSet} />
       </CardContent>
     </Card>
   );
