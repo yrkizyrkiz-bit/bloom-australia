@@ -523,7 +523,9 @@ function bandForMarker(summary: OrganCareContext["biomarkerSummaries"][number]):
   ) {
     return "look_out";
   }
-  if (status === "optimal" || status === "normal") return "good";
+  // One verdict per marker: "normal" is shown to members as Suboptimal, so it
+  // belongs with the results to keep an eye on, not with the ones going well.
+  if (status === "optimal") return "good";
   return "look_out";
 }
 

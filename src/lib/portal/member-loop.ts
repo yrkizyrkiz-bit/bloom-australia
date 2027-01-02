@@ -50,6 +50,18 @@ export type MemberLoop = {
   stages: LoopStage[];
   /** The stage marked now, or null when nothing is open to the member. */
   current: LoopStageId | null;
+  /**
+   * Where Restore stands, for Insights. Optional: payloads cached before this
+   * field existed stay valid.
+   */
+  restore?: LoopRestoreStatus;
+};
+
+/** What Insights needs to say where the doctor's review stands. */
+export type LoopRestoreStatus = {
+  bloodOnFile: boolean;
+  doctorReportApproved: boolean;
+  resultsConsultDone: boolean;
 };
 
 function discoverProgress(signals: LoopSignals): { done: number; total: number } {
@@ -124,5 +136,14 @@ export function buildMemberLoop(signals: LoopSignals): MemberLoop {
     };
   });
 
-  return { planTier: tier, stages, current };
+  return {
+    planTier: tier,
+    stages,
+    current,
+    restore: {
+      bloodOnFile: signals.bloodOnFile,
+      doctorReportApproved: signals.bloodOnFile && signals.doctorReportApproved,
+      resultsConsultDone: signals.bloodOnFile && signals.resultsConsultDone,
+    },
+  };
 }
